@@ -12,8 +12,12 @@ from django.utils.functional import Promise
 from django.utils.html import escape
 from django.utils.translation import gettext
 
-from dcim.models import Rack, Site
+from core.models import ObjectType
+from dcim.models import Rack, Region, Site
+from extras.models import Tag
+from ipam.models import VLAN
 from netbox.choices import ColorChoices, ImportFormatChoices
+from users.models import ObjectPermission, User
 from utilities.choices import Choice, ChoiceSet
 from utilities.forms.bulk_import import BulkImportForm
 from utilities.forms.fields import ChoiceField, CommentField, JSONField, MultipleChoiceField, TypedChoiceField
@@ -600,6 +604,98 @@ class CSVModelFieldFilterByValueTestCase(TestCase):
         self.assertFalse(field.filter_by_value('Site 3').exists())
 
 
+class CSVModelMultipleChoiceFieldAttributeReferenceTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        Site.objects.bulk_create((
+            Site(name='Site 1', slug='site-1'),
+            Site(name='Site 10', slug='site-10'),
+            Site(name='Site 2', slug='site-2'),
+        ))
+        cls.superuser = User.objects.create_superuser(username='superuser')
+
+    def get_field(self, to_field_name, user=None):
+        # Configure the field the way CSVModelForm does for a header such as "sites.slug"
+        field = CSVModelMultipleChoiceField(queryset=Site.objects.all(), to_field_name=to_field_name)
+        field.attribute_reference = True
+        field.user = user or self.superuser
+        return field
+
+    def test_query_count_is_constant(self):
+        field = self.get_field('slug')
+        with self.assertNumQueries(2):
+            self.assertEqual(len(field.clean(['site-1'])), 1)
+        with self.assertNumQueries(2):
+            self.assertEqual(len(field.clean(['site-1', 'site-10', 'site-2'])), 3)
+
+    def test_unmatched_item_is_named(self):
+        field = self.get_field('slug')
+        with self.assertRaises(forms.ValidationError) as cm:
+            field.clean(['site-1', 'site-3', 'site-2'])
+        self.assertEqual(cm.exception.messages, ['Object not found: site-3'])
+
+    def test_unviewable_object_is_unmatched(self):
+        user = User.objects.create_user(username='constrained')
+        obj_perm = ObjectPermission.objects.create(
+            name='Constrained view', constraints={'name': 'Site 1'}, actions=['view']
+        )
+        obj_perm.users.add(user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Site))
+
+        field = self.get_field('slug', user=user)
+        self.assertQuerySetEqual(field.clean(['site-1']), Site.objects.filter(slug='site-1'))
+        with self.assertRaises(forms.ValidationError) as cm:
+            field.clean(['site-1', 'site-2'])
+        self.assertEqual(cm.exception.messages, ['Object not found: site-2'])
+
+    def test_lookup_in_to_field(self):
+        # The value equals no attribute of the objects it matches, and one value matches two objects
+        field = self.get_field('name__istartswith')
+        self.assertQuerySetEqual(field.clean(['site 1', 'site 2']), Site.objects.all(), ordered=False)
+        with self.assertRaises(forms.ValidationError) as cm:
+            field.clean(['site 1', 'site 3', 'SITE 2'])
+        self.assertEqual(cm.exception.messages, ['Object not found: site 3'])
+
+    def test_hops_in_to_field(self):
+        regions = (Region(name='Region 1', slug='region-1'), Region(name='Region 2', slug='region-2'))
+        for region in regions:
+            region.save()
+        tag = Tag.objects.create(name='Alpha', slug='alpha')
+        site1, site10, site2 = Site.objects.order_by('pk')
+        Site.objects.filter(pk__in=[site1.pk, site10.pk]).update(region=regions[0])
+        Site.objects.filter(pk=site2.pk).update(region=regions[1])
+        site1.tags.add(tag)
+
+        field = self.get_field('region__slug')
+        with self.assertNumQueries(2):
+            self.assertEqual(len(field.clean(['region-1', 'region-2'])), 3)
+        with self.assertRaises(forms.ValidationError) as cm:
+            field.clean(['region-1', 'region-3'])
+        self.assertEqual(cm.exception.messages, ['Object not found: region-3'])
+
+        # Many-valued relations cannot be traversed, even to viewable objects
+        field = self.get_field('tags__name')
+        with self.assertRaises(forms.ValidationError) as cm:
+            field.clean(['Alpha'])
+        self.assertEqual(cm.exception.messages, ['tags cannot be traversed by attribute lookup'])
+
+    def test_invalid_lookup_raises_validation_error(self):
+        field = self.get_field('name__bogus')
+        with self.assertRaises(forms.ValidationError):
+            field.clean(['site-1'])
+
+    def test_more_references_than_one_query_can_select(self):
+        # PostgreSQL selects at most 1664 columns, so the references are resolved in batches
+        VLAN.objects.bulk_create(VLAN(vid=vid, name=f'VLAN {vid}') for vid in range(1, 1701))
+        field = CSVModelMultipleChoiceField(queryset=VLAN.objects.all(), to_field_name='vid')
+        field.attribute_reference = True
+        field.user = self.superuser
+        # Four batches of references, then the matched objects
+        with self.assertNumQueries(5):
+            self.assertEqual(len(field.clean([str(vid) for vid in range(1, 1701)])), 1700)
+
+
 class CSVModelFormGetRelatedFilterTestCase(TestCase):
 
     class RackImportTestForm(CSVModelForm):
@@ -621,9 +717,25 @@ class CSVModelFormGetRelatedFilterTestCase(TestCase):
         )
 
     def test_get_related_filter_with_csv_header(self):
-        # A CSV header such as "site.slug" overrides the field's to_field_name
+        # A CSV header such as "site.slug" references the related object by attribute
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        user = User.objects.create_superuser(username='superuser')
+        form = self.RackImportTestForm(headers={'site': 'slug'}, user=user)
+        related_filter = form.get_related_filter('site', 'site', 'site-1')
+        self.assertEqual(list(related_filter), ['site__in'])
+        self.assertQuerySetEqual(related_filter['site__in'], [site])
+
+    def test_csv_header_without_user_matches_nothing(self):
+        # Outside a request and without a user, a related object attribute in a CSV header cannot be restricted
+        Site.objects.create(name='Site 1', slug='site-1')
         form = self.RackImportTestForm(headers={'site': 'slug'})
-        self.assertEqual(form.get_related_filter('site', 'site', 'site-1'), {'site__slug': 'site-1'})
+        related_filter = form.get_related_filter('site', 'site', 'site-1')
+        self.assertEqual(list(related_filter), ['site__in'])
+        self.assertFalse(related_filter['site__in'].exists())
+
+    def test_plain_csv_header_without_user(self):
+        form = self.RackImportTestForm(headers={'site': None})
+        self.assertEqual(form.get_related_filter('site', 'site', 'Site 1'), {'site__name': 'Site 1'})
 
 
 class SelectMultipleWidgetTestCase(TestCase):
