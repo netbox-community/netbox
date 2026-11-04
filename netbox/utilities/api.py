@@ -1,6 +1,7 @@
 import logging
 from contextlib import contextmanager
-from functools import lru_cache
+from functools import lru_cache, reduce
+from operator import or_
 
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.core.exceptions import (
@@ -10,7 +11,7 @@ from django.core.exceptions import (
     ObjectDoesNotExist,
     ValidationError,
 )
-from django.db.models import Q
+from django.db.models import BooleanField, ExpressionWrapper, Q
 from django.db.models.fields.related import ManyToManyRel, ManyToOneRel, RelatedField
 from django.urls import reverse
 from django.utils.module_loading import import_string
@@ -31,8 +32,12 @@ from .string import title
 
 logger = logging.getLogger('netbox.utilities.api')
 
+# Bounds the columns match_attribute_references() selects in one query (PostgreSQL allows at most 1664)
+ATTRIBUTE_REFERENCE_BATCH_SIZE = 500
+
 __all__ = (
     'IsSuperuser',
+    'filter_by_attribute_reference',
     'get_annotations_for_serializer',
     'get_fields_for_serializer',
     'get_graphql_type_for_model',
@@ -45,6 +50,7 @@ __all__ = (
     'get_view_name',
     'is_api_request',
     'is_graphql_request',
+    'match_attribute_references',
     'resolve_attribute_reference',
 )
 
@@ -433,6 +439,72 @@ def _get_lookup_filter(model, key, value, user, can_hop=True, prefix=''):
     return Q(**{key: value})
 
 
+def filter_by_attribute_reference(queryset, attrs, user):
+    """
+    Return the objects in the queryset matching a dictionary of attributes (an attribute reference), considering
+    only objects and fields the given user could read through the REST API. Raise a ValidationError if the reference
+    is not permitted or not valid.
+
+    :param queryset: The base queryset to filter
+    :param attrs: A dictionary of attributes identifying the related object(s)
+    :param user: The user making the request
+    """
+    params = dict_to_filter_params(attrs)
+    can_hop = hasattr(queryset, 'restrict')
+    if can_hop:
+        queryset = queryset.restrict(user, 'view')
+    try:
+        return queryset.filter(*(
+            _get_lookup_filter(queryset.model, key, value, user, can_hop=can_hop) for key, value in params.items()
+        ))
+    except (FieldError, TypeError, ValueError) as e:
+        # Raised while building the query (e.g. a value which does not match the field type), before any data is read
+        raise ValidationError(e)
+
+
+def match_attribute_references(queryset, references, user):
+    """
+    Return a list holding, for each attribute reference, the set of primary keys of the objects in the queryset
+    which it matches, considering only objects and fields the given user could read through the REST API. The
+    references are resolved in one query per ATTRIBUTE_REFERENCE_BATCH_SIZE references. Raise a ValidationError if
+    a reference is not permitted or not valid.
+
+    :param queryset: The base queryset to filter
+    :param references: A list of dictionaries of attributes, each identifying the related object(s)
+    :param user: The user making the request
+    """
+    can_hop = hasattr(queryset, 'restrict')
+    if can_hop:
+        queryset = queryset.restrict(user, 'view')
+    matches = []
+    for start in range(0, len(references), ATTRIBUTE_REFERENCE_BATCH_SIZE):
+        batch = references[start:start + ATTRIBUTE_REFERENCE_BATCH_SIZE]
+        try:
+            filters = [
+                Q(*(
+                    _get_lookup_filter(queryset.model, key, value, user, can_hop=can_hop)
+                    for key, value in dict_to_filter_params(attrs).items()
+                ))
+                for attrs in batch
+            ]
+            # Each reference's filter is also selected as a boolean column, to tell which references an object
+            # matched
+            rows = queryset.filter(reduce(or_, filters)).order_by().values_list('pk', *(
+                ExpressionWrapper(q, output_field=BooleanField()) for q in filters
+            ))
+        except (FieldError, TypeError, ValueError) as e:
+            # Raised while building the query (e.g. a value which does not match the field type), before any data is
+            # read
+            raise ValidationError(e)
+        batch_matches = [set() for _ in batch]
+        for pk, *matched in rows:
+            for pks, is_match in zip(batch_matches, matched):
+                if is_match:
+                    pks.add(pk)
+        matches.extend(batch_matches)
+    return matches
+
+
 def resolve_attribute_reference(queryset, attrs, user):
     """
     Return the single object in the queryset identified by a dictionary of attributes (an attribute reference),
@@ -443,13 +515,8 @@ def resolve_attribute_reference(queryset, attrs, user):
     :param user: The user making the request
     """
     params = dict_to_filter_params(attrs)
-    can_hop = hasattr(queryset, 'restrict')
-    if can_hop:
-        queryset = queryset.restrict(user, 'view')
     with _attribute_reference_errors(params):
-        return queryset.get(*(
-            _get_lookup_filter(queryset.model, key, value, user, can_hop=can_hop) for key, value in params.items()
-        ))
+        return filter_by_attribute_reference(queryset, attrs, user).get()
 
 
 @contextmanager
