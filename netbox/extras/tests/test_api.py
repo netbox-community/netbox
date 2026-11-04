@@ -593,7 +593,7 @@ class CustomFieldChoiceSetTestCase(APIViewTestCases.APIViewTestCase):
 
     def test_graphql_filter_extra_choices_via_relation(self):
         """The extra_choices lookup composes through the choice_set relation prefix."""
-        self.add_permissions('extras.view_customfield')
+        self.add_permissions('extras.view_customfield', 'extras.view_customfieldchoiceset')
 
         for choice_set in CustomFieldChoiceSet.objects.filter(name__in=['Choice Set 1', 'Choice Set 2']):
             CustomField.objects.create(

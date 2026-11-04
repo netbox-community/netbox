@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import re
+import warnings
 from types import SimpleNamespace
 from unittest import mock, skipIf
 
@@ -19,10 +20,12 @@ from graphql import parse
 from rest_framework import status
 from strawberry.extensions import QueryDepthLimiter
 from strawberry.schema.config import StrawberryConfig
+from strawberry_django import StrFilterLookup
 from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from core.models import DataFile, DataSource, ObjectType
 from dcim.choices import LocationStatusChoices
+from dcim.graphql.filters import RegionFilter
 from dcim.models import (
     Cable,
     Device,
@@ -35,18 +38,20 @@ from dcim.models import (
     Platform,
     Rack,
     RackReservation,
+    Region,
     Site,
     VirtualChassis,
 )
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField, ExportTemplate, JournalEntry, TableConfig, Tag
-from ipam.models import ASN, RIR, VLAN, Aggregate, IPAddress, Prefix
+from extras.models import ConfigTemplate, CustomField, ExportTemplate, JournalEntry, TableConfig, Tag
+from ipam.models import ASN, RIR, VLAN, Aggregate, FHRPGroup, FHRPGroupAssignment, IPAddress, Prefix, Service
 from netbox.graphql.extensions import (
     MAX_LOGGED_LENGTH,
     _normalize_query_text,
     _normalized_queries,
     normalize_query,
 )
+from netbox.graphql.filters import BaseModelFilter, UnrestrictedFilterWarning, warn_unrestricted_filters
 from netbox.graphql.pagination import apply_distinct_window_pagination
 from netbox.graphql.scalars import BigInt, BigIntScalar
 from netbox.graphql.schema import Query, get_schema_extensions, schema
@@ -57,6 +62,7 @@ from netbox.tests.dummy_plugin.models import DummySiteAttachment
 from users.models import ObjectPermission, User
 from utilities.tables import get_table_for_model
 from utilities.testing import APITestCase, APIViewTestCases, TestCase, disable_warnings
+from virtualization.models import VirtualMachine, VMInterface
 from vpn.choices import L2VPNTypeChoices
 from vpn.models import L2VPN, L2VPNTermination
 
@@ -672,7 +678,7 @@ class GraphQLAPITestCase(APITestCase):
         """
         Requesting tags on device_list must batch tag lookups (no N+1 per device).
         """
-        self.add_permissions('dcim.view_device', 'extras.view_tag')
+        self.add_permissions('dcim.view_device', 'dcim.view_devicerole', 'extras.view_tag')
 
         manufacturer = Manufacturer.objects.create(name='Prefetch Manufacturer', slug='prefetch-manufacturer')
         device_type = DeviceType.objects.create(
@@ -729,7 +735,7 @@ class GraphQLAPITestCase(APITestCase):
         Pagination is applied independently to a prefetched list field (tags) for each object, without
         resorting to a query per object.
         """
-        self.add_permissions('dcim.view_device', 'extras.view_tag')
+        self.add_permissions('dcim.view_device', 'dcim.view_devicerole', 'extras.view_tag')
 
         manufacturer = Manufacturer.objects.create(name='Pagination Manufacturer', slug='pagination-manufacturer')
         device_type = DeviceType.objects.create(
@@ -1001,7 +1007,9 @@ class GraphQLAPITestCase(APITestCase):
         """
         Selecting `display` on a nested object must not reload each row to read deferred columns (no N+1).
         """
-        self.add_permissions('dcim.view_device', 'dcim.view_interface', 'dcim.view_macaddress')
+        self.add_permissions(
+            'dcim.view_device', 'dcim.view_devicerole', 'dcim.view_interface', 'dcim.view_macaddress'
+        )
 
         site = Site.objects.first()
         manufacturer = Manufacturer.objects.create(name='Display Manufacturer', slug='display-manufacturer')
@@ -1054,7 +1062,7 @@ class GraphQLAPITestCase(APITestCase):
         Deferred columns and relations read by a resolver the optimizer can't analyze (`link_peers` reads `cable`
         and `wireless_link`) must load with one query for all objects returned, not one query per object.
         """
-        self.add_permissions('dcim.view_interface')
+        self.add_permissions('dcim.view_interface', 'dcim.view_device')
 
         manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
         device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
@@ -1353,7 +1361,7 @@ class GraphQLAPITestCase(APITestCase):
         The `DISTINCT` filter should deduplicate a nested list field which is filtered across a to-many
         relation, just as it does for the equivalent top-level list field.
         """
-        self.add_permissions('dcim.view_device', 'dcim.view_site')
+        self.add_permissions('dcim.view_device', 'dcim.view_site', 'dcim.view_interface')
         url = reverse('graphql')
 
         site = Site.objects.get(slug='site-1')
@@ -1413,7 +1421,7 @@ class GraphQLAPITestCase(APITestCase):
         MAX_PAGE_SIZE should still be enforced on a deduplicated nested list field, and should be applied
         to the number of distinct objects returned (not to the number of joined rows).
         """
-        self.add_permissions('dcim.view_device', 'dcim.view_site')
+        self.add_permissions('dcim.view_device', 'dcim.view_site', 'dcim.view_interface')
         url = reverse('graphql')
 
         site = Site.objects.get(slug='site-1')
@@ -1977,6 +1985,433 @@ class GraphQLDeferredColumnTestCase(APITestCase):
     def _validate_ipv4_family(self, objects):
         for obj in objects:
             self.assertEqual(obj['family'], {'value': 4, 'label': 'IPv4'})
+
+
+class GraphQLNestedRelationFilterTestCase(APITestCase):
+    """
+    A filter nested under a relation matches only related objects the user may view.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        data_source = DataSource.objects.create(
+            name='Data Source 1',
+            type='git',
+            source_url='https://example.com/repo.git',
+            parameters={'username': 'user1'},
+        )
+        config_template = ConfigTemplate.objects.create(
+            name='Config Template 1', template_code='', data_source=data_source
+        )
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        role = DeviceRole.objects.create(name='Device Role 1', slug='device-role-1')
+        Device.objects.create(
+            name='Device 1', site=site, device_type=device_type, role=role, config_template=config_template
+        )
+        author = User.objects.create_user(username='author1', email='author1@example.com')
+        JournalEntry.objects.create(assigned_object=site, created_by=author, comments='Entry 1')
+
+    def get_names(self, query):
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = json.loads(response.content)
+        self.assertNotIn('errors', data)
+        [results] = data['data'].values()
+        return [result['name'] for result in results]
+
+    def get_devices_by_data_source_parameter(self, value):
+        return self.get_names(
+            '{ device_list(filters: {config_template: {data_source: {parameters: '
+            f'{{path: "username", lookup: {{string_lookup: {{starts_with: "{value}"}}}}}}}}}}}}) {{ name }} }}'
+        )
+
+    def get_sites_by_journal_entry_author(self, value):
+        return self.get_names(
+            '{ site_list(filters: {journal_entries: {created_by: '
+            f'{{email: {{starts_with: "{value}"}}}}}}}}) {{ name }} }}'
+        )
+
+    def test_nested_filter_of_object_without_view_permission(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_site')
+
+        for value in ('user', 'xyz'):
+            with self.subTest(value=value):
+                self.assertEqual(self.get_devices_by_data_source_parameter(value), [])
+                self.assertEqual(self.get_sites_by_journal_entry_author(value[0]), [])
+
+        # View permission on the first object reached is not enough
+        self.add_permissions('extras.view_configtemplate', 'extras.view_journalentry')
+        self.assertEqual(self.get_devices_by_data_source_parameter('user'), [])
+        self.assertEqual(self.get_sites_by_journal_entry_author('a'), [])
+
+    def test_nested_filter_of_viewable_objects(self):
+        self.add_permissions(
+            'dcim.view_device', 'dcim.view_site', 'extras.view_configtemplate', 'core.view_datasource',
+            'extras.view_journalentry', 'users.view_user',
+        )
+
+        self.assertEqual(self.get_devices_by_data_source_parameter('user'), ['Device 1'])
+        self.assertEqual(self.get_devices_by_data_source_parameter('xyz'), [])
+        self.assertEqual(self.get_sites_by_journal_entry_author('a'), ['Site 1'])
+        self.assertEqual(self.get_sites_by_journal_entry_author('x'), [])
+
+    def test_nested_filter_with_constrained_view_permission(self):
+        self.add_permissions('dcim.view_device', 'extras.view_configtemplate')
+        obj_perm = ObjectPermission.objects.create(
+            name='Constrained view', constraints={'name': 'Data Source 2'}, actions=['view']
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(DataSource))
+
+        self.assertEqual(self.get_devices_by_data_source_parameter('user'), [])
+
+        obj_perm.constraints = {'name': 'Data Source 1'}
+        obj_perm.save()
+        self.assertEqual(self.get_devices_by_data_source_parameter('user'), ['Device 1'])
+
+    def test_nested_filter_with_logical_operators(self):
+        self.add_permissions('dcim.view_device', 'extras.view_configtemplate', 'core.view_datasource')
+
+        for query in (
+            '{ device_list(filters: {config_template: {name: {exact: "X"}, '
+            'OR: {name: {exact: "Config Template 1"}}}}) { name } }',
+            '{ device_list(filters: {config_template: {name: {exact: "Config Template 1"}, '
+            'AND: {data_source: {name: {exact: "Data Source 1"}}}}}) { name } }',
+            '{ device_list(filters: {name: {exact: "X"}, '
+            'OR: {config_template: {data_source: {name: {exact: "Data Source 1"}}}}}) { name } }',
+            '{ device_list(filters: {config_template: {NOT: {name: {exact: "X"}}}}) { name } }',
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self.get_names(query), ['Device 1'])
+
+    def test_nested_filter_logical_operators_match_root_filter(self):
+        """
+        A nested filter combines its fields, NOT and OR the same way as the filter applied to the related objects.
+        """
+        device = Device.objects.get(name='Device 1')
+        for name, slug, site_status in (('Site 2', 'site-2', 'active'), ('Site 3', 'site-3', 'planned')):
+            site = Site.objects.create(name=name, slug=slug, status=site_status)
+            Device.objects.create(
+                name=f'Device {name[-1]}', site=site, device_type=device.device_type, role=device.role
+            )
+        self.user.is_superuser = True
+        self.user.save()
+
+        for site_filter in (
+            'name: {exact: "Site 1"}, NOT: {status: {exact: STATUS_ACTIVE}}, OR: {name: {exact: "Site 2"}}',
+            'NOT: {name: {exact: "Site 2"}}, OR: {name: {exact: "Site 2"}}',
+            'status: {exact: STATUS_PLANNED}, OR: {name: {exact: "Site 1"}}',
+            'name: {exact: "Site 3"}, AND: {NOT: {status: {exact: STATUS_ACTIVE}}}, OR: {name: {exact: "Site 1"}}',
+        ):
+            with self.subTest(site_filter=site_filter):
+                site_names = self.get_names(f'{{ site_list(filters: {{{site_filter}}}) {{ name }} }}')
+                expected = [f'Device {name[-1]}' for name in site_names]
+                query = f'{{ device_list(filters: {{site: {{{site_filter}}}}}) {{ name }} }}'
+                self.assertEqual(sorted(self.get_names(query)), sorted(expected))
+
+    def test_nested_filter_logical_operators_with_constrained_view_permission(self):
+        """
+        OR and NOT in a nested filter never match through a related object which the user may not view.
+        """
+        device = Device.objects.get(name='Device 1')
+        site = Site.objects.create(name='Site 2', slug='site-2')
+        Device.objects.create(name='Device 2', site=site, device_type=device.device_type, role=device.role)
+        self.add_permissions('dcim.view_device')
+        obj_perm = ObjectPermission.objects.create(
+            name='Constrained view', constraints={'name': 'Site 1'}, actions=['view']
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Site))
+
+        for site_filter, expected in (
+            ('name: {exact: "Site 1"}, OR: {name: {exact: "%s"}}', ['Device 1']),
+            ('NOT: {name: {exact: "%s"}}', ['Device 1', 'Device 2']),
+        ):
+            for name in ('Site 2', 'X'):
+                with self.subTest(site_filter=site_filter, name=name):
+                    query = f'{{ device_list(filters: {{site: {{{site_filter % name}}}}}) {{ name }} }}'
+                    self.assertEqual(self.get_names(query), expected)
+
+    def test_nested_filter_negation(self):
+        device = Device.objects.get(name='Device 1')
+        Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        Interface.objects.create(device=device, name='eth1', type='1000base-t')
+        Device.objects.create(
+            name='Device 2', site=device.site, device_type=device.device_type, role=device.role
+        )
+        self.add_permissions('dcim.view_device', 'extras.view_configtemplate')
+
+        # Negation excludes an object with any related object which matches
+        query = '{ device_list(filters: {interfaces: {NOT: {name: {exact: "eth0"}}}}) { name } }'
+        self.assertEqual(self.get_names(query), ['Device 1', 'Device 2'])
+        self.add_permissions('dcim.view_interface')
+        self.assertEqual(self.get_names(query), ['Device 2'])
+
+        # Negation includes an object with no related object
+        query = '{ device_list(filters: {config_template: {NOT: {name: {exact: "X"}}}}) { name } }'
+        self.assertEqual(self.get_names(query), ['Device 1', 'Device 2'])
+
+    def test_nested_filter_negation_with_multiple_fields(self):
+        """
+        Fields combined in a nested filter apply to the same related object, and negation excludes an object with
+        any related object which matches, as it did before nested filters were restricted.
+        """
+        device = Device.objects.get(name='Device 1')
+        Interface.objects.create(device=device, name='eth0', description='a', type='1000base-t')
+        Interface.objects.create(device=device, name='eth1', description='b', type='1000base-t')
+        Device.objects.create(
+            name='Device 2', site=device.site, device_type=device.device_type, role=device.role
+        )
+        device_3 = Device.objects.create(
+            name='Device 3', site=device.site, device_type=device.device_type, role=device.role
+        )
+        Interface.objects.create(device=device_3, name='eth0', description='b', type='1000base-t')
+        Interface.objects.create(device=device_3, name='eth1', description='a', type='1000base-t')
+        self.add_permissions('dcim.view_device', 'dcim.view_interface')
+
+        for interface_filter, names in (
+            # Both fields match the same interface, which only Device 1 has
+            ('name: {exact: "eth0"}, description: {exact: "a"}', ['Device 1']),
+            ('NOT: {name: {exact: "eth0"}, description: {exact: "a"}}', ['Device 2']),
+            ('name: {exact: "eth0"}, NOT: {description: {exact: "a"}}', ['Device 3']),
+        ):
+            with self.subTest(interface_filter=interface_filter):
+                query = f'{{ device_list(filters: {{interfaces: {{{interface_filter}}}}}) {{ name }} }}'
+                self.assertEqual(self.get_names(query), names)
+
+    def test_nested_filter_by_id(self):
+        device = Device.objects.get(name='Device 1')
+        Device.objects.create(
+            name='Device 2', site=device.site, device_type=device.device_type, role=device.role
+        )
+        self.add_permissions('dcim.view_device')
+
+        query = '{ device_list(filters: {config_template: {id: {is_null: true}}}) { name } }'
+        self.assertEqual(self.get_names(query), ['Device 2'])
+        id_filter = f'id: {{exact: "{device.config_template_id}"}}'
+        query = f'{{ device_list(filters: {{config_template: {{{id_filter}}}}}) {{ name }} }}'
+        self.assertEqual(self.get_names(query), ['Device 1'])
+
+    def test_nested_filter_by_id_is_null_across_many_valued_relation(self):
+        device = Device.objects.get(name='Device 1')
+        Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        Device.objects.create(
+            name='Device 2', site=device.site, device_type=device.device_type, role=device.role
+        )
+        self.add_permissions('dcim.view_device')
+        is_null_query = '{ device_list(filters: {interfaces: {id: {is_null: true}}}) { name } }'
+        not_null_query = '{ device_list(filters: {interfaces: {id: {is_null: false}}}) { name } }'
+
+        # Only related objects which the user may view are considered
+        self.assertEqual(self.get_names(is_null_query), ['Device 1', 'Device 2'])
+        self.assertEqual(self.get_names(not_null_query), [])
+
+        self.add_permissions('dcim.view_interface')
+        self.assertEqual(self.get_names(is_null_query), ['Device 2'])
+        self.assertEqual(self.get_names(not_null_query), ['Device 1'])
+
+    def test_nested_filter_distinct(self):
+        device = Device.objects.get(name='Device 1')
+        Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        Interface.objects.create(device=device, name='eth1', type='1000base-t')
+        self.add_permissions('dcim.view_device', 'dcim.view_interface')
+
+        query = '{ device_list(filters: {interfaces: {DISTINCT: true, name: {starts_with: "eth"}}}) { name } }'
+        self.assertEqual(self.get_names(query), ['Device 1'])
+
+    def test_nested_service_port_mapping_filter(self):
+        site = Site.objects.get(name='Site 1')
+        ssh_vm = VirtualMachine.objects.create(name='VM 1', site=site)
+        dns_vm = VirtualMachine.objects.create(name='VM 2', site=site)
+        Service.objects.create(parent=ssh_vm, name='ssh', port_mappings=['tcp/22'])
+        Service.objects.create(parent=dns_vm, name='dns', port_mappings=['udp/53'])
+        self.add_permissions('virtualization.view_virtualmachine', 'ipam.view_service')
+
+        for service_filter, expected in (('protocol: [TCP]', ['VM 1']), ('port__gt: [30]', ['VM 2'])):
+            with self.subTest(service_filter=service_filter):
+                query = f'{{ virtual_machine_list(filters: {{services: {{{service_filter}}}}}) {{ name }} }}'
+                self.assertEqual(self.get_names(query), expected)
+
+    def test_nested_service_port_mapping_filter_without_view_permission(self):
+        site = Site.objects.get(name='Site 1')
+        ssh_vm = VirtualMachine.objects.create(name='VM 1', site=site)
+        Service.objects.create(parent=ssh_vm, name='ssh', port_mappings=['tcp/22'])
+        self.add_permissions('virtualization.view_virtualmachine')
+        obj_perm = ObjectPermission.objects.create(
+            name='Constrained view', constraints={'name': 'dns'}, actions=['view']
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Service))
+
+        for service_filter in ('protocol: [TCP]', 'port__gt: [10]'):
+            with self.subTest(service_filter=service_filter):
+                query = f'{{ virtual_machine_list(filters: {{services: {{{service_filter}}}}}) {{ name }} }}'
+                self.assertEqual(self.get_names(query), [])
+
+    def test_tree_node_filter_of_object_without_view_permission(self):
+        region = Region.objects.create(name='Region 1', slug='region-1')
+        Site.objects.filter(name='Site 1').update(region=region)
+        self.add_permissions('dcim.view_device', 'dcim.view_site')
+        region_filter = f'region_id: {{id: "{region.pk}", match_type: EXACT}}'
+        site_query = f'{{ site_list(filters: {{{region_filter}}}) {{ name }} }}'
+        device_query = f'{{ device_list(filters: {{site: {{{region_filter}}}}}) {{ name }} }}'
+
+        for query in (site_query, device_query):
+            with self.subTest(query=query):
+                self.assertEqual(self.get_names(query), [])
+
+        self.add_permissions('dcim.view_region')
+        self.assertEqual(self.get_names(site_query), ['Site 1'])
+        self.assertEqual(self.get_names(device_query), ['Device 1'])
+
+    def test_fhrp_group_assignment_filter_by_device_or_virtual_machine(self):
+        device = Device.objects.get(name='Device 1')
+        interface = Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        virtual_machine = VirtualMachine.objects.create(name='VM 1', site=device.site)
+        vm_interface = VMInterface.objects.create(virtual_machine=virtual_machine, name='vm-eth0')
+        group = FHRPGroup.objects.create(protocol='vrrp2', group_id=1)
+        device_assignment = FHRPGroupAssignment.objects.create(group=group, interface=interface, priority=10)
+        vm_assignment = FHRPGroupAssignment.objects.create(group=group, interface=vm_interface, priority=20)
+        self.add_permissions('ipam.view_fhrpgroupassignment')
+        queries = {
+            f'device: ["{device.name}"]': device_assignment,
+            f'device_id: ["{device.pk}"]': device_assignment,
+            f'virtual_machine: ["{virtual_machine.name}"]': vm_assignment,
+            f'virtual_machine_id: ["{virtual_machine.pk}"]': vm_assignment,
+        }
+
+        def get_assignment_ids(assignment_filter):
+            query = f'{{ fhrp_group_assignment_list(filters: {{{assignment_filter}}}) {{ id }} }}'
+            response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            data = json.loads(response.content)
+            self.assertNotIn('errors', data)
+            return [int(result['id']) for result in data['data']['fhrp_group_assignment_list']]
+
+        # A device or virtual machine which the user may not view matches nothing
+        for assignment_filter in queries:
+            with self.subTest(assignment_filter=assignment_filter):
+                self.assertEqual(get_assignment_ids(assignment_filter), [])
+
+        self.add_permissions(
+            'dcim.view_device', 'dcim.view_interface', 'virtualization.view_virtualmachine',
+            'virtualization.view_vminterface',
+        )
+        for assignment_filter, assignment in queries.items():
+            with self.subTest(assignment_filter=assignment_filter):
+                self.assertIn(assignment.pk, get_assignment_ids(assignment_filter))
+
+    def test_every_model_filter_restricts_related_objects(self):
+        """
+        Every model filter type must use the hop restriction of BaseModelFilter.
+        """
+        for graphql_type in schema.schema_converter.type_map.values():
+            origin = getattr(graphql_type.definition, 'origin', None)
+            django_definition = getattr(origin, '__strawberry_django_definition__', None)
+            is_input = getattr(graphql_type.definition, 'is_input', False)
+            if not is_input or getattr(django_definition, 'model', None) is None:
+                continue
+            with self.subTest(filter=origin.__name__):
+                self.assertTrue(issubclass(origin, BaseModelFilter))
+                self.assertEqual(origin.filter.wrapped_func.__qualname__, 'BaseModelFilter.filter')
+
+    def test_core_schema_has_no_unrestricted_filters(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            warn_unrestricted_filters(schema)
+
+    def test_unrestricted_filter_check_executes_no_query(self):
+        # The check runs at every startup, so it must not be logged as a GraphQL query
+        with self.assertNoLogs('netbox.graphql.query', logging.INFO):
+            warn_unrestricted_filters(schema)
+
+    def test_plugin_filter_nesting_core_filter_is_restricted(self):
+        """
+        The restriction belongs to the nested filter, so a plugin filter which does not inherit BaseModelFilter still
+        matches through a core filter only the objects which the user may view.
+        """
+        @strawberry_django.filter_type(Site)
+        class PlainSiteFilter:
+            region: RegionFilter | None = strawberry_django.filter_field()
+
+        @strawberry_django.type(Site, filters=PlainSiteFilter)
+        class PluginSiteType:
+            name: str
+
+        @strawberry.type
+        class PluginQuery:
+            plugin_site_list: list[PluginSiteType] = strawberry_django.field()
+
+        region = Region.objects.create(name='Region 1', slug='region-1')
+        Site.objects.filter(name='Site 1').update(region=region)
+        plugin_schema = strawberry.Schema(query=PluginQuery, config=StrawberryConfig(auto_camel_case=False))
+        query = '{ plugin_site_list(filters: {region: {name: {exact: "Region 1"}}}) { name } }'
+
+        def get_names():
+            # Load the user afresh, as a request would, so that newly granted permissions apply
+            user = User.objects.get(pk=self.user.pk)
+            context = SimpleNamespace(request=SimpleNamespace(user=user))
+            result = plugin_schema.execute_sync(query, context_value=context)
+            self.assertIsNone(result.errors)
+            return [site['name'] for site in result.data['plugin_site_list']]
+
+        self.assertEqual(get_names(), [])
+        self.add_permissions('dcim.view_region')
+        self.assertEqual(get_names(), ['Site 1'])
+
+    def test_unrestricted_filter_warning(self):
+        """
+        PlainRegionFilter is reachable only through a relation, so the check must cover every filter in the schema,
+        not only those of query fields. A model-bound mutation input is not a filter.
+        """
+        @strawberry_django.filter_type(Region)
+        class PlainRegionFilter:
+            name: StrFilterLookup | None = strawberry_django.filter_field()
+
+        @strawberry_django.input(Region)
+        class PlainRegionInput:
+            name: str
+
+        @strawberry_django.filter_type(Site)
+        class PluginSiteFilter(BaseModelFilter):
+            region: PlainRegionFilter | None = strawberry_django.filter_field()
+
+        @strawberry_django.type(Site, filters=PluginSiteFilter)
+        class PluginSiteType:
+            name: str
+
+        @strawberry.type
+        class PluginQuery:
+            plugin_site_list: list[PluginSiteType] = strawberry_django.field()
+
+        @strawberry.type
+        class PluginMutation:
+            @strawberry.mutation
+            def create_plugin_region(self, data: PlainRegionInput) -> bool:
+                return True
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            warn_unrestricted_filters(strawberry.Schema(query=PluginQuery, mutation=PluginMutation))
+        self.assertEqual(len(caught), 1, [str(w.message) for w in caught])
+        self.assertRegex(str(caught[0].message), r'PlainRegionFilter.*dcim\.region')
+        self.assertIs(caught[0].category, UnrestrictedFilterWarning)
+
+    def test_unrestricted_filter_check_failure_warns_once(self):
+        """
+        The check is a diagnostic, so a schema which cannot be inspected must not prevent NetBox from starting.
+        """
+        schema = mock.Mock()
+        schema.as_str.side_effect = AttributeError('as_str')
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            warn_unrestricted_filters(schema)
+        self.assertEqual(len(caught), 1, [str(w.message) for w in caught])
+        self.assertIs(caught[0].category, UnrestrictedFilterWarning)
+        self.assertIn('Unable to check GraphQL filters', str(caught[0].message))
 
 
 class GraphQLSchemaCoverageTestCase(APIViewTestCases.GraphQLSchemaCoverageTestCase):

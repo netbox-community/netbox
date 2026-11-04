@@ -2494,24 +2494,6 @@ class ServiceTestCase(APIViewTestCases.APIViewTestCase):
         self.assertNotIn('errors', data)
         self.assertEqual([s['name'] for s in data['data']['service_list']], ['tcp-high'])
 
-    def test_port_mapping_prefix_branch(self):
-        """
-        The nested-relation (prefix) branch of the shared port filter resolves matches through a
-        relation. No GraphQL type currently exposes a nested Service filter, so exercise the helper
-        directly via the IPAddress -> services reverse relation.
-        """
-        from ipam.graphql.filters import _port_mapping_prefix_q
-
-        device = Device.objects.first()
-        service = Service.objects.create(parent=device, name='svc-with-ip', port_mappings=['tcp/1'])
-        ip = IPAddress.objects.create(address='192.0.2.1/32')
-        service.ipaddresses.add(ip)
-
-        match = _port_mapping_prefix_q(Service, ['tcp'], [('exact', [1])], 'services__')
-        self.assertIn(ip, IPAddress.objects.filter(match))
-        miss = _port_mapping_prefix_q(Service, ['tcp'], [('exact', [999])], 'services__')
-        self.assertNotIn(ip, IPAddress.objects.filter(miss))
-
     def test_update_full_body_roundtrip(self):
         """
         A full-object round-trip (GET then PUT of the same body, including the legacy protocol/ports the
