@@ -6,6 +6,7 @@ import strawberry_django
 from django.db.models import Q
 from netaddr.core import AddrFormatError
 from strawberry.scalars import ID
+from strawberry.types import Info
 from strawberry_django import BaseFilterLookup, ComparisonFilterLookup, DateFilterLookup, FilterLookup, StrFilterLookup
 
 from dcim.graphql.filter_mixins import ScopedFilterMixin
@@ -20,7 +21,7 @@ from netbox.graphql.filters import (
     register_filter,
 )
 from tenancy.graphql.filter_mixins import ContactFilterMixin, TenancyFilterMixin
-from virtualization.models import VMInterface
+from virtualization.models import VirtualMachine, VMInterface
 
 if TYPE_CHECKING:
     from circuits.graphql.filters import ProviderFilter
@@ -150,28 +151,42 @@ class FHRPGroupAssignmentFilter(ChangeLoggedModelFilter):
     )
 
     @strawberry_django.filter_field()
-    def device_id(self, value: list[str], prefix) -> Q:
-        return self.filter_device('id', value, prefix)
+    def device_id(self, info: Info, value: list[str], prefix) -> Q:
+        return self.filter_device(info, 'id', value, prefix)
 
     @strawberry_django.filter_field()
-    def device(self, value: list[str], prefix) -> Q:
-        return self.filter_device('name', value, prefix)
+    def device(self, info: Info, value: list[str], prefix) -> Q:
+        return self.filter_device(info, 'name', value, prefix)
 
     @strawberry_django.filter_field()
-    def virtual_machine_id(self, value: list[str], prefix) -> Q:
-        return Q(**{f"{prefix}interface_id__in": VMInterface.objects.filter(virtual_machine_id__in=value)})
+    def virtual_machine_id(self, info: Info, value: list[str], prefix) -> Q:
+        return self.filter_virtual_machine(info, 'id', value, prefix)
 
     @strawberry_django.filter_field()
-    def virtual_machine(self, value: list[str], prefix) -> Q:
-        return Q(**{f"{prefix}interface_id__in": VMInterface.objects.filter(virtual_machine__name__in=value)})
+    def virtual_machine(self, info: Info, value: list[str], prefix) -> Q:
+        return self.filter_virtual_machine(info, 'name', value, prefix)
 
-    def filter_device(self, field, value, prefix) -> Q:
-        """Helper to standardize logic for device and device_id filters"""
-        devices = Device.objects.filter(**{f'{field}__in': value})
+    def filter_device(self, info, field, value, prefix) -> Q:
+        """
+        Helper to standardize logic for device and device_id filters. Only devices which the user is permitted to view
+        are considered.
+        """
+        user = info.context.request.user
+        devices = Device.objects.restrict(user, 'view').filter(**{f'{field}__in': value})
         interface_ids = []
         for device in devices:
             interface_ids.extend(device.vc_interfaces().values_list('id', flat=True))
         return Q(**{f"{prefix}interface_id__in": interface_ids})
+
+    def filter_virtual_machine(self, info, field, value, prefix) -> Q:
+        """
+        Helper to standardize logic for virtual_machine and virtual_machine_id filters. Only virtual machines which the
+        user is permitted to view are considered.
+        """
+        user = info.context.request.user
+        virtual_machines = VirtualMachine.objects.restrict(user, 'view').filter(**{f'{field}__in': value})
+        interfaces = VMInterface.objects.filter(virtual_machine__in=virtual_machines)
+        return Q(**{f"{prefix}interface_id__in": interfaces.values('id')})
 
 
 @register_filter(models.IPAddress, lookups=True)
@@ -407,29 +422,18 @@ def _owns_predicate(filters, name):
     return False
 
 
-def _port_mapping_prefix_q(model, protocols, port_tests, prefix):
-    qs_filter = port_mapping_q(protocols, port_tests)
-    if prefix:
-        # Nested relation (e.g. prefix='services__'): the incoming queryset is a *different* model, so
-        # resolve the matching PKs on the target model and match them through the prefix.
-        return Q(**{f'{prefix}pk__in': model.objects.filter(qs_filter).values('pk')})
-    # Root query: the incoming queryset already targets this model, so return the lookup directly rather
-    # than wrapping it in an extra pk__in self-subquery.
-    return qs_filter
-
-
-def _make_port_mapping_filters(model):
+def _make_port_mapping_filters():
     # strawberry_django only collects filter_field methods declared on the filter_type class itself (not
     # from a mixin), so the Service/ServiceTemplate filters are produced by this factory and assigned
     # into each class body. This keeps the protocol/port correlation logic in a single place.
 
-    def correlated(filters, name, prefix):
+    def correlated(filters, name):
         # Deliberately ignores the resolver's own `value` in favour of reading every sibling off
         # `filters`: only the owning field applies the predicate, and it needs them all.
         if not _owns_predicate(filters, name):
             return Q()
         protocols, port_tests = _port_mapping_args(filters)
-        return _port_mapping_prefix_q(model, protocols, port_tests, prefix)
+        return port_mapping_q(protocols, port_tests)
 
     @strawberry_django.filter_field
     def protocol(
@@ -438,29 +442,29 @@ def _make_port_mapping_filters(model):
         value: list[Annotated['ServiceProtocolEnum', strawberry.lazy('ipam.graphql.enums')]],
         prefix,
     ):
-        return correlated(self, 'protocol', prefix)
+        return correlated(self, 'protocol')
 
     # `port` and its range lookups. Values within one lookup are OR'd (as ?port=80&port=443 is on the
     # REST API); the lookups themselves are AND'd, and so must hold for one single mapping.
     @strawberry_django.filter_field
     def port(self, queryset, value: list[int], prefix):
-        return correlated(self, 'port', prefix)
+        return correlated(self, 'port')
 
     @strawberry_django.filter_field
     def port__gt(self, queryset, value: list[int], prefix):
-        return correlated(self, 'port__gt', prefix)
+        return correlated(self, 'port__gt')
 
     @strawberry_django.filter_field
     def port__gte(self, queryset, value: list[int], prefix):
-        return correlated(self, 'port__gte', prefix)
+        return correlated(self, 'port__gte')
 
     @strawberry_django.filter_field
     def port__lt(self, queryset, value: list[int], prefix):
-        return correlated(self, 'port__lt', prefix)
+        return correlated(self, 'port__lt')
 
     @strawberry_django.filter_field
     def port__lte(self, queryset, value: list[int], prefix):
-        return correlated(self, 'port__lte', prefix)
+        return correlated(self, 'port__lte')
 
     @strawberry_django.filter_field
     def port_mappings(self, queryset, value: list[str], prefix):
@@ -484,7 +488,7 @@ class ServiceFilter(ContactFilterMixin, PrimaryModelFilter):
     )
     parent_object_id: ID | None = strawberry_django.filter_field()
     protocol, port, port__gt, port__gte, port__lt, port__lte, port_mappings = (
-        _make_port_mapping_filters(models.Service)
+        _make_port_mapping_filters()
     )
 
 
@@ -492,7 +496,7 @@ class ServiceFilter(ContactFilterMixin, PrimaryModelFilter):
 class ServiceTemplateFilter(PrimaryModelFilter):
     name: StrFilterLookup | None = strawberry_django.filter_field()
     protocol, port, port__gt, port__gte, port__lt, port__lte, port_mappings = (
-        _make_port_mapping_filters(models.ServiceTemplate)
+        _make_port_mapping_filters()
     )
 
 

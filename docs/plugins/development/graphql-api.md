@@ -163,3 +163,5 @@ Additionally, the following filter classes are available for subclasses of stand
 | `PrimaryModel`        | `netbox.graphql.filters.PrimaryModelFilter`        |
 | `OrganizationalModel` | `netbox.graphql.filters.OrganizationalModelFilter` |
 | `NestedGroupModel`    | `netbox.graphql.filters.NestedGroupModelFilter`    |
+
+Every model filter should inherit one of these classes (or `netbox.graphql.filters.BaseModelFilter`). When a filter is nested under a relation, it matches only related objects which the user may view. A filter which does not inherit `BaseModelFilter` lacks this restriction, so NetBox issues a warning for it at startup.

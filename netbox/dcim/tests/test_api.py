@@ -6448,6 +6448,7 @@ class CableTestCase(APIViewTestCases.APIViewTestCase):
         """
         self.add_permissions(
             'dcim.view_cable',
+            'dcim.view_cabletermination',
             'dcim.view_device',
             'dcim.view_interface',
             'dcim.view_rack',
