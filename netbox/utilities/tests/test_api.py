@@ -1,3 +1,8 @@
+from contextlib import contextmanager
+from unittest import mock
+
+from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 from django.test import Client, RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
 from drf_spectacular.drainage import GENERATOR_STATS
@@ -8,23 +13,30 @@ from core.models import ObjectType
 from dcim.api.serializers import SiteSerializer
 from dcim.models import Region, Site
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField
+from extras.models import CustomField, JournalEntry, Tag
 from ipam.api.serializers import VLANSerializer
-from ipam.models import VLAN
+from ipam.models import VLAN, IPAddress
 from netbox.api.fields import SerializedPKRelatedField
 from netbox.api.serializers import BaseModelSerializer
 from netbox.config import get_config
+from netbox.context import current_request
 from netbox.plugins import register_serializer_resolver
 from netbox.registry import registry
-from users.models import Group, ObjectPermission
+from users.models import Group, ObjectPermission, User
 from utilities.api import (
+    _get_field,
+    _get_serializer_leaf_fields,
+    get_permitted_leaf_fields,
     get_prefetches_for_serializer,
+    get_related_object_by_attrs,
     get_serializer_for_model,
     get_view_name,
     is_api_request,
     is_graphql_request,
+    resolve_attribute_reference,
 )
 from utilities.testing import APITestCase, disable_warnings
+from virtualization.models import VirtualMachine
 
 
 class WritableNestedSerializerTestCase(APITestCase):
@@ -114,7 +126,7 @@ class WritableNestedSerializerTestCase(APITestCase):
             },
         }
         url = reverse('ipam-api:vlan-list')
-        self.add_permissions('ipam.add_vlan', 'dcim.view_site')
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site', 'dcim.view_region')
 
         with disable_warnings('django.request'):
             response = self.client.post(url, data, format='json', **self.header)
@@ -161,6 +173,70 @@ class WritableNestedSerializerTestCase(APITestCase):
         self.assertEqual(response.data['site']['id'], self.site1.pk)
         vlan = VLAN.objects.get(pk=response.data['id'])
         self.assertEqual(vlan.site, self.site1)
+
+    def test_related_by_pk_attribute_without_view_permission(self):
+        self.add_permissions('ipam.add_vlan')
+
+        response = self.post_vlan({'pk': self.site1.pk})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['site']['id'], self.site1.pk)
+        vlan = VLAN.objects.get(pk=response.data['id'])
+        self.assertEqual(vlan.site, self.site1)
+
+    def test_related_by_id_attribute_as_string(self):
+        self.add_permissions('ipam.add_vlan')
+
+        response = self.post_vlan({'id': str(self.site1.pk)})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['site']['id'], self.site1.pk)
+
+    def test_related_by_id_attribute_invalid(self):
+        self.add_permissions('ipam.add_vlan')
+
+        for site in (
+            {'id': 'XXX'},
+            {'id': None},
+            {'pk': None},
+            {'id': [self.site1.pk]},
+            {'id': 0},
+            # A boolean or a decimal is not a numeric ID, even though int() would coerce it to one
+            {'id': True},
+            {'id': self.site1.pk + 0.9},
+            {'pk': str(self.site1.pk + 0.9)},
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertTrue(
+                    response.data['site'][0].startswith('Related object not found using the provided attributes')
+                )
+        self.assertEqual(VLAN.objects.count(), 0)
+
+    def test_related_by_id_lookup_without_view_permission(self):
+        """
+        Only a plain numeric ID bypasses the user's view permissions.
+        """
+        self.add_permissions('ipam.add_vlan')
+
+        for site in (
+            {'id': {'in': [self.site1.pk]}},
+            {'id': {'in': [0]}},
+            {'id': {'gt': self.site1.pk}},
+            {'id': {'gt': self.site2.pk}},
+            {'id': {}},
+            {'id__in': [self.site1.pk]},
+            {'pk__in': [self.site1.pk]},
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertTrue(response.data['site'][0].startswith("Related object not found"))
+        self.assertEqual(VLAN.objects.count(), 0)
+
+        self.add_permissions('dcim.view_site')
+        response = self.post_vlan({'id': {'in': [self.site1.pk]}})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['site']['id'], self.site1.pk)
 
     def test_related_by_attributes_without_view_permission(self):
         """
@@ -229,6 +305,282 @@ class WritableNestedSerializerTestCase(APITestCase):
             response = self.client.post(url, data, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(VLAN.objects.count(), 0)
+
+    def post_vlan(self, site):
+        """
+        Create a VLAN assigned to the site identified by `site`, returning the response.
+        """
+        data = {
+            'vid': 100,
+            'name': 'Test VLAN 100',
+            'site': site,
+        }
+        with disable_warnings('django.request'):
+            return self.client.post(reverse('ipam-api:vlan-list'), data, format='json', **self.header)
+
+    def test_related_by_attributes_of_object_without_view_permission(self):
+        """
+        Every object reached by an attribute reference must be viewable, not only the referenced object.
+        """
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site')
+
+        for site in (
+            {'name': 'Site 1', 'region': {'name': 'Region A'}},
+            {'name': 'Site 1', 'region__name': 'Region A'},
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertTrue(response.data['site'][0].startswith("Related object not found"))
+        self.assertEqual(VLAN.objects.count(), 0)
+
+        self.add_permissions('dcim.view_region')
+        response = self.post_vlan({'name': 'Site 1', 'region__name': 'Region A'})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['site']['id'], self.site1.pk)
+
+    def test_related_by_attributes_of_object_with_constrained_view_permission(self):
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site')
+        obj_perm = ObjectPermission.objects.create(
+            name='Constrained view', constraints={'name': 'Region B'}, actions=['view']
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Region))
+
+        response = self.post_vlan({'name': 'Site 1', 'region': {'name': 'Region A'}})
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(response.data['site'][0].startswith("Related object not found"))
+
+        obj_perm.constraints = {'name': 'Region A'}
+        obj_perm.save()
+        response = self.post_vlan({'name': 'Site 1', 'region': {'name': 'Region A'}})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['site']['id'], self.site1.pk)
+
+    def test_update_related_by_attributes_of_object_without_view_permission(self):
+        vlan = VLAN.objects.create(vid=100, name='Test VLAN 100')
+        url = reverse('ipam-api:vlan-detail', kwargs={'pk': vlan.pk})
+        self.add_permissions('ipam.change_vlan', 'dcim.view_site')
+
+        for site in (
+            {'name': 'Site 1', 'region': {'name': 'Region A'}},
+            {'name': 'Site 1', 'region__name': 'Region A'},
+        ):
+            with self.subTest(site=site):
+                with disable_warnings('django.request'):
+                    response = self.client.patch(url, {'site': site}, format='json', **self.header)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertTrue(response.data['site'][0].startswith("Related object not found"))
+                vlan.refresh_from_db()
+                self.assertIsNone(vlan.site)
+
+        self.add_permissions('dcim.view_region')
+        response = self.client.patch(url, {'site': site}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        vlan.refresh_from_db()
+        self.assertEqual(vlan.site, self.site1)
+
+    def test_bulk_create_related_by_attributes_of_object_without_view_permission(self):
+        url = reverse('ipam-api:vlan-list')
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site')
+
+        for site in (
+            {'name': 'Site 2', 'region': {'name': 'Region A'}},
+            {'name': 'Site 2', 'region__name': 'Region A'},
+        ):
+            data = [
+                {'vid': 100, 'name': 'Test VLAN 100', 'site': {'name': 'Site 1'}},
+                {'vid': 101, 'name': 'Test VLAN 101', 'site': site},
+            ]
+            with self.subTest(site=site):
+                with disable_warnings('django.request'):
+                    response = self.client.post(url, data, format='json', **self.header)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data['errors'][0]['index'], 1)
+                self.assertTrue(
+                    response.data['errors'][0]['errors']['site'][0].startswith("Related object not found")
+                )
+                self.assertEqual(VLAN.objects.count(), 0)
+
+        self.add_permissions('dcim.view_region')
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(VLAN.objects.get(vid=101).site, self.site2)
+
+    def test_bulk_update_related_by_attributes_of_object_without_view_permission(self):
+        vlan = VLAN.objects.create(vid=100, name='Test VLAN 100')
+        url = reverse('ipam-api:vlan-list')
+        self.add_permissions('ipam.change_vlan', 'dcim.view_site')
+
+        for site in (
+            {'name': 'Site 1', 'region': {'name': 'Region A'}},
+            {'name': 'Site 1', 'region__name': 'Region A'},
+        ):
+            data = [{'id': vlan.pk, 'site': site}]
+            with self.subTest(site=site):
+                with disable_warnings('django.request'):
+                    response = self.client.patch(url, data, format='json', **self.header)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('Related object not found', str(response.data))
+                vlan.refresh_from_db()
+                self.assertIsNone(vlan.site)
+
+        self.add_permissions('dcim.view_region')
+        response = self.client.patch(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        vlan.refresh_from_db()
+        self.assertEqual(vlan.site, self.site1)
+
+    def test_related_by_attributes_not_in_rest_api(self):
+        """
+        An attribute reference may compare only fields which the REST API returns, even on viewable objects.
+        """
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site', 'dcim.view_region')
+
+        response = self.post_vlan({'name': 'Site 1', 'region': {'slug': 'region-a'}})
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        VLAN.objects.all().delete()
+
+        # The tree path of a nested group is not returned by the REST API
+        for value in (False, True):
+            with self.subTest(value=value):
+                response = self.post_vlan({'name': 'Site 1', 'region': {'path__isnull': value}})
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('is not a permitted lookup field', response.data['site'][0])
+        self.assertEqual(VLAN.objects.count(), 0)
+
+    def test_related_by_attributes_through_many_valued_relation(self):
+        """
+        An attribute reference may follow only forward relations (foreign keys and one-to-one fields).
+        """
+        self.site1.tags.add(Tag.objects.create(name='Tag 1', slug='tag-1'))
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site', 'dcim.view_region', 'extras.view_tag')
+
+        for site, field in (
+            ({'tags': {'name': 'Tag 1'}}, 'tags'),
+            ({'region': {'sites': {'slug': 'site-1'}}, 'name': 'Site 1'}, 'region__sites'),
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(f'{field} cannot be traversed by attribute lookup', response.data['site'][0])
+        self.assertEqual(VLAN.objects.count(), 0)
+
+    def test_related_by_attributes_documented_forms(self):
+        """
+        Attribute references which compare only viewable objects and readable fields are permitted.
+        """
+        self.site1.custom_field_data = {'foo': 'bar'}
+        self.site1.save()
+        CustomField.objects.create(name='foo', type=CustomFieldTypeChoices.TYPE_TEXT).object_types.set(
+            [ObjectType.objects.get_for_model(Site)]
+        )
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site', 'dcim.view_region')
+
+        for site in (
+            {'name': 'Site 1'},
+            {'name__iexact': 'site 1'},
+            {'region': {'name': 'Region A'}, 'slug__startswith': 'site-1'},
+            {'region__name': 'Region A', 'name': 'Site 1'},
+            {'region': self.region_a.pk, 'name': 'Site 1'},
+            {'region_id': self.region_a.pk, 'name': 'Site 1'},
+            {'region': {'id': self.region_a.pk}, 'name': 'Site 1'},
+            {'custom_field_data': {'foo': 'bar'}},
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['site']['id'], self.site1.pk)
+                VLAN.objects.all().delete()
+
+    def test_related_by_forward_relation_column_without_view_permission(self):
+        """
+        Comparing a foreign key column needs view permission only on the object holding it.
+        """
+        self.add_permissions('ipam.add_vlan', 'dcim.view_site')
+
+        for site in (
+            {'region': self.region_a.pk, 'name': 'Site 1'},
+            {'region_id': self.region_a.pk, 'name': 'Site 1'},
+            {'region': {'id': self.region_a.pk}, 'name': 'Site 1'},
+        ):
+            with self.subTest(site=site):
+                response = self.post_vlan(site)
+                self.assertHttpStatus(response, status.HTTP_201_CREATED)
+                self.assertEqual(response.data['site']['id'], self.site1.pk)
+                VLAN.objects.all().delete()
+
+
+@contextmanager
+def request_as(user):
+    """
+    Set the current request to one made by the given user.
+    """
+    request = RequestFactory().get('/')
+    request.user = user
+    token = current_request.set(request)
+    try:
+        yield
+    finally:
+        current_request.reset(token)
+
+
+class RelatedObjectWithoutRequestContextTestCase(TestCase):
+    """
+    A serializer validated without request context resolves attribute references with the view permissions of the
+    current request's user. Outside a request and without a user, they are invalid.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.site = Site.objects.create(name='Site 1', slug='site-1')
+        cls.viewer = User.objects.create_user(username='viewer')
+        obj_perm = ObjectPermission.objects.create(name='View sites', actions=['view'])
+        obj_perm.users.add(cls.viewer)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Site))
+        cls.nonviewer = User.objects.create_user(username='nonviewer')
+
+    def validate(self, site):
+        serializer = VLANSerializer(data={'vid': 100, 'name': 'Test VLAN 100', 'site': site})
+        serializer.is_valid()
+        return serializer
+
+    def test_related_by_attributes_uses_request_user(self):
+        with request_as(User.objects.get(pk=self.nonviewer.pk)):
+            serializer = self.validate({'name': 'Site 1'})
+        self.assertIn('Related object not found', str(serializer.errors['site'][0]))
+
+        with request_as(User.objects.get(pk=self.viewer.pk)):
+            serializer = self.validate({'name': 'Site 1'})
+        self.assertEqual(serializer.errors, {})
+        self.assertEqual(serializer.validated_data['site'], self.site)
+
+    def test_related_by_attributes_without_user_is_invalid(self):
+        for site in ({'name': 'Site 1'}, {'id': {'in': [self.site.pk]}}, {'pk__in': [self.site.pk]}):
+            with self.subTest(site=site):
+                serializer = self.validate(site)
+                self.assertIn('No user available', str(serializer.errors['site'][0]))
+                self.assertNotIn('site', getattr(serializer, '_validated_data', {}))
+
+    def test_explicit_user_overrides_request_user(self):
+        queryset = Site.objects.all()
+
+        with request_as(User.objects.get(pk=self.nonviewer.pk)):
+            viewer = User.objects.get(pk=self.viewer.pk)
+            self.assertEqual(get_related_object_by_attrs(queryset, {'name': 'Site 1'}, user=viewer), self.site)
+
+        with request_as(User.objects.get(pk=self.viewer.pk)):
+            nonviewer = User.objects.get(pk=self.nonviewer.pk)
+            with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+                get_related_object_by_attrs(queryset, {'name': 'Site 1'}, user=nonviewer)
+
+    def test_related_by_pk_is_accepted(self):
+        for site in (self.site.pk, {'id': self.site.pk}, {'pk': self.site.pk}):
+            with self.subTest(site=site):
+                serializer = VLANSerializer(data={'vid': 100, 'name': 'Test VLAN 100', 'site': site})
+
+                self.assertTrue(serializer.is_valid(), serializer.errors)
+                self.assertEqual(serializer.validated_data['site'], self.site)
 
 
 class APIPaginationTestCase(APITestCase):
@@ -798,6 +1150,12 @@ class _ResolvedSerializerB(Serializer):
     pass
 
 
+class _NameOnlySiteSerializer(BaseModelSerializer):
+    class Meta:
+        model = Site
+        fields = ('id', 'name')
+
+
 class SerializerResolverRegistryTestCase(TestCase):
     """
     Verify that a registered serializer resolver is consulted before the
@@ -877,6 +1235,269 @@ class SerializerResolverRegistryTestCase(TestCase):
 
         with self.assertLogs('netbox.utilities.api', level='WARNING'):
             self.assertIs(get_serializer_for_model(Site), SiteSerializer)
+
+
+class ResolveAttributeReferenceTestCase(TestCase):
+    """
+    Verify that resolve_attribute_reference() limits an attribute reference to objects and fields the requesting
+    user could already read through the REST API.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.region = Region.objects.create(name='Region A', slug='region-a')
+        cls.site1 = Site.objects.create(region=cls.region, name='Site 1', slug='site-1')
+        cls.site2 = Site.objects.create(name='Site 2', slug='site-2')
+        cls.vlan1 = VLAN.objects.create(site=cls.site1, vid=1, name='VLAN 1')
+        cls.vlan2 = VLAN.objects.create(site=cls.site1, vid=2, name='VLAN 2')
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='testuser')
+
+    def grant(self, model, constraints=None):
+        obj_perm = ObjectPermission.objects.create(
+            name=f'View {model._meta.model_name} {constraints}', actions=['view'], constraints=constraints
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+
+    def remove_view_permission(self, model):
+        ObjectPermission.objects.filter(object_types=ObjectType.objects.get_for_model(model)).delete()
+
+    def use_serializer_resolver(self, serializer_class):
+        saved_resolvers = dict(registry['serializer_resolvers'])
+        # Cleanups run last-in, first-out: clear the registry, then restore the snapshot
+        self.addCleanup(registry['serializer_resolvers'].update, saved_resolvers)
+        self.addCleanup(registry['serializer_resolvers'].clear)
+        registry['serializer_resolvers'].clear()
+        register_serializer_resolver('dcim', lambda model, prefix='': serializer_class)
+
+    def resolve(self, queryset, attrs):
+        # The permission backend caches permissions on the user instance
+        user = User.objects.get(pk=self.user.pk)
+        return resolve_attribute_reference(queryset, attrs, user)
+
+    def test_nested_and_flattened_keys_are_equivalent(self):
+        self.grant(VLAN)
+        self.grant(Site)
+        self.grant(Region)
+
+        nested = {'site': {'region': {'name': 'Region A'}}, 'name': 'VLAN 1'}
+        flattened = {'site__region__name': 'Region A', 'name': 'VLAN 1'}
+        self.assertEqual(self.resolve(VLAN.objects.all(), nested), self.vlan1)
+        self.assertEqual(self.resolve(VLAN.objects.all(), flattened), self.vlan1)
+
+    def test_forward_hop_requires_view_permission(self):
+        self.grant(VLAN)
+        self.grant(Site)
+        attrs = {'site': {'region': {'name': 'Region A'}}, 'name': 'VLAN 1'}
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VLAN.objects.all(), attrs)
+
+        self.grant(Region)
+        self.assertEqual(self.resolve(VLAN.objects.all(), attrs), self.vlan1)
+
+    def test_forward_hop_honors_constrained_view_permission(self):
+        self.grant(VLAN)
+        self.grant(Site, constraints={'name': 'Site 2'})
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VLAN.objects.all(), {'site': {'name': 'Site 1'}, 'vid': 1})
+
+        self.grant(Site, constraints={'name': 'Site 1'})
+        self.assertEqual(self.resolve(VLAN.objects.all(), {'site': {'name': 'Site 1'}, 'vid': 1}), self.vlan1)
+
+    def test_flattened_hop_requires_view_permission(self):
+        self.grant(VLAN)
+        attrs = {'site__name': 'Site 1', 'vid': 1}
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VLAN.objects.all(), attrs)
+
+        self.grant(Site)
+        self.assertEqual(self.resolve(VLAN.objects.all(), attrs), self.vlan1)
+
+    def test_multiple_viewable_matches(self):
+        self.grant(VLAN)
+        self.grant(Site)
+
+        with self.assertRaisesMessage(ValidationError, 'Multiple objects match the provided attributes'):
+            self.resolve(VLAN.objects.all(), {'site': {'name': 'Site 1'}})
+
+        self.remove_view_permission(VLAN)
+        self.grant(VLAN, constraints={'vid': 1})
+        self.assertEqual(self.resolve(VLAN.objects.all(), {'site': {'name': 'Site 1'}}), self.vlan1)
+
+    def test_many_valued_relation_is_rejected(self):
+        """
+        Only forward relations (foreign keys and one-to-one fields) may be traversed, even to viewable objects.
+        """
+        tag = Tag.objects.create(name='Tag 1', slug='tag-1')
+        self.site1.tags.add(tag)
+        JournalEntry.objects.create(assigned_object=self.site1, comments='Entry 1')
+        for model in (Site, Region, VLAN, Tag, JournalEntry):
+            self.grant(model)
+
+        for queryset, attrs, field in (
+            (Site.objects.all(), {'vlans': {'name': 'VLAN 1'}}, 'vlans'),
+            (Site.objects.all(), {'vlans__name': 'VLAN 1', 'vlans__vid': 1}, 'vlans'),
+            (Site.objects.all(), {'name': 'Site 1', 'vlans__isnull': False}, 'vlans'),
+            (Site.objects.all(), {'name': 'Site 1', 'tags': tag.pk}, 'tags'),
+            (Site.objects.all(), {'name': 'Site 1', 'tags__in': [tag.pk]}, 'tags'),
+            (Site.objects.all(), {'tags': {'name': 'Tag 1'}}, 'tags'),
+            (Site.objects.all(), {'journal_entries': {'comments': 'Entry 1'}}, 'journal_entries'),
+            (VLAN.objects.all(), {'site': {'region': {'sites': {'name': 'Site 1'}}}}, 'site__region__sites'),
+        ):
+            with self.subTest(attrs=attrs):
+                with self.assertRaisesMessage(ValidationError, f'{field} cannot be traversed by attribute lookup'):
+                    self.resolve(queryset, attrs)
+
+    def test_forward_relation_column_as_last_key(self):
+        """
+        The column value is part of an object the user can already view.
+        """
+        self.grant(VLAN)
+        pk = self.site1.pk
+        references = (
+            {'site': pk},
+            {'site': {'id': pk}},
+            {'site': {'pk': pk}},
+            {'site_id': pk},
+            {'site__in': [pk]},
+            {'site__id__in': [pk]},
+            {'site__isnull': False},
+        )
+        for attrs in references:
+            with self.subTest(attrs=attrs):
+                self.assertEqual(self.resolve(VLAN.objects.all(), {**attrs, 'vid': 1}), self.vlan1)
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VLAN.objects.all(), {'site': {'id': pk, 'name': 'Site 1'}, 'vid': 1})
+
+    def test_pk_is_an_alias_for_id(self):
+        self.grant(VLAN)
+
+        self.assertEqual(self.resolve(VLAN.objects.all(), {'pk': self.vlan1.pk}), self.vlan1)
+        self.assertEqual(self.resolve(VLAN.objects.all(), {'pk__in': [self.vlan1.pk]}), self.vlan1)
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VLAN.objects.all(), {'pk': self.vlan2.pk, 'vid': 1})
+
+    def test_hop_into_model_without_restriction_is_rejected(self):
+        entry = JournalEntry.objects.create(assigned_object=self.site1, comments='Entry 1')
+        self.grant(JournalEntry)
+
+        # The foreign key column is a value on the journal entry itself
+        self.assertEqual(self.resolve(JournalEntry.objects.all(), {'assigned_object_type__isnull': False}), entry)
+        with self.assertRaisesMessage(ValidationError, 'assigned_object_type cannot be traversed by attribute lookup'):
+            self.resolve(JournalEntry.objects.all(), {'assigned_object_type': {'model': 'site'}})
+
+    @override_settings(EXEMPT_VIEW_PERMISSIONS=['*'])
+    def test_hop_into_excluded_model_requires_view_permission_when_exempt(self):
+        """
+        Models in EXEMPT_EXCLUDE_MODELS (such as users) require view permission when reached by an attribute
+        reference, even when EXEMPT_VIEW_PERMISSIONS is ['*'].
+        """
+        entry = JournalEntry.objects.create(assigned_object=self.site1, created_by=self.user, comments='Entry 1')
+        attrs = {'created_by': {'username': 'testuser'}}
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(JournalEntry.objects.all(), attrs)
+
+        self.grant(User)
+        self.assertEqual(self.resolve(JournalEntry.objects.all(), attrs), entry)
+
+    def test_root_without_restriction_allows_leaf_fields_only(self):
+        self.grant(Site)
+        self.grant(Region)
+        queryset = QuerySet(model=Site)
+
+        self.assertEqual(self.resolve(queryset, {'name': 'Site 1'}), self.site1)
+        self.assertEqual(self.resolve(queryset, {'region': self.region.pk, 'slug': 'site-1'}), self.site1)
+        with self.assertRaisesMessage(ValidationError, 'region cannot be traversed by attribute lookup'):
+            self.resolve(queryset, {'region': {'name': 'Region A'}})
+        with self.assertRaisesMessage(ValidationError, 'vlans cannot be traversed by attribute lookup'):
+            self.resolve(queryset, {'name': 'Site 1', 'vlans__isnull': False})
+
+    def test_leaf_must_be_readable_in_rest_api(self):
+        self.grant(User)
+
+        self.assertEqual(self.resolve(User.objects.all(), {'username': 'testuser'}), self.user)
+        self.assertEqual(self.resolve(User.objects.all(), {'username__istartswith': 'TEST'}), self.user)
+        for attrs, field in (
+            ({'password__startswith': 'p'}, 'password'),
+            ({'username': 'testuser', 'is_superuser': False}, 'is_superuser'),
+        ):
+            with self.assertRaisesMessage(ValidationError, f'{field} is not a permitted lookup field'):
+                self.resolve(User.objects.all(), attrs)
+
+    def test_leaf_after_hop_must_be_readable_in_rest_api(self):
+        entry = JournalEntry.objects.create(assigned_object=self.site1, created_by=self.user, comments='Entry 1')
+        self.grant(JournalEntry)
+        self.grant(User)
+
+        self.assertEqual(self.resolve(JournalEntry.objects.all(), {'created_by': {'username': 'testuser'}}), entry)
+        for value in (False, True):
+            with self.subTest(value=value):
+                with self.assertRaisesMessage(ValidationError, 'created_by__password is not a permitted lookup field'):
+                    self.resolve(JournalEntry.objects.all(), {'created_by': {'password__isnull': value}})
+
+    def test_leaf_matches_serializer_field_source(self):
+        self.site1.custom_field_data = {'foo': 'bar'}
+        self.site1.save()
+        self.grant(Site)
+
+        # The custom_fields serializer field reads the custom_field_data model field
+        self.assertEqual(self.resolve(Site.objects.all(), {'custom_field_data': {'foo': 'bar'}}), self.site1)
+        with self.assertRaisesMessage(ValidationError, 'custom_fields is not a permitted lookup field'):
+            self.resolve(Site.objects.all(), {'custom_fields': {'foo': 'bar'}})
+
+    def test_leaf_honors_registered_serializer_resolver(self):
+        self.grant(Site)
+
+        self.assertEqual(self.resolve(Site.objects.all(), {'slug': 'site-1'}), self.site1)
+
+        self.use_serializer_resolver(_NameOnlySiteSerializer)
+        self.assertEqual(self.resolve(Site.objects.all(), {'name': 'Site 1'}), self.site1)
+        with self.assertRaisesMessage(ValidationError, 'slug is not a permitted lookup field'):
+            self.resolve(Site.objects.all(), {'slug': 'site-1'})
+
+    def test_permitted_leaf_fields_are_computed_once_per_serializer(self):
+        _get_serializer_leaf_fields.cache_clear()
+        with mock.patch('utilities.api._get_field', wraps=_get_field) as get_field:
+            first = get_permitted_leaf_fields(Region)
+            calls = get_field.call_count
+            self.assertGreater(calls, 0)
+            self.assertEqual(get_permitted_leaf_fields(Region), first)
+            self.assertEqual(get_field.call_count, calls)
+        self.assertIn('slug', first)
+
+        # A serializer registered for the model is used in place of the cached result for another serializer
+        self.use_serializer_resolver(_NameOnlySiteSerializer)
+        self.assertNotIn('slug', get_permitted_leaf_fields(Site))
+
+    def test_forward_relation_column_is_not_limited_to_serializer_fields(self):
+        """
+        A hop through the same relation is not limited to serializer fields, so a column check adds no protection.
+        """
+        self.use_serializer_resolver(_NameOnlySiteSerializer)
+        self.grant(Site)
+
+        self.assertEqual(self.resolve(Site.objects.all(), {'region': self.region.pk}), self.site1)
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(Site.objects.all(), {'region': self.region.pk + 1})
+
+    def test_one_to_one_hop_requires_view_permission(self):
+        ip_address = IPAddress.objects.create(address='192.0.2.1/24')
+        vm = VirtualMachine.objects.create(name='VM 1', site=self.site1, primary_ip4=ip_address)
+        self.grant(VirtualMachine)
+        attrs = {'primary_ip4': {'address': '192.0.2.1/24'}}
+
+        with self.assertRaisesMessage(ValidationError, 'Related object not found'):
+            self.resolve(VirtualMachine.objects.all(), attrs)
+
+        self.grant(IPAddress)
+        self.assertEqual(self.resolve(VirtualMachine.objects.all(), attrs), vm)
 
 
 class APITrailingSlashTestCase(APITestCase):

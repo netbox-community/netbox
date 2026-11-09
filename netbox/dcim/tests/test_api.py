@@ -522,6 +522,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -556,6 +557,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -585,6 +587,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -614,6 +617,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -664,6 +668,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         data = {
             'name': 'Site 10',
@@ -689,6 +694,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         data = {
             'name': 'Site 10',
@@ -712,6 +718,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
