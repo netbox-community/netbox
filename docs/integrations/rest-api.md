@@ -169,7 +169,7 @@ Or by a set of attributes which uniquely identify the rack:
 Note that if the provided parameters do not return exactly one object, a validation error is raised.
 
 !!! note "Permissions"
-    When a related object is referenced by a set of attributes, the lookup is restricted to only those objects which the requesting user has permission to view. This prevents the enumeration of objects by their attributes. Referencing a related object directly by its numeric ID is always permitted, regardless of the user's view permissions for that object.
+    When a related object is referenced by a set of attributes, the lookup is restricted to only those objects which the requesting user has permission to view. This restriction also applies to any other objects reached through the provided attributes, and only fields which are returned by the REST API may be compared. This prevents the enumeration of objects by their attributes. Referencing a related object directly by its numeric ID is always permitted, regardless of the user's view permissions for that object.
 
 ### Generic Relations
 
@@ -717,6 +717,8 @@ http://netbox/api/dcim/sites/1/ \
     "remove_tags": [{"name": "staging"}]
 }'
 ```
+
+A tag referenced by its attributes, as in this example, must be one which the requesting user has permission to view (`extras.view_tag`). A tag referenced by its numeric ID is always permitted, as with any other [related object](#related-objects).
 
 Constraints:
 

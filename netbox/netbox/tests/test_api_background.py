@@ -23,7 +23,7 @@ from dcim.api.views import RegionViewSet
 from dcim.models import DeviceType, Manufacturer, Region
 from netbox.jobs import AsyncAPIJob
 from netbox.registry import registry
-from users.models import ObjectPermission
+from users.models import ObjectPermission, Owner
 from utilities.exceptions import AbortRequest
 from utilities.request import copy_safe_request
 from utilities.testing.api import APITestCase
@@ -124,6 +124,34 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         self.assertEqual(job.data['status_code'], status.HTTP_400_BAD_REQUEST)
         self.assertTrue(job.error)
         self.assertFalse(Region.objects.filter(slug='region-a').exists())
+
+    def test_background_bulk_create_related_by_attributes(self):
+        """
+        The worker resolves attribute references with the requesting user's view permissions.
+        """
+        Region.objects.filter(pk=self.regions[0].pk).update(owner=Owner.objects.create(name='Owner 1'))
+        self.grant('add', 'view')
+        payload = [{'name': 'Region A', 'slug': 'region-a', 'parent': {'owner': {'name': 'Owner 1'}}}]
+
+        response = self.client.post(
+            '/api/dcim/regions/?background=true', payload, format='json', **self.header
+        )
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        job = Job.objects.get(pk=response.data['job']['id'])
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertEqual(job.data['status_code'], status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Region.objects.filter(slug='region-a').exists())
+
+        perm = ObjectPermission.objects.create(name='View owners', actions=['view'])
+        perm.users.add(self.user)
+        perm.object_types.add(ContentType.objects.get_for_model(Owner))
+        response = self.client.post(
+            '/api/dcim/regions/?background=true', payload, format='json', **self.header
+        )
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        job = Job.objects.get(pk=response.data['job']['id'])
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        self.assertEqual(Region.objects.get(slug='region-a').parent, self.regions[0])
 
     def test_background_bulk_create_direct_invocation(self):
         """
