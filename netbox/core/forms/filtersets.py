@@ -32,6 +32,7 @@ class DataSourceFilterForm(PrimaryModelFilterSetForm):
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
         FieldSet('type', 'status', 'enabled', 'sync_interval', name=_('Data Source')),
+        FieldSet('revision', 'revision_author', 'revision_time__gte', 'revision_time__lte', name=_('Revision')),
         FieldSet('owner_group_id', 'owner_id', name=_('Ownership')),
     )
     type = forms.MultipleChoiceField(
@@ -55,6 +56,24 @@ class DataSourceFilterForm(PrimaryModelFilterSetForm):
         label=_('Sync interval'),
         choices=JobIntervalChoices,
         required=False
+    )
+    revision = forms.CharField(
+        label=_('Revision'),
+        required=False
+    )
+    revision_author = forms.CharField(
+        label=_('Revision author'),
+        required=False
+    )
+    revision_time__gte = forms.DateTimeField(
+        label=_('Revision time after'),
+        required=False,
+        widget=DateTimePicker()
+    )
+    revision_time__lte = forms.DateTimeField(
+        label=_('Revision time before'),
+        required=False,
+        widget=DateTimePicker()
     )
     tag = TagFilterField(model)
 
