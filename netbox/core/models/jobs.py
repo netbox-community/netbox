@@ -125,6 +125,15 @@ class Job(models.Model):
         blank=True,
         help_text=_('Name of the queue in which this job was enqueued')
     )
+    parent = models.ForeignKey(
+        verbose_name=_('parent'),
+        to='self',
+        on_delete=models.SET_NULL,
+        related_name='children',
+        blank=True,
+        null=True,
+        help_text=_('The job which enqueued this job')
+    )
     notifications = models.CharField(
         verbose_name=_('notifications'),
         max_length=30,
@@ -188,6 +197,16 @@ class Job(models.Model):
             raise ValidationError(
                 _("Jobs cannot be assigned to this object type ({type}).").format(type=self.object_type)
             )
+
+    def save(self, *args, **kwargs):
+        # Parent is set only on creation: a worker's stale copy would otherwise overwrite SET_NULL on its deletion
+        if not self._state.adding and kwargs.get('update_fields') is None:
+            deferred = self.get_deferred_fields()
+            kwargs['update_fields'] = [
+                f.name for f in self._meta.concrete_fields
+                if not f.primary_key and f.name != 'parent' and f.attname not in deferred
+            ]
+        super().save(*args, **kwargs)
 
     @property
     def duration(self):
@@ -328,6 +347,7 @@ class Job(models.Model):
             queue_name=None,
             notifications=None,
             access=None,
+            parent=None,
             **kwargs
     ):
         """
@@ -344,6 +364,7 @@ class Job(models.Model):
                 management commands only.
             notifications: Notification behavior on job completion (always, on_failure, or never)
             access: The job's access class (requester, object, or shared; defaults to shared)
+            parent: The Job which is enqueuing this job (optional)
         """
         if schedule_at and immediate:
             raise ValueError(_("enqueue() cannot be called with values for both schedule_at and immediate."))
@@ -372,6 +393,8 @@ class Job(models.Model):
             queue_name=rq_queue_name,
             notifications=notifications if notifications is not None else JobNotificationChoices.NOTIFICATION_ALWAYS,
             access=access,
+            # Assigned by ID, so the parent instance isn't pickled into the RQ payload
+            parent_id=parent.pk if parent else None,
         )
         job.full_clean()
         job.save()

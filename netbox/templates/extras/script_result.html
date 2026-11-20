@@ -61,7 +61,12 @@
           </div>
         </div>
 
-        <div class="ms-auto d-print-none">
+        <div class="ms-auto d-print-none d-flex gap-2">
+          {% if has_related_jobs %}
+            <a href="{% url 'core:job' pk=job.pk %}" class="btn btn-outline-secondary">
+              <i class="mdi mdi-file-tree"></i> {% trans "Related Jobs" %}
+            </a>
+          {% endif %}
           {% if request.user.is_authenticated and job.completed %}
             <div class="table-configure input-group">
               <button type="button" data-bs-toggle="modal" title="{% trans "Configure Table" %}" data-bs-target="#ObjectTable_config"

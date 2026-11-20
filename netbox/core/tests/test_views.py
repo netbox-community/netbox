@@ -206,6 +206,50 @@ class JobTestCase(
                 ),
             ]
         )
+        Job.objects.filter(name__in=['Job 1', 'Job 3']).update(parent=Job.objects.get(name='Job 2'))
+
+    def test_parent_lists_children(self):
+        """A job's page lists its children, with a count per status."""
+        self.add_permissions('core.view_job')
+        parent = Job.objects.get(name='Job 2')
+
+        response = self.client.get(reverse('core:job', args=[parent.pk]))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('Child jobs', content)
+        self.assertIn('1 Pending', content)
+        self.assertIn('1 Completed', content)
+        self.assertNotIn('Errored', content)
+        self.assertIn(f'parent_id={parent.pk}&amp;status=completed', content)
+
+    def test_child_links_to_parent(self):
+        """A child job's page links to its parent, and lists no children."""
+        self.add_permissions('core.view_job')
+        parent = Job.objects.get(name='Job 2')
+        child = Job.objects.get(name='Job 1')
+
+        response = self.client.get(reverse('core:job', args=[child.pk]))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn(reverse('core:job', args=[parent.pk]), content)
+        self.assertNotIn('Child jobs', content)
+
+    def test_child_counts_respect_permissions(self):
+        """Child counts include only the jobs the user may view."""
+        obj_perm = ObjectPermission(
+            name='View some jobs',
+            constraints={'status__in': [JobStatusChoices.STATUS_RUNNING, JobStatusChoices.STATUS_COMPLETED]},
+            actions=['view'],
+        )
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Job))
+
+        response = self.client.get(reverse('core:job', args=[Job.objects.get(name='Job 2').pk]))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('1 Completed', content)
+        self.assertNotIn('1 Pending', content)
 
 
 class ObjectJobsViewTestCase(TestCase):

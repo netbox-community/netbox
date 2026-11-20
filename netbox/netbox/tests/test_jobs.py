@@ -278,6 +278,28 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
                 self.assertEqual(observed, [(status, [successor.pk])])
                 self.assertEqual((successor.status, successor.interval), (JobStatusChoices.STATUS_SCHEDULED, 60))
 
+    def test_handle_reschedules_with_parent(self):
+        """A recurring job's successor keeps its parent, unless the parent has been deleted."""
+        parent = Job.objects.create(name='Parent', job_id=uuid.uuid4())
+        for delete_parent in (False, True):
+            with self.subTest(delete_parent=delete_parent):
+                # Assigned by ID, as in an enqueued job's RQ payload
+                job = Job.objects.create(
+                    name=TestJobRunner.name, interval=60, job_id=uuid.uuid4(), parent_id=parent.pk
+                )
+                if delete_parent:
+                    with patch('core.models.jobs.django_rq.get_queue'):
+                        parent.delete()
+
+                with patch.object(TestJobRunner, 'run'):
+                    TestJobRunner.handle(job)
+
+                successor = Job.objects.filter(
+                    name=TestJobRunner.name, status=JobStatusChoices.STATUS_SCHEDULED
+                ).exclude(pk=job.pk).latest('created')
+                self.assertEqual(successor.parent_id, None if delete_parent else parent.pk)
+                successor.delete()
+
     def test_handle_reschedule_keeps_access(self):
         """A periodic job's successor has the same access class."""
         instance = DataSource.objects.create(name='Data Source 1', type='local')
@@ -655,6 +677,38 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertNotEqual(job1, job2)
         self.assertRaises(Job.DoesNotExist, job1.refresh_from_db)
         self.assertEqual(TestJobRunner.get_jobs(instance).count(), 1)
+
+    def test_enqueue_with_parent(self):
+        parent = TestJobRunner.enqueue(schedule_at=self.get_schedule_at())
+        child = TestJobRunner.enqueue(schedule_at=self.get_schedule_at(), parent=parent)
+        once = TestJobRunner.enqueue_once(instance=DataSource(), schedule_at=self.get_schedule_at(), parent=parent)
+
+        self.assertIsNone(parent.parent)
+        self.assertEqual(child.parent, parent)
+        self.assertEqual(once.parent, parent)
+        self.assertEqual(set(parent.children.all()), {child, once})
+
+    def test_enqueue_once_reuse_keeps_parent(self):
+        """Reusing an existing job leaves its original parent (or lack of one) unchanged."""
+        instance = DataSource.objects.create(name='Source 1', type='local')
+        schedule_at = self.get_schedule_at()
+        parent1 = TestJobRunner.enqueue(schedule_at=self.get_schedule_at())
+        parent2 = TestJobRunner.enqueue(schedule_at=self.get_schedule_at())
+
+        job1 = TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, parent=parent1)
+        for parent in (parent2, None):
+            with self.subTest(parent=parent):
+                job2 = TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, parent=parent)
+                self.assertEqual(job1, job2)
+                job1.refresh_from_db()
+                self.assertEqual(job1.parent, parent1)
+
+        # Likewise for a job enqueued without a parent
+        instance = DataSource.objects.create(name='Source 2', type='local')
+        job1 = TestJobRunner.enqueue_once(instance, schedule_at=schedule_at)
+        TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, parent=parent1)
+        job1.refresh_from_db()
+        self.assertIsNone(job1.parent)
 
 
 class SystemJobTestCase(BaseJobRunnerTestCase):

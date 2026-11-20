@@ -199,6 +199,7 @@ class JobRunner(ABC):
                 interval=job.interval,
                 notifications=job.notifications,
                 access=job.access,
+                parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
                 **kwargs,
             )
         except (ValidationError, ValueError) as e:
