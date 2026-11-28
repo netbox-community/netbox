@@ -771,7 +771,7 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
         # warning for this freshly-created (unregistered) worker; suppress the expected noise.
         with disable_logging():
             worker.prepare_job_execution(job)
-            worker.prepare_execution(job)
+            execution = worker.prepare_execution(job)
 
         self.assertEqual(job.get_status(), JobStatus.STARTED)
 
@@ -781,7 +781,7 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
         response = self.client.get(reverse('core:background_task_stop', args=[job.id]))
         self.assertEqual(response.status_code, 302)
         with disable_logging():
-            worker.monitor_work_horse(job, queue)  # Sets the job as Failed and removes from Started
+            worker.monitor_work_horse(job, queue, execution)  # Sets the job as Failed and removes from Started
         self.assertEqual(len(started_job_registry), 0)
 
         canceled_job_registry = FailedJobRegistry(queue.name, connection=queue.connection)
