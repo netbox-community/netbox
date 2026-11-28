@@ -1323,6 +1323,25 @@ class JournalEntryTestCase(
         }
 
 
+class JournalEntryImportCreatedByTestCase(TestCase):
+    user_permissions = ('extras.add_journalentry', 'extras.change_journalentry', 'extras.view_journalentry')
+
+    def test_update_ignores_created_by_column_without_view_user(self):
+        author = User.objects.create(username='author')
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        entry = JournalEntry.objects.create(assigned_object=site, created_by=author, comments='original')
+
+        response = self.client.post(reverse('extras:journalentry_bulk_import'), {
+            'data': f'id,created_by,comments\n{entry.pk},{author.pk},updated',
+            'format': ImportFormatChoices.CSV,
+            'csv_delimiter': CSVDelimiterChoices.AUTO,
+        })
+        self.assertHttpStatus(response, 302)
+        entry.refresh_from_db()
+        self.assertEqual(entry.created_by, author)
+        self.assertEqual(entry.comments, 'updated')
+
+
 class SubscriptionTestCase(
     ViewTestCases.CreateObjectViewTestCase,
     ViewTestCases.DeleteObjectViewTestCase,
