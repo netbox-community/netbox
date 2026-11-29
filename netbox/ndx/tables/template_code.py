@@ -21,7 +21,9 @@ CATALOG_IMPORTED = """
 {% if record.import_record %}
   <a href="{{ record.import_record.get_absolute_url }}">
     <i class="mdi mdi-check-bold text-success"></i>
-    {% if record.import_record.update_available %}<span class="badge text-bg-warning">Update available</span>{% endif %}
+    {% if record.import_record.status != 'current' %}
+      <span class="badge text-bg-{{ record.import_record.get_status_color }}">{{ record.import_record.get_status_display }}</span>
+    {% endif %}
   </a>
 {% endif %}
 """

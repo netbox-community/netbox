@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from core.api.serializers import JobSerializer
-from ndx.choices import ImportRecordSourceChoices
+from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.api.fields import ChoiceField, ContentTypeField
 from netbox.api.gfk_fields import GFKSerializerField
@@ -66,6 +66,10 @@ class ImportRecordSerializer(BaseModelSerializer):
         choices=ImportRecordSourceChoices,
         read_only=True
     )
+    status = ChoiceField(
+        choices=ImportRecordStatusChoices,
+        read_only=True
+    )
     enrichment = EnrichmentSerializer(
         nested=True,
         read_only=True,
@@ -76,11 +80,11 @@ class ImportRecordSerializer(BaseModelSerializer):
         model = ImportRecord
         fields = [
             'id', 'url', 'display_url', 'display', 'object_type', 'object_id', 'object', 'ndx_id', 'entry_type',
-            'vendor_slug', 'source', 'checksum', 'update_available', 'last_imported', 'enrichment', 'created',
+            'vendor_slug', 'source', 'checksum', 'status', 'last_imported', 'enrichment', 'created',
             'last_updated',
         ]
         read_only_fields = fields
-        brief_fields = ('id', 'url', 'display', 'ndx_id', 'object_type', 'object_id', 'update_available')
+        brief_fields = ('id', 'url', 'display', 'ndx_id', 'object_type', 'object_id', 'status')
 
 
 #
@@ -112,7 +116,8 @@ class CatalogImportResultSerializer(serializers.Serializer):
 class SyncStatusSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
     imported_count = serializers.IntegerField()
-    updates_available = serializers.IntegerField()
+    check_required = serializers.IntegerField()
+    unknown = serializers.IntegerField()
     last_sync = JobSerializer(nested=True, allow_null=True, fields=(
         'id', 'url', 'display', 'status', 'created', 'completed', 'data', 'error',
     ))

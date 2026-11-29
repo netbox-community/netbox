@@ -25,7 +25,7 @@ class ImportRecordAttributesPanel(panels.ObjectAttributesPanel):
     vendor_slug = attrs.TextAttr('vendor_slug', label=_('Vendor slug'))
     source = attrs.ChoiceAttr('source')
     checksum = attrs.TextAttr('checksum', style='font-monospace')
-    update_available = attrs.BooleanAttr('update_available', label=_('Update available'))
+    status = attrs.ChoiceAttr('status')
     last_imported = attrs.DateTimeAttr('last_imported', label=_('Last imported'))
 
 

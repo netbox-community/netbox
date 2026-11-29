@@ -133,11 +133,12 @@ class ImportPluginDataTestCase(TestCase):
         self.assertEqual(record.vendor_slug, 'cisco')
         self.assertEqual(record.source, 'netbox_labs')
         self.assertEqual(record.checksum, 'abc123')
-        self.assertTrue(record.update_available)
+        self.assertEqual(record.status, 'check-required')
         self.assertIsNotNone(record.last_imported)
         rack_record = ImportRecord.objects.get(pk=102)
         self.assertEqual(rack_record.entry_type, 'rack-type')
         self.assertEqual(rack_record.source, '')
+        self.assertEqual(rack_record.status, 'current')
 
         enrichment = Enrichment.objects.get()
         self.assertEqual(enrichment.import_record, record)

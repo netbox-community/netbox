@@ -102,12 +102,17 @@ def import_plugin_data(apps, schema_editor):
             f"""
             INSERT INTO {ImportRecord._meta.db_table} (
                 id, created, last_updated, object_type_id, object_id, ndx_id, entry_type, vendor_slug, source,
-                checksum, update_available, last_imported
+                checksum, status, last_imported
             )
             SELECT
                 id, COALESCE(created, first_imported), last_updated, content_type_id, object_id, ndx_id, '',
                 ndx_vendor_slug, CASE WHEN ndx_source = ANY(%s) THEN ndx_source ELSE '' END, ndx_version,
-                update_available, COALESCE(last_synced, NOW())
+                CASE
+                    WHEN update_available THEN 'check-required'
+                    WHEN COALESCE(ndx_version, '') = '' THEN 'unknown'
+                    ELSE 'current'
+                END,
+                COALESCE(last_synced, NOW())
             FROM {PLUGIN_IMPORT_RECORD_TABLE}
             WHERE id = ANY(%s)
             """,

@@ -51,25 +51,25 @@ class NDXSyncCommandTestCase(TestCase):
 
     def test_sync(self):
         output = self.call()
-        self.assertIn('1 record(s) flagged for update', output)
-        self.assertTrue(ImportRecord.objects.get().update_available)
+        self.assertIn('1 status change(s); 0 current, 1 check(s) required, 0 unknown', output)
+        self.assertEqual(ImportRecord.objects.get().status, 'check-required')
         self.client.get_entry.assert_not_called()
 
         # The sync is recorded as a job
         job = Job.objects.get(name=SyncJob.name)
         self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
-        self.assertEqual(job.data['flagged'], 1)
+        self.assertEqual(job.data['check_required'], 1)
 
     def test_sync_vendor(self):
         self.call('--vendor', 'juniper')
-        self.assertFalse(ImportRecord.objects.get().update_available)
+        self.assertEqual(ImportRecord.objects.get().status, 'current')
         self.assertEqual(Job.objects.get(name=SyncJob.name).data['vendor'], 'juniper')
 
     def test_apply(self):
         output = self.call('--apply', '--user', 'admin')
         self.assertIn('1 updated', output)
         record = ImportRecord.objects.get()
-        self.assertFalse(record.update_available)
+        self.assertEqual(record.status, 'current')
         self.assertEqual(record.checksum, 'new')
         self.assertTrue(ObjectChange.objects.filter(user=self.user, changed_object_id=self.device_type.pk).exists())
 
@@ -77,7 +77,7 @@ class NDXSyncCommandTestCase(TestCase):
         self.client.get_entry.return_value = mock_error_response(404)
         with self.assertRaisesMessage(CommandError, 'Failed to apply 1 of 1 update(s)'):
             self.call('--apply', '--user', 'admin')
-        self.assertTrue(ImportRecord.objects.get().update_available)
+        self.assertEqual(ImportRecord.objects.get().status, 'check-required')
 
     def test_apply_requires_user(self):
         with self.assertRaises(CommandError):

@@ -28,9 +28,8 @@ class ImportRecordTable(NetBoxTable):
     source = columns.ChoiceFieldColumn(
         verbose_name=_('Source')
     )
-    update_available = columns.BooleanColumn(
-        verbose_name=_('Update Available'),
-        false_mark=None
+    status = columns.ChoiceFieldColumn(
+        verbose_name=_('Status')
     )
     last_imported = columns.DateTimeColumn(
         verbose_name=_('Last Imported')
@@ -43,10 +42,10 @@ class ImportRecordTable(NetBoxTable):
         model = ImportRecord
         fields = (
             'pk', 'id', 'ndx_id', 'entry_type', 'vendor_slug', 'object_type', 'object', 'source', 'checksum',
-            'update_available', 'last_imported', 'created', 'last_updated', 'actions',
+            'status', 'last_imported', 'created', 'last_updated', 'actions',
         )
         default_columns = (
-            'pk', 'ndx_id', 'object_type', 'object', 'source', 'update_available', 'last_imported',
+            'pk', 'ndx_id', 'object_type', 'object', 'source', 'status', 'last_imported',
         )
 
 

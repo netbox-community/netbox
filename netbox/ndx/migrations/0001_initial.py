@@ -26,7 +26,7 @@ class Migration(migrations.Migration):
                 ('vendor_slug', models.CharField(db_index=True, max_length=100)),
                 ('source', models.CharField(blank=True, max_length=50)),
                 ('checksum', models.CharField(blank=True, max_length=64)),
-                ('update_available', models.BooleanField(default=False)),
+                ('status', models.CharField(default='unknown', max_length=50)),
                 ('last_imported', models.DateTimeField()),
                 (
                     'object_type',

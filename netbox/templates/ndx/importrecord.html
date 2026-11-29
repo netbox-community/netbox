@@ -7,7 +7,7 @@
       {% csrf_token %}
       <input type="hidden" name="pk" value="{{ object.ndx_id }}" />
       <input type="hidden" name="return_url" value="{{ object.get_absolute_url }}" />
-      <button type="submit" class="btn btn-{% if object.update_available %}warning{% else %}outline-secondary{% endif %}">
+      <button type="submit" class="btn btn-{% if object.status == 'check-required' %}warning{% else %}outline-secondary{% endif %}">
         <i class="mdi mdi-refresh" aria-hidden="true"></i> {% trans "Re-import" %}
       </button>
     </form>

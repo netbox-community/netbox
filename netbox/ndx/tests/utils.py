@@ -195,6 +195,7 @@ def create_import_record(obj, ndx_id, **kwargs):
     kwargs.setdefault('entry_type', 'device-type')
     kwargs.setdefault('source', 'community')
     kwargs.setdefault('checksum', 'abc123')
+    kwargs.setdefault('status', 'current')
     kwargs.setdefault('last_imported', timezone.now())
     return ImportRecord.objects.create(
         object_type=ContentType.objects.get_for_model(obj),

@@ -69,12 +69,12 @@ class DeviceTypePanelTestCase(TestCase):
         self.assertHttpStatus(response, 200)
         self.assertNotContains(response, 'acme/model')
 
-        record = create_import_record(device_type, 'acme/model', update_available=True)
+        record = create_import_record(device_type, 'acme/model', status='check-required')
         Enrichment.objects.create(import_record=record, last_support_date='2030-01-01')
         response = self.client.get(device_type.get_absolute_url())
         self.assertContains(response, 'acme/model')
         self.assertContains(response, '2030-01-01')
-        self.assertContains(response, 'Update available')
+        self.assertContains(response, 'Check required')
         self.assertNotContains(response, 'free NDX tier')
         self.assertNotContains(response, 'Vendor data sheet')
 
@@ -275,7 +275,7 @@ class CatalogViewsTestCase(TestCase):
     def test_import_permission_required(self, enqueue):
         manufacturer = Manufacturer.objects.create(name='Manufacturer', slug='manufacturer')
         device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Model', slug='model')
-        create_import_record(device_type, 'acme/model', update_available=True)
+        create_import_record(device_type, 'acme/model', status='check-required')
 
         # Requires permission to create an importable type of object
         response = self.client.post(reverse('ndx:catalog_import'), {'pk': ['cisco/a', 'cisco/b']})
@@ -288,7 +288,7 @@ class CatalogViewsTestCase(TestCase):
     def test_apply_updates_with_change_permission(self, enqueue):
         manufacturer = Manufacturer.objects.create(name='Manufacturer', slug='manufacturer')
         device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Model', slug='model')
-        create_import_record(device_type, 'acme/model', update_available=True)
+        create_import_record(device_type, 'acme/model', status='check-required')
         enqueue.return_value = Job.objects.create(name='NDX Import', job_id='11111111-1111-1111-1111-111111111111')
 
         # Permission to modify (but not create) an importable type of object suffices

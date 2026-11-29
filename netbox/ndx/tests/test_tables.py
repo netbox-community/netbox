@@ -20,7 +20,7 @@ class ImportRecordColumnTestCase(TestCase):
         ]
         cls.records = [
             create_import_record(cls.device_types[0], 'acme/model-1'),
-            create_import_record(cls.device_types[1], 'acme/model-2', update_available=True),
+            create_import_record(cls.device_types[1], 'acme/model-2', status='check-required'),
         ]
         cls.user = User.objects.create_user(username='user', is_superuser=True)
 
@@ -39,7 +39,7 @@ class ImportRecordColumnTestCase(TestCase):
             cells = [row.get_cell('ndx') for row in rows]
         self.assertIn(self.records[0].get_absolute_url(), cells[0])
         self.assertIn('text-bg-blue', cells[0])
-        self.assertIn('text-bg-warning', cells[1])
+        self.assertIn('text-bg-orange', cells[1])
         self.assertEqual(cells[2], '')
 
     def test_export(self):

@@ -38,7 +38,7 @@ Each imported object is tracked by an [import record](../models/ndx/importrecord
 
 ## Keeping Imported Types Current
 
-A system job periodically checks the catalog for changes (daily, by default) and flags imported types for which an update is available. Updates are never applied automatically. The **Sync Status** view shows the result of the most recent check, and offers to sync immediately or to re-import all types with updates available. A check can also be run (and updates optionally applied) using the [`ndx_sync`](../administration/management-commands.md#ndx_sync) management command.
+A system job periodically checks the catalog for changes (daily, by default) and updates the [status](../models/ndx/importrecord.md#status) of each imported type: **Current**, **Check required** (its vendor's catalog has changed), or **Unknown** (it can't be compared with the catalog). Updates are never applied automatically. The **Sync Status** view shows the result of the most recent check, and offers to sync immediately or to re-import all types which require a check. A check can also be run (and updates optionally applied) using the [`ndx_sync`](../administration/management-commands.md#ndx_sync) management command.
 
 ## Network Requirements
 

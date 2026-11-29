@@ -13,6 +13,7 @@ from rest_framework.viewsets import ViewSet
 from core.api.serializers import JobSerializer
 from ndx import filtersets
 from ndx.catalog import annotate_entries
+from ndx.choices import ImportRecordStatusChoices
 from ndx.client import DISABLED, NOT_FOUND, RATE_LIMITED, NDXError, error_of, get_client
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, IMPORT_BACKGROUND_THRESHOLD
 from ndx.importers import get_vendor_checksums, import_entries
@@ -296,7 +297,8 @@ class SyncViewSet(ViewSet):
         return Response({
             'enabled': is_enabled(),
             'imported_count': records.count(),
-            'updates_available': records.filter(update_available=True).count(),
+            'check_required': records.filter(status=ImportRecordStatusChoices.STATUS_CHECK_REQUIRED).count(),
+            'unknown': records.filter(status=ImportRecordStatusChoices.STATUS_UNKNOWN).count(),
             'last_sync': JobSerializer(
                 job,
                 nested=True,

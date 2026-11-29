@@ -28,9 +28,17 @@ The origin of the catalog entry: NetBox Labs, the community device type library,
 
 The catalog's checksum for the entry's vendor at the time of import. This is used to detect updates.
 
-### Update Available
+### Status
 
-Indicates that the catalog has changed since the entry was imported. This flag is set by the periodic catalog sync, and is cleared when the entry is re-imported.
+Whether the entry is current with the catalog. The status is set when the entry is imported, and updated by each catalog sync. The catalog reports a checksum for each vendor rather than for each entry, so a changed checksum indicates that an entry may have changed.
+
+| Status         | Description                                                                                                       |
+|----------------|-------------------------------------------------------------------------------------------------------------------|
+| Current        | The entry's checksum matches its vendor's current checksum                                                       |
+| Check required | The vendor's catalog has changed since the entry was imported, or no checksum was recorded when it was imported |
+| Unknown        | The entry hasn't been compared with the catalog since it was imported without a checksum, or its vendor no longer appears in the catalog |
+
+Re-importing an entry returns it to the current status.
 
 ### Last Imported
 

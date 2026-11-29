@@ -111,8 +111,8 @@
             <td>
               {% if entry.import_record %}
                 <a href="{{ entry.import_record.get_absolute_url }}">{{ entry.import_record.last_imported|isodatetime }}</a>
-                {% if entry.import_record.update_available %}
-                  <span class="badge text-bg-warning ms-1">{% trans "Update available" %}</span>
+                {% if entry.import_record.status != 'current' %}
+                  {% badge entry.import_record.get_status_display bg_color=entry.import_record.get_status_color %}
                 {% endif %}
               {% else %}
                 {{ ''|placeholder }}

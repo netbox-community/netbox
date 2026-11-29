@@ -122,7 +122,7 @@ class ImporterTestCase(TestCase):
         self.assertEqual(record.vendor_slug, 'cisco')
         self.assertEqual(record.source, 'community')
         self.assertEqual(record.checksum, 'abc123')
-        self.assertFalse(record.update_available)
+        self.assertEqual(record.status, 'current')
         self.assertFalse(Enrichment.objects.exists())
 
     def test_reimport_device_type(self):
@@ -130,7 +130,7 @@ class ImporterTestCase(TestCase):
         device_type = DeviceType.objects.get()
         device_type.description = 'Local description'
         device_type.save()
-        ImportRecord.objects.update(update_available=True, checksum='old')
+        ImportRecord.objects.update(status='check-required', checksum='old')
 
         entry = mock_entry()
         entry['dtl']['comments'] = 'Updated comments'
@@ -151,7 +151,7 @@ class ImporterTestCase(TestCase):
         self.assertEqual(Manufacturer.objects.count(), 1)
 
         record = ImportRecord.objects.get()
-        self.assertFalse(record.update_available)
+        self.assertEqual(record.status, 'current')
         self.assertEqual(record.checksum, 'def456')
 
     def test_reimport_unchanged(self):
@@ -742,7 +742,10 @@ class ImporterTestCase(TestCase):
         client.get_manifest.return_value = mock_error_response(429)
         result = import_entries(['cisco/catalyst-9300'], self.user, client=client)[0]
         self.assertTrue(result.success, result.errors)
-        self.assertEqual(ImportRecord.objects.get().checksum, '')
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.checksum, '')
+        # The record can't be compared with the catalog until it is next synced
+        self.assertEqual(record.status, 'unknown')
 
     def assign_permissions(self, user, names, constraints=None):
         from utilities.permissions import resolve_permission_type

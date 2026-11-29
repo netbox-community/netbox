@@ -33,7 +33,9 @@ class ImportRecordFilter(ChangeLoggedModelFilter):
         strawberry_django.filter_field()
     )
     checksum: StrFilterLookup | None = strawberry_django.filter_field()
-    update_available: FilterLookup[bool] | None = strawberry_django.filter_field()
+    status: BaseFilterLookup[Annotated['ImportRecordStatusEnum', strawberry.lazy('ndx.graphql.enums')]] | None = (
+        strawberry_django.filter_field()
+    )
 
 
 @register_filter(models.Enrichment, lookups=True)

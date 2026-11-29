@@ -32,6 +32,10 @@ class ImportRecordFilterSet(ChangeLoggedModelFilterSet):
         choices=ImportRecordSourceChoices,
         distinct=False,
     )
+    status = django_filters.MultipleChoiceFilter(
+        choices=ImportRecordStatusChoices,
+        distinct=False,
+    )
     has_enrichment = django_filters.BooleanFilter(
         field_name='enrichment',
         lookup_expr='isnull',
@@ -42,7 +46,7 @@ class ImportRecordFilterSet(ChangeLoggedModelFilterSet):
     class Meta:
         model = ImportRecord
         fields = (
-            'id', 'object_id', 'ndx_id', 'entry_type', 'vendor_slug', 'checksum', 'update_available',
+            'id', 'object_id', 'ndx_id', 'entry_type', 'vendor_slug', 'checksum',
             'last_imported',
         )
 

@@ -17,6 +17,7 @@ from utilities.views import ContentTypePermissionRequiredMixin, GetReturnURLMixi
 
 from . import filtersets, forms, tables
 from .catalog import annotate_entries, get_component_tables, get_coverage, search_catalog
+from .choices import ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
 from .constants import CATALOG_MAX_PAGE_SIZE
 from .importers import ImportAborted, get_importer, import_entries
@@ -195,12 +196,13 @@ class SyncStatusView(NDXView):
             'tier': auth.get('tier') or job_data.get('tier'),
             'job': job,
             'catalog_count': job_data.get('catalog_count'),
-            'flagged_count': job_data.get('flagged'),
+            'changed_count': job_data.get('changed'),
             'sync_error': job.error or job_data.get('error') if job else None,
             'running_job': get_active_sync_job(),
             'next_job': jobs.filter(status=JobStatusChoices.STATUS_SCHEDULED).order_by('scheduled').first(),
             'imported_count': records.count(),
-            'updates_available': records.filter(update_available=True).count(),
+            'check_required': records.filter(status=ImportRecordStatusChoices.STATUS_CHECK_REQUIRED).count(),
+            'unknown': records.filter(status=ImportRecordStatusChoices.STATUS_UNKNOWN).count(),
             'can_import': can_import(request.user),
         })
 
@@ -223,14 +225,16 @@ class SyncView(NDXView):
 
 class ApplyUpdatesView(NDXView):
     """
-    Re-import all imported entries for which the catalog has an update available.
+    Re-import all imported entries which require a check for updates.
     """
     def post(self, request):
         if not can_import(request.user):
             raise PermissionDenied(_("You do not have permission to import catalog entries."))
 
         ndx_ids = list(
-            ImportRecord.objects.restrict(request.user, 'view').filter(update_available=True)
+            ImportRecord.objects.restrict(request.user, 'view').filter(
+                status=ImportRecordStatusChoices.STATUS_CHECK_REQUIRED
+            )
             .values_list('ndx_id', flat=True)
         )
         if not ndx_ids:

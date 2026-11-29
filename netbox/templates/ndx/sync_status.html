@@ -14,7 +14,7 @@
         </button>
       </form>
     {% endif %}
-    {% if can_import and updates_available %}
+    {% if can_import and check_required %}
       <form action="{% url 'ndx:apply_updates' %}" method="post" class="d-inline">
         {% csrf_token %}
         <button type="submit" class="btn btn-warning">
@@ -64,8 +64,12 @@
             <td><a href="{% url 'ndx:importrecord_list' %}">{{ imported_count }}</a></td>
           </tr>
           <tr>
-            <th scope="row">{% trans "Updates available" %}</th>
-            <td><a href="{% url 'ndx:importrecord_list' %}?update_available=true">{{ updates_available }}</a></td>
+            <th scope="row">{% trans "Check required" %}</th>
+            <td><a href="{% url 'ndx:importrecord_list' %}?status=check-required">{{ check_required }}</a></td>
+          </tr>
+          <tr>
+            <th scope="row">{% trans "Unknown" %}</th>
+            <td><a href="{% url 'ndx:importrecord_list' %}?status=unknown">{{ unknown }}</a></td>
           </tr>
         </table>
       </div>
@@ -98,8 +102,8 @@
               <td>{{ catalog_count|placeholder }}</td>
             </tr>
             <tr>
-              <th scope="row">{% trans "Flagged for update" %}</th>
-              <td>{{ flagged_count|placeholder }}</td>
+              <th scope="row">{% trans "Status changes" %}</th>
+              <td>{{ changed_count|placeholder }}</td>
             </tr>
           </table>
         {% else %}

@@ -40,8 +40,8 @@ class SyncJobTestCase(TestCase):
         ]
         create_import_record(device_types[0], 'cisco/model-1', checksum='current')
         create_import_record(device_types[1], 'cisco/model-2', checksum='old')
-        create_import_record(device_types[2], 'juniper/model-3', checksum='old', update_available=True)
-        create_import_record(device_types[3], 'arista/model-4', checksum='old', update_available=True)
+        create_import_record(device_types[2], 'juniper/model-3', checksum='old', status='check-required')
+        create_import_record(device_types[3], 'arista/model-4', checksum='old', status='check-required')
 
     def get_client(self, checksums):
         client = MagicMock()
@@ -56,22 +56,24 @@ class SyncJobTestCase(TestCase):
         runner = make_runner(SyncJob)
         runner.run()
 
-        flags = dict(ImportRecord.objects.values_list('ndx_id', 'update_available'))
-        self.assertEqual(flags, {
-            'cisco/model-1': False,
-            'cisco/model-2': True,
-            # Checksum now matches
-            'juniper/model-3': False,
-            # Vendor absent from the manifest
-            'arista/model-4': False,
+        statuses = dict(ImportRecord.objects.values_list('ndx_id', 'status'))
+        self.assertEqual(statuses, {
+            'cisco/model-1': 'current',
+            # The vendor's checksum has changed
+            'cisco/model-2': 'check-required',
+            # The checksum now matches
+            'juniper/model-3': 'current',
+            # The vendor is absent from the manifest
+            'arista/model-4': 'unknown',
         })
         self.assertEqual(runner.job.data, {
             'tier': 'paid',
             'catalog_count': 50000,
             'imported_count': 4,
-            'updates_available': 1,
-            'flagged': 1,
-            'cleared': 2,
+            'changed': 3,
+            'current': 2,
+            'check_required': 1,
+            'unknown': 1,
         })
 
     @patch('ndx.jobs.get_client')
@@ -83,31 +85,31 @@ class SyncJobTestCase(TestCase):
         runner = make_runner(SyncJob)
         with self.assertRaises(JobFailed):
             runner.run()
-        self.assertEqual(ImportRecord.objects.filter(update_available=True).count(), 2)
+        self.assertEqual(ImportRecord.objects.filter(status='check-required').count(), 2)
         # The reason is recorded for display
         self.assertIn('HTTP 401', runner.job.data['error'])
 
     def test_sync_vendor(self):
         result = sync_catalog(self.get_client({'cisco': 'current', 'juniper': 'old'}), vendor='juniper')
-        flags = dict(ImportRecord.objects.values_list('ndx_id', 'update_available'))
-        self.assertEqual(flags, {
-            'cisco/model-1': False,
+        statuses = dict(ImportRecord.objects.values_list('ndx_id', 'status'))
+        self.assertEqual(statuses, {
+            'cisco/model-1': 'current',
             # Not synced
-            'cisco/model-2': False,
-            'juniper/model-3': False,
-            'arista/model-4': True,
+            'cisco/model-2': 'current',
+            'juniper/model-3': 'current',
+            'arista/model-4': 'check-required',
         })
         self.assertEqual(result['imported_count'], 1)
-        self.assertEqual(result['cleared'], 1)
+        self.assertEqual(result['changed'], 1)
 
     def test_sync_blank_checksum(self):
-        # A record imported without a checksum can't be compared, so it isn't flagged (and an existing flag is cleared)
-        ImportRecord.objects.filter(ndx_id='cisco/model-2').update(checksum='')
-        ImportRecord.objects.filter(ndx_id='juniper/model-3').update(checksum='')
+        # A record imported without a checksum requires a check if its vendor is listed
+        ImportRecord.objects.filter(ndx_id='cisco/model-1').update(checksum='', status='unknown')
+        ImportRecord.objects.filter(ndx_id='arista/model-4').update(checksum='', status='unknown')
         sync_catalog(self.get_client({'cisco': 'current', 'juniper': 'new'}))
-        flags = dict(ImportRecord.objects.values_list('ndx_id', 'update_available'))
-        self.assertFalse(flags['cisco/model-2'])
-        self.assertFalse(flags['juniper/model-3'])
+        statuses = dict(ImportRecord.objects.values_list('ndx_id', 'status'))
+        self.assertEqual(statuses['cisco/model-1'], 'check-required')
+        self.assertEqual(statuses['arista/model-4'], 'unknown')
 
     def test_get_last_sync_job(self):
         Job.objects.create(name=SyncJob.name, status='completed', completed=timezone.now(), data=None,
@@ -144,7 +146,8 @@ class SyncJobTestCase(TestCase):
         get_client.return_value = self.get_client({})
         with self.assertRaises(JobFailed):
             make_runner(SyncJob).run()
-        self.assertEqual(ImportRecord.objects.filter(update_available=True).count(), 2)
+        # Statuses are left unchanged
+        self.assertEqual(ImportRecord.objects.filter(status='check-required').count(), 2)
 
     @override_settings(NDX_API_TOKEN=None)
     @patch('ndx.jobs.get_client')

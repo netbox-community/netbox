@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils.translation import gettext_lazy as _
 
 from core.choices import JobStatusChoices
@@ -17,6 +17,7 @@ __all__ = (
     'ImportJob',
     'SyncFailed',
     'SyncJob',
+    'format_sync_summary',
     'get_active_sync_job',
     'get_last_sync_job',
     'register_sync_job',
@@ -32,10 +33,10 @@ class SyncFailed(Exception):
 
 def sync_catalog(client, vendor=None, logger=None):
     """
-    Check the NDX catalog for changes to imported entries (optionally limited to a single vendor), flagging records
-    for which an update is available and clearing the flag on any which are current. Returns a summary of the sync.
-    Raises SyncFailed if the catalog cannot be checked.
+    Check the NDX catalog for changes to imported entries (optionally limited to a single vendor), updating the status
+    of each import record. Returns a summary of the sync. Raises SyncFailed if the catalog cannot be checked.
     """
+    from .choices import ImportRecordStatusChoices
     from .models import ImportRecord
 
     # Verify the configured token
@@ -55,37 +56,47 @@ def sync_catalog(client, vendor=None, logger=None):
     }
     if not checksums:
         # Without checksums, every record would compare as current
-        raise SyncFailed(_("The NDX API returned no vendor checksums; update flags were left unchanged."))
+        raise SyncFailed(_("The NDX API returned no vendor checksums; import record statuses were left unchanged."))
 
     catalog_count = client.check_sync().get('total_count')
 
-    # Flag records whose vendor's checksum has changed since they were imported, and clear the flag on any which
-    # now match (or whose vendor no longer appears in the manifest). A record without a checksum (e.g. imported while
-    # the manifest was rate-limited) can't be compared, and is not flagged. Queryset updates are used intentionally:
-    # flags are catalog metadata and are not change-logged.
-    stale = Q()
+    # A record is current if its checksum matches its vendor's. Otherwise, a check is required if its vendor is listed
+    # (including when no checksum was recorded at import, e.g. while the manifest was rate-limited), and its status is
+    # unknown if its vendor no longer appears in the manifest. Queryset updates are used intentionally: statuses are
+    # catalog metadata and are not change-logged.
+    current = Q()
     for vendor_slug, checksum in checksums.items():
-        stale |= Q(vendor_slug=vendor_slug) & ~Q(checksum=checksum)
-    stale &= ~Q(checksum='')
+        current |= Q(vendor_slug=vendor_slug, checksum=checksum)
+    listed = Q(vendor_slug__in=list(checksums))
+    statuses = {
+        ImportRecordStatusChoices.STATUS_CURRENT: current,
+        ImportRecordStatusChoices.STATUS_CHECK_REQUIRED: listed & ~current,
+        ImportRecordStatusChoices.STATUS_UNKNOWN: ~listed,
+    }
     records = ImportRecord.objects.all()
     if vendor:
         records = records.filter(vendor_slug=vendor)
-    flagged = records.filter(stale, update_available=False).update(update_available=True)
-    cleared = records.filter(update_available=True).exclude(stale).update(update_available=False)
+    changed = sum(
+        records.filter(condition).exclude(status=status).update(status=status)
+        for status, condition in statuses.items()
+    )
+    counts = dict(records.order_by().values_list('status').annotate(count=Count('pk')))
 
     return {
         'tier': tier,
         'catalog_count': catalog_count,
         'imported_count': records.count(),
-        'updates_available': records.filter(update_available=True).count(),
-        'flagged': flagged,
-        'cleared': cleared,
+        'changed': changed,
+        **{
+            status.replace('-', '_'): counts.get(status, 0)
+            for status in ImportRecordStatusChoices.values()
+        },
     }
 
 
 class SyncJob(JobRunner):
     """
-    Check the NDX catalog for changes to imported entries. Updates are flagged but never applied automatically.
+    Check the NDX catalog for changes to imported entries. Updates are never applied automatically.
     """
     class Meta:
         name = 'NDX Catalog Sync'
@@ -111,10 +122,7 @@ class SyncJob(JobRunner):
             self.logger.error(str(e))
             raise JobFailed(str(e))
 
-        self.logger.info(
-            f"Catalog sync complete: {self.job.data['flagged']} record(s) flagged for update, "
-            f"{self.job.data['cleared']} flag(s) cleared, {self.job.data['updates_available']} update(s) available"
-        )
+        self.logger.info(f"Catalog sync complete: {format_sync_summary(self.job.data)}")
 
 
 class ImportJob(JobRunner):
@@ -181,6 +189,16 @@ class ImportJob(JobRunner):
             self.logger.error(f"Import failed: {summary}")
             raise JobFailed(_("All entries failed to import."))
         self.logger.info(f"Import complete: {summary}")
+
+
+def format_sync_summary(data):
+    """
+    Return a description of the outcome of a catalog sync from its summary.
+    """
+    return (
+        f"{data['changed']} status change(s); {data['current']} current, {data['check_required']} check(s) "
+        f"required, {data['unknown']} unknown"
+    )
 
 
 def register_sync_job():

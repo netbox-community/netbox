@@ -2,7 +2,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ObjectType
-from ndx.choices import ImportRecordSourceChoices
+from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.importers import get_importers
 from ndx.models import ImportRecord
 from netbox.forms.mixins import SavedFiltersMixin
@@ -25,7 +25,7 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
     fieldsets = (
         FieldSet('q', 'filter_id'),
         FieldSet('entry_type', 'object_type_id', 'vendor_slug', 'source', name=_('Catalog Entry')),
-        FieldSet('update_available', 'has_enrichment', name=_('Status')),
+        FieldSet('status', 'has_enrichment', name=_('Status')),
     )
     entry_type = forms.MultipleChoiceField(
         label=_('Entry type'),
@@ -46,12 +46,10 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
         choices=ImportRecordSourceChoices,
         required=False
     )
-    update_available = forms.NullBooleanField(
-        label=_('Update available'),
-        required=False,
-        widget=forms.Select(
-            choices=BOOLEAN_WITH_BLANK_CHOICES
-        )
+    status = forms.MultipleChoiceField(
+        label=_('Status'),
+        choices=ImportRecordStatusChoices,
+        required=False
     )
     has_enrichment = forms.NullBooleanField(
         label=_('Has enrichment'),

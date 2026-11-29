@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from rq.timeouts import JobTimeoutException
 
-from ndx.choices import ImportRecordSourceChoices
+from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.client import RATE_LIMITED, error_of, get_client
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
@@ -62,7 +62,7 @@ def get_vendor_checksums(client):
     """
     Return a tuple of the per-vendor checksums from the catalog manifest, and the NDXError if it couldn't be retrieved.
     Checksums are needed to detect catalog updates later. A rate-limited manifest is tolerated, as each entry reports
-    its own outcome (an entry imported without a checksum is flagged for update only once it can be compared).
+    its own outcome (an entry imported without a checksum has an unknown status until the catalog is next synced).
     """
     manifest = client.get_manifest()
     error = error_of(manifest)
@@ -221,6 +221,9 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
     source = entry.get('source', '')
     if source not in ImportRecordSourceChoices.values():
         source = ''
+    # A record imported without a checksum can't be compared with the catalog until it is next synced
+    checksum = checksums.get(vendor_slug, '')
+    status = ImportRecordStatusChoices.STATUS_CURRENT if checksum else ImportRecordStatusChoices.STATUS_UNKNOWN
     try:
         with transaction.atomic(using=router.db_for_write(ImportRecord)):
             record, _created = upsert(
@@ -232,8 +235,8 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
                     'entry_type': result.entry_type,
                     'vendor_slug': vendor_slug,
                     'source': source,
-                    'checksum': checksums.get(vendor_slug, ''),
-                    'update_available': False,
+                    'checksum': checksum,
+                    'status': status,
                     'last_imported': timezone.now(),
                 },
                 warnings=result.warnings,

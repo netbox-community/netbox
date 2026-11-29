@@ -3,7 +3,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
-from ndx.choices import ImportRecordSourceChoices
+from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.querysets import EnrichmentQuerySet, ProvenanceQuerySet
 from netbox.models import ChangeLoggedModel
 
@@ -56,9 +56,12 @@ class ImportRecord(ChangeLoggedModel):
         blank=True,
         help_text=_("The vendor's catalog checksum at the time of import")
     )
-    update_available = models.BooleanField(
-        verbose_name=_('update available'),
-        default=False
+    status = models.CharField(
+        verbose_name=_('status'),
+        max_length=50,
+        choices=ImportRecordStatusChoices,
+        default=ImportRecordStatusChoices.STATUS_UNKNOWN,
+        help_text=_('Whether the entry is current with the catalog')
     )
     last_imported = models.DateTimeField(
         verbose_name=_('last imported')
@@ -87,6 +90,9 @@ class ImportRecord(ChangeLoggedModel):
 
     def get_source_color(self):
         return ImportRecordSourceChoices.colors.get(self.source)
+
+    def get_status_color(self):
+        return ImportRecordStatusChoices.colors.get(self.status)
 
     @property
     def slug(self):

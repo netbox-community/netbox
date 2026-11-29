@@ -1,4 +1,5 @@
 {% extends "ui/panels/_base.html" %}
+{% load helpers %}
 {% load i18n %}
 
 {% block panel_content %}
@@ -7,8 +8,8 @@
       <th scope="row">{% trans "NDX ID" %}</th>
       <td>
         <a href="{{ record.get_absolute_url }}" class="font-monospace">{{ record.ndx_id }}</a>
-        {% if record.update_available %}
-          <span class="badge text-bg-warning ms-1">{% trans "Update available" %}</span>
+        {% if record.status != 'current' %}
+          {% badge record.get_status_display bg_color=record.get_status_color %}
         {% endif %}
       </td>
     </tr>

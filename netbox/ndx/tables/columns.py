@@ -4,6 +4,8 @@ from django.db.models import QuerySet
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
+from ndx.choices import ImportRecordStatusChoices
+
 __all__ = (
     'ImportRecordColumn',
 )
@@ -48,12 +50,12 @@ class ImportRecordColumn(tables.Column):
     def render(self, value, table):
         if (record := self.get_import_records(table).get(value)) is None:
             return ''
-        if record.update_available:
-            return format_html(
-                '<a href="{}"><span class="badge text-bg-warning" title="{}">NDX</span></a>',
-                record.get_absolute_url(), _('Update available'),
-            )
-        return format_html('<a href="{}"><span class="badge text-bg-blue">NDX</span></a>', record.get_absolute_url())
+        # Indicate an import record which is not current
+        color = 'blue' if record.status == ImportRecordStatusChoices.STATUS_CURRENT else record.get_status_color()
+        return format_html(
+            '<a href="{}"><span class="badge text-bg-{}" title="{}">NDX</span></a>',
+            record.get_absolute_url(), color, record.get_status_display(),
+        )
 
     def value(self, value, table):
         return 'NDX' if value in self.get_import_records(table, current_page=False) else ''

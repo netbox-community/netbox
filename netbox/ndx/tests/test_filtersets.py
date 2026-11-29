@@ -30,7 +30,7 @@ class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
             ),
             create_import_record(
                 device_types[1], 'cisco/model-2', source=ImportRecordSourceChoices.SOURCE_NETBOX_LABS,
-                checksum='bbb', update_available=True,
+                checksum='bbb', status='check-required',
             ),
             create_import_record(
                 rack_type, 'apc/rack', entry_type='rack-type', source=ImportRecordSourceChoices.SOURCE_BOTH,
@@ -63,8 +63,8 @@ class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
         params = {'checksum': ['aaa', 'bbb']}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
-    def test_update_available(self):
-        params = {'update_available': True}
+    def test_status(self):
+        params = {'status': ['check-required']}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
 
     def test_has_enrichment(self):

@@ -4,8 +4,9 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from core.choices import JobStatusChoices
+from ndx.choices import ImportRecordStatusChoices
 from ndx.importers import ImportAborted, import_entries
-from ndx.jobs import SyncJob
+from ndx.jobs import SyncJob, format_sync_summary
 from ndx.models import ImportRecord
 from ndx.utils import is_enabled
 from utilities.request import NetBoxFakeRequest, apply_request_processors
@@ -22,7 +23,7 @@ class Command(BaseCommand):
         parser.add_argument(
             '--apply',
             action='store_true',
-            help="Re-import entries for which an update is available"
+            help="Re-import entries which require a check for updates"
         )
         parser.add_argument(
             '--user',
@@ -48,15 +49,12 @@ class Command(BaseCommand):
             raise CommandError((job.data or {}).get('error') or job.error or f"Sync job {job.pk} {job.status}")
         result = job.data
         self.stdout.write(f"Authenticated to the NDX API (tier: {result['tier'] or 'unknown'})")
-        self.stdout.write(
-            f"{result['flagged']} record(s) flagged for update, {result['cleared']} flag(s) cleared, "
-            f"{result['updates_available']} update(s) available"
-        )
+        self.stdout.write(format_sync_summary(result))
 
-        if not options['apply'] or not result['updates_available']:
+        if not options['apply'] or not result['check_required']:
             return
 
-        records = ImportRecord.objects.filter(update_available=True)
+        records = ImportRecord.objects.filter(status=ImportRecordStatusChoices.STATUS_CHECK_REQUIRED)
         if options['vendor']:
             records = records.filter(vendor_slug=options['vendor'])
         ndx_ids = list(records.values_list('ndx_id', flat=True))

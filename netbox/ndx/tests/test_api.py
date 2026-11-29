@@ -48,7 +48,7 @@ class ImportRecordTestCase(
     APIViewTestCases.GraphQLTestCase,
 ):
     model = ImportRecord
-    brief_fields = ['display', 'id', 'ndx_id', 'object_id', 'object_type', 'update_available', 'url']
+    brief_fields = ['display', 'id', 'ndx_id', 'object_id', 'object_type', 'status', 'url']
 
     @classmethod
     def setUpTestData(cls):
@@ -66,7 +66,7 @@ class ImportRecordTestCase(
             status.HTTP_405_METHOD_NOT_ALLOWED,
         )
         self.assertHttpStatus(
-            self.client.patch(detail_url, {'update_available': True}, format='json', **self.header),
+            self.client.patch(detail_url, {'status': 'current'}, format='json', **self.header),
             status.HTTP_405_METHOD_NOT_ALLOWED,
         )
         self.assertHttpStatus(
@@ -292,7 +292,7 @@ class SyncTestCase(APITestCase):
 
     def test_status(self):
         create_test_records()
-        ImportRecord.objects.filter(ndx_id='acme/model-1').update(update_available=True)
+        ImportRecord.objects.filter(ndx_id='acme/model-1').update(status='check-required')
         Job.objects.create(
             name='NDX Catalog Sync', status='completed', data={'tier': 'paid'},
             job_id='22222222-2222-2222-2222-222222222222',
@@ -302,7 +302,8 @@ class SyncTestCase(APITestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertTrue(response.data['enabled'])
         self.assertEqual(response.data['imported_count'], 3)
-        self.assertEqual(response.data['updates_available'], 1)
+        self.assertEqual(response.data['check_required'], 1)
+        self.assertEqual(response.data['unknown'], 0)
         self.assertEqual(response.data['last_sync']['data'], {'tier': 'paid'})
 
     @patch('ndx.api.views.SyncJob.enqueue')
