@@ -992,15 +992,17 @@ EVENTS_PIPELINE = list(EVENTS_PIPELINE)
 if 'extras.events.process_event_queue' not in EVENTS_PIPELINE:
     EVENTS_PIPELINE.insert(0, 'extras.events.process_event_queue')
 
-# Register any configured plugins
+# Ignore any configured plugins whose functionality has been integrated into NetBox
 for plugin_name in PLUGINS:
     if plugin_name in INTEGRATED_PLUGINS:
         warnings.warn(
             f"Skipping plugin {plugin_name}: its functionality was integrated into NetBox "
             f"{INTEGRATED_PLUGINS[plugin_name]}. Remove it from PLUGINS."
         )
-        continue
+PLUGINS = [plugin_name for plugin_name in PLUGINS if plugin_name not in INTEGRATED_PLUGINS]
 
+# Register any configured plugins
+for plugin_name in PLUGINS:
     try:
         # Import the plugin module
         plugin = importlib.import_module(plugin_name)
