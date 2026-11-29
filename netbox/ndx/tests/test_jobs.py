@@ -24,7 +24,7 @@ from .utils import (
 
 
 def make_runner(job_class, user=None):
-    job = Job.objects.create(name=job_class.name, user=user, job_id='00000000-0000-0000-0000-000000000000')
+    job = Job.objects.create(name=job_class.name, user=user, job_id=uuid.uuid4())
     return job_class(job)
 
 
@@ -118,8 +118,26 @@ class SyncJobTestCase(TestCase):
         Job.objects.create(name=SyncJob.name, status='completed', completed=timezone.now(),
                            data={'tier': 'free', 'vendor': 'cisco'}, job_id=uuid.uuid4())
         self.assertEqual(get_last_sync_job(), full)
+        # A run which was skipped without checking the catalog is ignored
         full.delete()
-        self.assertIsNotNone(get_last_sync_job())
+        self.assertIsNone(get_last_sync_job())
+
+    @patch('ndx.jobs.get_client')
+    def test_sync_vendor_failure(self, get_client):
+        client = self.get_client({'cisco': 'new'})
+        client.verify_auth.return_value = mock_error_response(401)
+        get_client.return_value = client
+
+        runner = make_runner(SyncJob)
+        with self.assertRaises(JobFailed):
+            runner.run(vendor='cisco')
+        # The scope of a failed sync is retained, so it isn't mistaken for a sync of the entire catalog
+        self.assertEqual(runner.job.data['vendor'], 'cisco')
+        self.assertIn('HTTP 401', runner.job.data['error'])
+        runner.job.status = JobStatusChoices.STATUS_FAILED
+        runner.job.completed = timezone.now()
+        runner.job.save()
+        self.assertIsNone(get_last_sync_job())
 
     @patch('ndx.jobs.get_client')
     def test_sync_without_checksums(self, get_client):
@@ -133,6 +151,24 @@ class SyncJobTestCase(TestCase):
     def test_sync_disabled(self, get_client):
         make_runner(SyncJob).run()
         get_client.assert_not_called()
+
+    @patch('ndx.jobs.get_client')
+    def test_periodic_sync_disabled(self, get_client):
+        get_client.return_value = self.get_client({'cisco': 'current'})
+        runner = make_runner(SyncJob)
+        runner.job.interval = 60
+
+        # The next run is not scheduled once periodic sync has been disabled
+        with override_settings(NDX_SYNC_INTERVAL=0):
+            runner.run()
+        get_client.assert_not_called()
+        self.assertIsNone(runner.job.interval)
+        self.assertIsNone(runner.job.data)
+
+        # A sync requested on demand still runs
+        with override_settings(NDX_SYNC_INTERVAL=0):
+            make_runner(SyncJob).run()
+        get_client.assert_called_once()
 
     def test_register_sync_job(self):
         system_jobs = dict(registry['system_jobs'])
@@ -184,6 +220,22 @@ class ImportJobTestCase(TestCase):
         self.assertEqual(objectchange.action, ObjectChangeActionChoices.ACTION_CREATE)
         self.assertEqual(objectchange.user, self.user)
         self.assertTrue(ObjectChange.objects.filter(changed_object_type__model='importrecord').exists())
+
+    @patch('ndx.importers.get_client')
+    def test_import_job_all_failed(self, get_client):
+        client = MagicMock()
+        client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
+        client.get_entry.return_value = mock_error_response(404)
+        get_client.return_value = client
+
+        request = NetBoxFakeRequest({
+            'META': {}, 'COOKIES': {}, 'POST': {}, 'GET': {}, 'FILES': {}, 'user': self.user, 'method': 'POST',
+            'path': '/ndx/catalog/import/', 'id': '11111111-1111-1111-1111-111111111111',
+        })
+        runner = make_runner(ImportJob, user=self.user)
+        with self.assertRaises(JobFailed):
+            runner.run(ndx_ids=['cisco/a', 'cisco/b'], request=request)
+        self.assertEqual([result['status'] for result in runner.job.data['results']], ['failed', 'failed'])
 
     @override_settings(RQ_DEFAULT_TIMEOUT=300)
     @patch('ndx.jobs.ImportJob.enqueue')

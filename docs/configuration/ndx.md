@@ -32,4 +32,4 @@ When enabled, front and rear images are downloaded and attached to device types 
 
 Default: `1440` (24 hours)
 
-The interval, in minutes, at which NetBox checks the catalog for updates to imported types. Set this to `0` to disable periodic checks. (Checks can still be run on demand.)
+The interval, in minutes, at which NetBox checks the catalog for updates to imported types. Set this to `0` to disable periodic checks; a check which has already been scheduled is then skipped and not rescheduled. (Checks can still be run on demand.)

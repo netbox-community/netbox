@@ -91,17 +91,23 @@ class SyncJob(JobRunner):
         name = 'NDX Catalog Sync'
 
     def run(self, *args, vendor=None, **kwargs):
+        # A periodic run (leaving its data empty) no longer applies once the integration or periodic sync is disabled
+        if self.job.interval and not (is_enabled() and settings.NDX_SYNC_INTERVAL):
+            self.logger.info("Periodic catalog sync is disabled; skipping sync and cancelling future runs.")
+            self.job.interval = None
+            return
         if not is_enabled():
             self.logger.info("The NDX integration is disabled; skipping catalog sync.")
             return
 
+        # Record the scope of the sync first, so that it is retained if the sync fails
+        scope = {'vendor': vendor} if vendor else {}
+        self.job.data = scope
         try:
-            self.job.data = sync_catalog(get_client(), vendor=vendor, logger=self.logger)
-            if vendor:
-                self.job.data['vendor'] = vendor
+            self.job.data = {**sync_catalog(get_client(), vendor=vendor, logger=self.logger), **scope}
         except SyncFailed as e:
             # Record the reason for display on the sync status page
-            self.job.data = {'error': str(e)}
+            self.job.data = {**scope, 'error': str(e)}
             self.logger.error(str(e))
             raise JobFailed(str(e))
 
@@ -166,10 +172,15 @@ class ImportJob(JobRunner):
                 raise JobFailed(str(e))
 
         statuses = [result.status for result in results]
-        self.logger.info(
-            f"Import complete: {statuses.count('created')} created, {statuses.count('updated')} updated, "
+        summary = (
+            f"{statuses.count('created')} created, {statuses.count('updated')} updated, "
             f"{statuses.count('skipped')} skipped, {statuses.count('failed')} failed"
         )
+        # The job fails only if every entry failed; the results of any committed entries are retained
+        if statuses and statuses.count('failed') == len(statuses):
+            self.logger.error(f"Import failed: {summary}")
+            raise JobFailed(_("All entries failed to import."))
+        self.logger.info(f"Import complete: {summary}")
 
 
 def register_sync_job():
@@ -201,4 +212,7 @@ def get_last_sync_job():
     ).exclude(
         # Ignore syncs limited to a single vendor
         data__has_key='vendor'
+    ).exclude(
+        # Ignore runs which were skipped without checking the catalog
+        data__isnull=True
     ).order_by('-completed').first()

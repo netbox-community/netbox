@@ -73,6 +73,12 @@ class NDXSyncCommandTestCase(TestCase):
         self.assertEqual(record.checksum, 'new')
         self.assertTrue(ObjectChange.objects.filter(user=self.user, changed_object_id=self.device_type.pk).exists())
 
+    def test_apply_failure(self):
+        self.client.get_entry.return_value = mock_error_response(404)
+        with self.assertRaisesMessage(CommandError, 'Failed to apply 1 of 1 update(s)'):
+            self.call('--apply', '--user', 'admin')
+        self.assertTrue(ImportRecord.objects.get().update_available)
+
     def test_apply_requires_user(self):
         with self.assertRaises(CommandError):
             self.call('--apply')

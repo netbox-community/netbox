@@ -81,10 +81,14 @@ class Command(BaseCommand):
                 raise CommandError(str(e))
 
         statuses = [result.status for result in results]
-        self.stdout.write(self.style.SUCCESS(
-            f"Update complete: {statuses.count('updated') + statuses.count('created')} updated, "
+        summary = (
+            f"{statuses.count('updated') + statuses.count('created')} updated, "
             f"{statuses.count('skipped')} skipped, {statuses.count('failed')} failed"
-        ))
+        )
+        # Exit with an error if any entry failed; the results of the others are retained
+        if failed := statuses.count('failed'):
+            raise CommandError(f"Failed to apply {failed} of {len(statuses)} update(s): {summary}")
+        self.stdout.write(self.style.SUCCESS(f"Update complete: {summary}"))
 
     def write_result(self, result):
         if result.success:

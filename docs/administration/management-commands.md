@@ -28,7 +28,7 @@ python3 netbox/manage.py nbshell
 
 ## ndx_sync
 
-Check the [NetBox Data Exchange](../features/ndx.md) catalog for updates to imported types. The check is run as a catalog sync job, so its outcome is shown in the **Sync Status** view. Pass `--vendor` to check only the entries of a single vendor (identified by its catalog slug). Pass `--apply` to re-import any entries for which an update is available, along with `--user` to name the user to whom the changes are attributed (and whose permissions are enforced).
+Check the [NetBox Data Exchange](../features/ndx.md) catalog for updates to imported types. The check is run as a catalog sync job, so its outcome is shown in the **Sync Status** view. Pass `--vendor` to check only the entries of a single vendor (identified by its catalog slug). Pass `--apply` to re-import any entries for which an update is available, along with `--user` to name the user to whom the changes are attributed (and whose permissions are enforced). The command exits with an error if the check fails or if any update cannot be applied; updates which were applied successfully are retained.
 
 ```
 python3 netbox/manage.py ndx_sync [--vendor <slug>] [--apply --user <username>]
