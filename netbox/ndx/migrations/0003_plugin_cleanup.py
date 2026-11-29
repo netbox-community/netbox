@@ -4,11 +4,9 @@ from django.db import migrations
 
 logger = logging.getLogger('netbox.ndx.migrations')
 
-# Plugin models mapped to their replacements
-PLUGIN_MODELS = {
-    'ndximportrecord': 'importrecord',
-    'ndxenrichment': 'enrichment',
-}
+# The plugin's import record model. (Enrichment data is subject to the permissions of its import record, so
+# permissions for the plugin's enrichment model are not extended.)
+PLUGIN_MODEL = 'ndximportrecord'
 
 # Names of the plugin's background jobs
 PLUGIN_JOB_NAMES = ('NDX Sync Check', 'NDX Bulk Import')
@@ -16,30 +14,29 @@ PLUGIN_JOB_NAMES = ('NDX Sync Check', 'NDX Bulk Import')
 
 def migrate_permissions(apps, schema_editor):
     """
-    Extend permissions which apply to the plugin's models to the corresponding models. Permissions with constraints
-    are skipped, as their constraints may not be valid for the new models.
+    Extend permissions which apply to the plugin's import record model to ImportRecord. Permissions with constraints
+    are skipped, as their constraints may not be valid for the new model.
     """
     ContentType = apps.get_model('contenttypes', 'ContentType')
     ObjectPermission = apps.get_model('users', 'ObjectPermission')
     db_alias = schema_editor.connection.alias
 
-    for plugin_model, model in PLUGIN_MODELS.items():
-        plugin_ct = ContentType.objects.using(db_alias).filter(app_label='netbox_ndx', model=plugin_model).first()
-        if plugin_ct is None:
+    plugin_ct = ContentType.objects.using(db_alias).filter(app_label='netbox_ndx', model=PLUGIN_MODEL).first()
+    if plugin_ct is None:
+        return
+    permissions = ObjectPermission.objects.using(db_alias).filter(object_types=plugin_ct)
+    if not permissions.exists():
+        return
+    # The content type for a new model is not created until migrations have completed
+    content_type, _ = ContentType.objects.using(db_alias).get_or_create(app_label='ndx', model='importrecord')
+    for permission in permissions:
+        if permission.constraints:
+            logger.warning(
+                f"Permission {permission.name} (ID {permission.pk}) has constraints and has not been extended to "
+                f"ndx.importrecord; update it manually."
+            )
             continue
-        permissions = ObjectPermission.objects.using(db_alias).filter(object_types=plugin_ct)
-        if not permissions.exists():
-            continue
-        # The content type for a new model is not created until migrations have completed
-        content_type, _ = ContentType.objects.using(db_alias).get_or_create(app_label='ndx', model=model)
-        for permission in permissions:
-            if permission.constraints:
-                logger.warning(
-                    f"Permission {permission.name} (ID {permission.pk}) has constraints and has not been extended to "
-                    f"ndx.{model}; update it manually."
-                )
-                continue
-            permission.object_types.add(content_type)
+        permission.object_types.add(content_type)
 
 
 def delete_plugin_jobs(apps, schema_editor):

@@ -209,6 +209,16 @@ class PluginCleanupTestCase(TestCase):
         self.assertEqual(set(permission.object_types.all()), {plugin_ct, site_ct, record_ct})
         self.assertEqual(set(constrained.object_types.all()), {plugin_ct})
 
+    def test_enrichment_permissions_not_migrated(self):
+        # Enrichment data is subject to the permissions of its import record
+        plugin_ct = ContentType.objects.create(app_label='netbox_ndx', model='ndxenrichment')
+        permission = ObjectPermission.objects.create(name='NDX enrichment', actions=['view'])
+        permission.object_types.set([plugin_ct])
+
+        self.run_migration()
+
+        self.assertEqual(set(permission.object_types.all()), {plugin_ct})
+
     def test_delete_plugin_jobs(self):
         jobs = {
             name: Job.objects.create(name=name, status=status, job_id=uuid.uuid4())
