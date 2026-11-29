@@ -160,6 +160,13 @@ class CatalogViewsTestCase(TestCase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, 'NDX API token rejected')
 
+        # The error is included in an HTMX response for the table
+        response = self.client.get(reverse('ndx:catalog'), HTTP_HX_REQUEST='true')
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, '<html')
+        self.assertContains(response, 'hx-swap-oob')
+        self.assertContains(response, 'NDX API token rejected')
+
     def test_catalog_entry(self):
         self.mock_client.get_entry.return_value = mock_entry()
         url = reverse('ndx:catalog_entry', kwargs={'vendor_slug': 'cisco', 'slug': 'catalyst-9300'})

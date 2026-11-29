@@ -36,12 +36,7 @@
 
   {# Catalog entries #}
   <div class="tab-pane show active" id="object-list" role="tabpanel" aria-labelledby="object-list-tab">
-    {% if catalog_error %}
-      <div class="alert alert-warning" role="alert">
-        <h4 class="alert-title">{{ catalog_error.title }}</h4>
-        <div class="text-secondary">{{ catalog_error.message }}</div>
-      </div>
-    {% endif %}
+    <div id="catalog-error">{% include 'ndx/inc/catalog_error.html' %}</div>
 
     {% include 'inc/table_controls_htmx.html' with table_modal="ObjectTable_config" %}
 

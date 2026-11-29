@@ -48,6 +48,14 @@ class ImportRecordColumnTestCase(TestCase):
         values = [row.get_cell_value('ndx') for row in table.rows]
         self.assertEqual(values, ['NDX', 'NDX', ''])
 
+    def test_export_paginated(self):
+        # An export includes the rows beyond the current page
+        table = self.get_table()
+        table.paginate(page=1, per_page=1)
+        table.columns.show('ndx')
+        values = [row.get_cell_value('ndx') for row in table.rows]
+        self.assertEqual(values, ['NDX', 'NDX', ''])
+
     def test_restricted(self):
         # Only import records the user may view are indicated
         user = User.objects.create_user(username='limited')

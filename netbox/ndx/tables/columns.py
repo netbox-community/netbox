@@ -1,5 +1,6 @@
 import django_tables2 as tables
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import QuerySet
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
@@ -20,23 +21,28 @@ class ImportRecordColumn(tables.Column):
         super().__init__(*args, **kwargs)
 
     @staticmethod
-    def get_import_records(table):
+    def get_import_records(table, current_page=True):
         """
-        Return the import records of the table's objects which the requesting user may view (limited to the current
-        page, if paginated), keyed by object ID. Retrieved with a single query and cached on the table.
+        Return the import records of the table's objects which the requesting user may view, keyed by object ID.
+        Rendering requires only the current page (if paginated), whereas an export includes every row. Retrieved with
+        a single query and cached on the table.
         """
         from ndx.models import ImportRecord
 
-        if (records := getattr(table, '_ndx_import_records', None)) is None:
+        cache_attr = '_ndx_import_records' if current_page else '_ndx_all_import_records'
+        if (records := getattr(table, cache_attr, None)) is None:
             # The request is attached when the table is configured
             if (request := getattr(table, 'request', None)) is None:
                 records = ImportRecord.objects.none()
             else:
                 records = ImportRecord.objects.restrict(request.user, 'view')
             records = records.filter(object_type=ContentType.objects.get_for_model(table._meta.model))
-            if page := getattr(table, 'page', None):
+            if current_page and (page := getattr(table, 'page', None)):
                 records = records.filter(object_id__in=[row.record.pk for row in page.object_list])
-            records = table._ndx_import_records = {record.object_id: record for record in records}
+            elif isinstance(queryset := getattr(table.data, 'data', None), QuerySet):
+                records = records.filter(object_id__in=queryset.values('pk'))
+            records = {record.object_id: record for record in records}
+            setattr(table, cache_attr, records)
         return records
 
     def render(self, value, table):
@@ -50,4 +56,4 @@ class ImportRecordColumn(tables.Column):
         return format_html('<a href="{}"><span class="badge text-bg-blue">NDX</span></a>', record.get_absolute_url())
 
     def value(self, value, table):
-        return 'NDX' if value in self.get_import_records(table) else ''
+        return 'NDX' if value in self.get_import_records(table, current_page=False) else ''

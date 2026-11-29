@@ -90,8 +90,9 @@ class CatalogView(NDXView):
         table.configure(request)
 
         if htmx_partial(request):
-            return render(request, 'htmx/table.html', {
+            return render(request, 'ndx/htmx/catalog_table.html', {
                 'table': table,
+                'catalog_error': results.error,
             })
 
         return render(request, 'ndx/catalog_list.html', {
