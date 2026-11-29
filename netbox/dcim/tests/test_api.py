@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db import connection
-from django.db.models import FETCH_PEERS, prefetch_related_objects
+from django.db.models import FETCH_PEERS, Prefetch, prefetch_related_objects
 from django.test import override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -2835,7 +2835,10 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         'omit=parent_device', 'fields=id,parent_device&omit=parent_device', 'brief=1&omit=display',
         'brief=1&fields=id,config_context',
     )
-    eager_prefetches = ('device_type__manufacturer', 'parent_bay')
+    eager_prefetches = (
+        'device_type__manufacturer',
+        Prefetch('parent_bay__device', queryset=Device.objects.select_related('device_type__manufacturer')),
+    )
     brief_fields = ['description', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'status': 'failed',
@@ -2957,13 +2960,54 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         filters = []
         for i in range(2):
             site = Site.objects.create(name=f'Unit Site {i}', slug=f'unit-site-{i}')
-            parent = Device.objects.create(device_type=parent_type, role=device.role, site=site, name=f'Parent {i}')
+            # The second parent is unnamed, so its display reads the device type and manufacturer
+            parent = Device.objects.create(
+                device_type=parent_type, role=device.role, site=site, name=f'Parent {i}' if i == 0 else None
+            )
             child = Device.objects.create(device_type=child_type, role=device.role, site=site, name=f'Child {i}')
             DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
             # Unnamed, so its display reads the device type and manufacturer
             create_test_device(None, site=site)
             filters.append(f'site_id={site.pk}')
         return [filters[0], '&'.join(filters)]
+
+    def test_list_objects_parent_device_query_count(self):
+        """
+        Listing installed child devices loads their parents, named or not, with the same number of queries however
+        many children are listed.
+        """
+        self.add_permissions('dcim.view_device')
+        site = Site.objects.create(name='Parent Site', slug='parent-site')
+        device = Device.objects.get(name='Device 1')
+        parent_type = DeviceType.objects.create(
+            manufacturer=device.device_type.manufacturer, model='Query Parent Type', slug='query-parent-type',
+            subdevice_role=SubdeviceRoleChoices.ROLE_PARENT,
+        )
+        child_type = DeviceType.objects.create(
+            manufacturer=device.device_type.manufacturer, model='Query Child Type', slug='query-child-type',
+            subdevice_role=SubdeviceRoleChoices.ROLE_CHILD, u_height=0,
+        )
+        children, expected = [], {}
+        for i in range(4):
+            parent = Device.objects.create(
+                device_type=parent_type, role=device.role, site=site, name=f'Query Parent {i}' if i % 2 else None
+            )
+            child = Device.objects.create(device_type=child_type, role=device.role, site=site, name=f'Query Child {i}')
+            DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
+            children.append(child)
+            expected[child.pk] = parent.pk
+
+        def check_results(objs, results):
+            parents = {result['id']: result['parent_device']['id'] for result in results}
+            self.assertEqual(parents, {obj.pk: expected[obj.pk] for obj in objs})
+
+        assert_list_query_count_is_constant(
+            self,
+            self._get_list_url(),
+            lambda objs: {'id': [obj.pk for obj in objs], 'fields': 'id,parent_device'},
+            children,
+            check_results,
+        )
 
     def test_config_context_read_without_copy(self):
         """
