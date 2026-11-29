@@ -12,7 +12,7 @@ from ndx.client import RATE_LIMITED, error_of, get_client
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import *
-from .utils import UNEXPECTED_ERROR, enforce_object_permission, upsert
+from .utils import UNEXPECTED_ERROR, enforce_object_permission, event_scope, upsert
 
 __all__ = (
     'ImportAborted',
@@ -128,37 +128,43 @@ def import_entry(ndx_id, user, client, checksums):
         return result
 
     model = importer.model
-    try:
-        with transaction.atomic(using=router.db_for_write(model)):
-            # An existing object must be permitted to change both before and after it is updated
-            if instance is not None:
-                enforce_object_permission(instance, user, 'change')
+    # Events queued by an entry which is rolled back are discarded, while those of other entries are retained
+    with event_scope() as events:
+        try:
+            with transaction.atomic(using=router.db_for_write(model)):
+                # An existing object must be permitted to change both before and after it is updated
+                if instance is not None:
+                    enforce_object_permission(instance, user, 'change')
 
-            obj = importer.import_entry(entry, instance, user, result)
+                obj = importer.import_entry(entry, instance, user, result)
 
-            # Enforce object-level permissions
-            enforce_object_permission(obj, user, 'change' if instance else 'add')
+                # Enforce object-level permissions
+                enforce_object_permission(obj, user, 'change' if instance else 'add')
 
-            record = update_import_record(obj, ndx_id, entry, checksums, result)
-            update_enrichment(record, entry, result)
+                record = update_import_record(obj, ndx_id, entry, checksums, result)
+                update_enrichment(record, entry, result)
 
-    except ImportSkipped as e:
-        result.skipped = True
-        result.message = _("Skipped: {reason}").format(reason=e)
-        return result
-    except PermissionsViolation:
-        result.errors.append(_("Permission denied"))
-        return result
-    except (AbortRequest, ValidationError) as e:
-        result.errors.extend(getattr(e, 'messages', None) or [str(e)])
-        return result
-    except JobTimeoutException:
-        raise
-    except Exception:
-        # Details of an unexpected error are logged, but not reported
-        logger.exception(f"Failed to import {ndx_id}")
-        result.errors.append(UNEXPECTED_ERROR)
-        return result
+        except ImportSkipped as e:
+            events.discard()
+            result.skipped = True
+            result.message = _("Skipped: {reason}").format(reason=e)
+            return result
+        except PermissionsViolation:
+            events.discard()
+            result.errors.append(_("Permission denied"))
+            return result
+        except (AbortRequest, ValidationError) as e:
+            events.discard()
+            result.errors.extend(getattr(e, 'messages', None) or [str(e)])
+            return result
+        except JobTimeoutException:
+            raise
+        except Exception:
+            events.discard()
+            # Details of an unexpected error are logged, but not reported
+            logger.exception(f"Failed to import {ndx_id}")
+            result.errors.append(UNEXPECTED_ERROR)
+            return result
 
     result.success = True
     result.created = instance is None

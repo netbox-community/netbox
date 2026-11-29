@@ -16,6 +16,7 @@ from utilities.exceptions import PermissionsViolation
 from .base import Importer, ImportSkipped, register_importer
 from .utils import (
     enforce_object_permission,
+    event_scope,
     find_manufacturer,
     get_error_message,
     get_or_create_manufacturer,
@@ -107,7 +108,7 @@ class ComponentTemplatesMixin:
                 if key == 'inventory-items' and item.get('manufacturer'):
                     item = {**item, 'manufacturer': get_or_create_manufacturer(item['manufacturer'], user).name}
                 try:
-                    with transaction.atomic(using=router.db_for_write(model)):
+                    with event_scope(), transaction.atomic(using=router.db_for_write(model)):
                         # An existing component must be permitted to change both before and after it is updated
                         if instance is not None:
                             enforce_object_permission(instance, user, 'change')
@@ -149,7 +150,7 @@ class ComponentTemplatesMixin:
             if interface.bridge_id == bridge.pk:
                 continue
             try:
-                with transaction.atomic(using=router.db_for_write(InterfaceTemplate)):
+                with event_scope(), transaction.atomic(using=router.db_for_write(InterfaceTemplate)):
                     enforce_object_permission(interface, user, 'change')
                     interface.snapshot()
                     interface.bridge = bridge
@@ -406,7 +407,7 @@ def import_images(device_type, entry, user, client, result):
     # Attach the images to the current row, which may have been modified during the download, saving only the image
     # fields. The write is subject to the same object-level permission as the import.
     try:
-        with transaction.atomic(using=router.db_for_write(DeviceType)):
+        with event_scope(), transaction.atomic(using=router.db_for_write(DeviceType)):
             current = DeviceType.objects.select_for_update().filter(pk=device_type.pk).first()
             if current is None:
                 return

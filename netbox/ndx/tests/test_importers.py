@@ -25,10 +25,13 @@ from dcim.models import (
     PowerPortTemplate,
     RackType,
 )
+from extras.events import EventContext
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
 from ndx.importers.dcim import get_transceiver_attributes
+from ndx.importers.utils import event_scope
 from ndx.models import Enrichment, ImportRecord, Provenance
+from netbox.context import events_queue
 from netbox.registry import registry
 from users.models import ObjectPermission, User
 from utilities.request import NetBoxFakeRequest, apply_request_processors
@@ -621,6 +624,37 @@ class ImporterTestCase(TestCase):
         self.assertEqual(result.errors, ['Permission denied'])
         self.assertTrue(InterfaceTemplate.objects.get(name='eth1').mgmt_only)
 
+    @patch('netbox.context_managers.flush_events')
+    def test_failed_entry_events_discarded(self, flush_events):
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.add_devicetype'])
+        self.assign_permissions(user, ['dcim.add_devicetype'], constraints={'model': 'Catalyst 9300'})
+        client = get_client(mock_entry())
+        client.get_entry.side_effect = [
+            mock_entry(),
+            # Fails the object-level permission check once saved
+            mock_entry(slug='catalyst-9500', model='Catalyst 9500'),
+        ]
+        request = NetBoxFakeRequest({
+            'META': {}, 'COOKIES': {}, 'POST': {}, 'GET': {}, 'FILES': {}, 'user': user, 'method': 'POST',
+            'path': '/ndx/catalog/import/', 'id': uuid.uuid4(),
+        })
+        with apply_request_processors(request):
+            results = import_entries(
+                ['cisco/catalyst-9300', 'cisco/catalyst-9500'], User.objects.get(pk=user.pk), client=client
+            )
+        self.assertEqual([result.status for result in results], ['created', 'failed'])
+
+        # Only the events of the committed entry are flushed
+        device_type = DeviceType.objects.get()
+        events = flush_events.call_args.args[0]
+        device_type_events = [e for e in events if e['object_type'].model == 'devicetype']
+        self.assertEqual([e['object_id'] for e in device_type_events], [device_type.pk])
+        interface_ids = set(InterfaceTemplate.objects.values_list('pk', flat=True))
+        self.assertEqual(
+            {e['object_id'] for e in events if e['object_type'].model == 'interfacetemplate'}, interface_ids
+        )
+
     def test_bridge_requires_change_permission(self):
         entry = mock_entry()
         entry['dtl']['interfaces'][1]['bridge'] = 'GigabitEthernet0/0/0'
@@ -708,6 +742,52 @@ class ImporterTestCase(TestCase):
             permission = ObjectPermission.objects.create(name=name, actions=[action], constraints=constraints)
             permission.users.add(user)
             permission.object_types.add(object_type)
+
+
+class EventScopeTestCase(TestCase):
+
+    @staticmethod
+    def make_event(object_id):
+        return EventContext(
+            object_type=None, object_id=object_id, object=None, event_type='object_updated',
+            snapshots={'prechange': 'before', 'postchange': 'after'}, object_change_ids=[1],
+        )
+
+    @staticmethod
+    def coalesce(queue):
+        # Mimic enqueue_event() coalescing a change into an existing event and queueing a new one
+        queue['a']['snapshots']['postchange'] = 'changed'
+        queue['a']['object_change_ids'].append(2)
+        queue['b'] = EventScopeTestCase.make_event(2)
+
+    def setUp(self):
+        super().setUp()
+        self.queue = {'a': self.make_event(1)}
+        token = events_queue.set(self.queue)
+        self.addCleanup(events_queue.reset, token)
+
+    def test_discarded(self):
+        with event_scope() as scope:
+            self.coalesce(events_queue.get())
+            scope.discard()
+        self.assertIs(events_queue.get(), self.queue)
+        self.assertEqual(list(self.queue), ['a'])
+        self.assertEqual(self.queue['a']['snapshots']['postchange'], 'after')
+        self.assertEqual(self.queue['a']['object_change_ids'], [1])
+
+    def test_exception(self):
+        with self.assertRaises(RuntimeError), event_scope():
+            self.coalesce(events_queue.get())
+            raise RuntimeError()
+        self.assertEqual(list(self.queue), ['a'])
+        self.assertEqual(self.queue['a']['snapshots']['postchange'], 'after')
+
+    def test_committed(self):
+        with event_scope():
+            self.coalesce(events_queue.get())
+        self.assertEqual(list(self.queue), ['a', 'b'])
+        self.assertEqual(self.queue['a']['snapshots'], {'prechange': 'before', 'postchange': 'changed'})
+        self.assertEqual(self.queue['a']['object_change_ids'], [1, 2])
 
 
 class TransceiverAttributesTestCase(TestCase):

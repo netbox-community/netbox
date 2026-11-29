@@ -1,4 +1,7 @@
+import copy
 import logging
+from collections.abc import MutableMapping
+from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 
@@ -7,6 +10,7 @@ from django.db import models
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
+from netbox.context import events_queue
 from utilities.exceptions import AbortRequest, PermissionsViolation
 from utilities.querysets import RestrictedQuerySet
 
@@ -14,6 +18,7 @@ __all__ = (
     'UNEXPECTED_ERROR',
     'coerce_values',
     'enforce_object_permission',
+    'event_scope',
     'find_manufacturer',
     'get_error_message',
     'get_or_create_manufacturer',
@@ -226,6 +231,85 @@ def enforce_object_permission(obj, user, action):
         return
     if not model.objects.restrict(user, action).filter(pk=obj.pk).exists():
         raise PermissionsViolation()
+
+
+def _copy_event(event):
+    # Copy the parts of a queued event which are modified in place when further changes are coalesced into it
+    event = copy.copy(event)
+    event.data['snapshots'] = dict(event.data.get('snapshots') or {})
+    event.data['object_change_ids'] = list(event.data.get('object_change_ids') or [])
+    return event
+
+
+class _ScopedEventQueue(MutableMapping):
+    """
+    An overlay of an event queue which holds the events queued within a scope. An event already in the underlying
+    queue is copied before it is modified, so the underlying queue is unchanged until the scope is committed.
+    """
+    def __init__(self, base):
+        self.base = base
+        self.events = {}
+        self.removed = set()
+
+    def __contains__(self, key):
+        return key in self.events or (key not in self.removed and key in self.base)
+
+    def __getitem__(self, key):
+        if key not in self.events:
+            if key in self.removed:
+                raise KeyError(key)
+            self.events[key] = _copy_event(self.base[key])
+        return self.events[key]
+
+    def __setitem__(self, key, value):
+        self.events[key] = value
+        self.removed.discard(key)
+
+    def __delitem__(self, key):
+        if key not in self:
+            raise KeyError(key)
+        self.events.pop(key, None)
+        self.removed.add(key)
+
+    def __iter__(self):
+        yield from (key for key in self.base if key not in self.removed and key not in self.events)
+        yield from self.events
+
+    def __len__(self):
+        return sum(1 for _ in self)
+
+    def commit(self):
+        for key in self.removed:
+            self.base.pop(key, None)
+        self.base.update(self.events)
+
+
+class EventScope:
+    """
+    The events queued within an event_scope(), which are added to the enclosing queue unless discarded.
+    """
+    def __init__(self):
+        self.discarded = False
+
+    def discard(self):
+        self.discarded = True
+
+
+@contextmanager
+def event_scope():
+    """
+    Queue events in a scope whose changes may be rolled back. Its events are added to the enclosing queue when the
+    scope exits normally, unless discarded (by calling discard() on the yielded EventScope).
+    """
+    queue = _ScopedEventQueue(events_queue.get())
+    token = events_queue.set(queue)
+    scope = EventScope()
+    try:
+        yield scope
+    finally:
+        events_queue.reset(token)
+    if not scope.discarded:
+        queue.commit()
 
 
 def get_or_create_manufacturer(name, user=None):
