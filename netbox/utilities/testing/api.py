@@ -1023,6 +1023,10 @@ class APIViewTestCases:
         # Exclude this test case from GraphQL schema coverage.
         graphql_test_exempt = False
 
+        # Model to which the test permissions are assigned. Defaults to `model`; set when the type's objects are
+        # subject to the permissions of a related model.
+        graphql_permission_model = None
+
         @classmethod
         def get_graphql_type_class(cls):
             if getattr(cls, 'type_class', None) is not None:
@@ -1031,6 +1035,9 @@ class APIViewTestCases:
             if model is None:
                 return None
             return get_graphql_type_for_model(model)
+
+        def _get_graphql_permission_object_type(self):
+            return ObjectType.objects.get_for_model(self.graphql_permission_model or self.model)
 
         def _get_graphql_base_name(self):
             """
@@ -1761,7 +1768,7 @@ class APIViewTestCases:
             )
             obj_perm.save()
             obj_perm.users.add(self.user)
-            obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+            obj_perm.object_types.add(self._get_graphql_permission_object_type())
 
             if self.graphql_object_permission_assertions:
                 # Request should succeed but return empty result
@@ -1805,7 +1812,7 @@ class APIViewTestCases:
             )
             obj_perm.save()
             obj_perm.users.add(self.user)
-            obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+            obj_perm.object_types.add(self._get_graphql_permission_object_type())
 
             if self.graphql_object_permission_assertions:
                 # Request should succeed but return empty results list
@@ -1872,7 +1879,7 @@ class APIViewTestCases:
             )
             obj_perm.save()
             obj_perm.users.add(self.user)
-            obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+            obj_perm.object_types.add(self._get_graphql_permission_object_type())
 
             for filter_test in filter_tests:
                 with self.subTest(filter=filter_test.name):
@@ -1898,7 +1905,7 @@ class APIViewTestCases:
             )
             obj_perm.save()
             obj_perm.users.add(self.user)
-            obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+            obj_perm.object_types.add(self._get_graphql_permission_object_type())
 
             for query_test in query_tests:
                 with self.subTest(query=query_test.name):

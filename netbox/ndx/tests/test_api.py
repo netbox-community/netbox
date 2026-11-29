@@ -75,10 +75,13 @@ class ImportRecordTestCase(
         )
 
 
-class EnrichmentTestCase(APITestCase):
+class EnrichmentTestCase(APIViewTestCases.GraphQLTestCase):
     """
     Enrichment data is subject to the permissions of its import record.
     """
+    model = Enrichment
+    graphql_permission_model = ImportRecord
+
     @classmethod
     def setUpTestData(cls):
         records = create_test_records()
@@ -117,7 +120,7 @@ class EnrichmentTestCase(APITestCase):
         self.assertEqual([item['id'] for item in response.data['results']], [record.enrichment.pk])
 
     @override_settings(LOGIN_REQUIRED=True)
-    def test_graphql(self):
+    def test_graphql_nested_provenance(self):
         record = ImportRecord.objects.first()
         query = (
             f'{{ ndx_import_record(id: {record.pk}) {{ enrichment {{ nos provenance {{ field }} }} }} }}'
