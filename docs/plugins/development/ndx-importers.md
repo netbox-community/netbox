@@ -19,7 +19,7 @@ An importer must also implement two methods:
 
 `import_entry()` is called within a database transaction. Raise `ImportSkipped` to skip an entry, or Django's `ValidationError` to report an entry which cannot be imported. NetBox records the [import record](../../models/ndx/importrecord.md) and enrichment data for each imported object, and enforces object-level permissions on the object returned.
 
-By default, importing an entry requires permission to add (or, for an existing object, to change) objects of the importer's model. Override `get_required_permissions(entry, instance)` to require additional permissions. An importer may also override `post_import(obj, entry, client, result)` to perform work outside the database transaction once an entry has been imported, such as retrieving files from the catalog. An exception raised by `post_import()` is reported as a warning; the import itself stands.
+By default, importing an entry requires permission to add (or, for an existing object, to change) objects of the importer's model. Override `get_required_permissions(entry, instance)` to require additional permissions. An importer may also override `post_import(obj, entry, user, client, result)` to perform work outside the database transaction once an entry has been imported, such as retrieving files from the catalog. An exception raised by `post_import()` is reported as a warning; the import itself stands.
 
 ```python title="ndx_importers.py"
 from ndx.importers import Importer, ImportSkipped, register_importer

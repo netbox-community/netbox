@@ -106,7 +106,7 @@ class Importer:
         """
         raise NotImplementedError
 
-    def post_import(self, obj, entry, client, result):
+    def post_import(self, obj, entry, user, client, result):
         """
         Perform any work which follows a successful import, outside the database transaction (e.g. fetching images).
         """

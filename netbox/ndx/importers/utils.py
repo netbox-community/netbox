@@ -84,6 +84,16 @@ def _quantize_decimals(instance):
             setattr(instance, field.attname, value.quantize(Decimal(1).scaleb(-field.decimal_places)))
 
 
+def _reset_instance(instance, original):
+    # Discard the values which a failed validation assigned to the instance
+    if not instance.pk:
+        return type(instance)()
+    for field in instance._meta.concrete_fields:
+        if field.name in original:
+            setattr(instance, field.attname, original[field.name])
+    return instance
+
+
 def _save(form, original, supplied):
     instance = form.instance
     # Restore any fields which were not supplied. Their values pass through the form only for validation, which may
@@ -137,6 +147,7 @@ def save_form(form_class, data, instance, *, user=None, trusted=(), protected=()
         if warnings is not None:
             warnings.append(msg)
 
+    instance = _reset_instance(instance, original)
     form = _bind_form(form_class, data, instance, user, trusted)
     if not form.is_valid():
         raise ValidationError(_format_errors(form))

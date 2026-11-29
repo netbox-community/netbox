@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from rq.timeouts import JobTimeoutException
 
 from ndx.choices import ImportRecordSourceChoices
 from ndx.client import RATE_LIMITED, error_of, get_client
@@ -147,6 +148,8 @@ def import_entry(ndx_id, user, client, checksums):
     except (AbortRequest, ValidationError) as e:
         result.errors.extend(getattr(e, 'messages', None) or [str(e)])
         return result
+    except JobTimeoutException:
+        raise
     except Exception:
         # Details of an unexpected error are logged, but not reported
         logger.exception(f"Failed to import {ndx_id}")
@@ -161,7 +164,9 @@ def import_entry(ndx_id, user, client, checksums):
     # Remote fetches (e.g. images) happen after the object has been committed, so a failure is reported but does not
     # undo the import
     try:
-        importer.post_import(obj, entry, client, result)
+        importer.post_import(obj, entry, user, client, result)
+    except JobTimeoutException:
+        raise
     except Exception:
         logger.exception(f"Post-import processing failed for {ndx_id}")
         result.warnings.append(_("Post-import processing failed. {error}").format(error=UNEXPECTED_ERROR))
@@ -256,7 +261,8 @@ def update_enrichment(record, entry, result):
     values.update(result.enrichment_fields)
 
     enrichment, _created = upsert(Enrichment, {'import_record': record}, values, warnings=result.warnings)
-    if data.get('provenance'):
+    # An empty list removes any existing provenance, whereas an omitted key leaves it unchanged
+    if isinstance(data.get('provenance'), list):
         update_provenance(enrichment, data['provenance'], result)
     return enrichment
 

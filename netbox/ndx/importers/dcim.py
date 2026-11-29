@@ -7,11 +7,11 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import router, transaction
 from django.utils.translation import gettext_lazy as _
+from rq.timeouts import JobTimeoutException
 
 from dcim import forms
 from dcim.models import DeviceType, InterfaceTemplate, ModuleType, ModuleTypeProfile, RackType
 from utilities.exceptions import PermissionsViolation
-from utilities.fields import CounterCacheField
 
 from .base import Importer, ImportSkipped, register_importer
 from .utils import (
@@ -36,7 +36,7 @@ TRANSCEIVER_PROFILE_FILE = (
     'transceiver.json'
 )
 
-# Catalog `fiber` values mapped to the Transceiver profile's `media` attribute
+# Catalog `fiber` values mapped to the Transceiver profile's `media` attribute (other values are used as-is)
 FIBER_MEDIA = {
     'SMF': 'SMF',
     'MMF': 'MMF',
@@ -44,7 +44,6 @@ FIBER_MEDIA = {
     'MMF-OM4': 'MMF',
     'MMF-OM5': 'MMF',
     'copper': 'DAC',
-    'active-copper': 'AOC',
     'integrated': 'integrated',
     'n/a': None,
 }
@@ -120,7 +119,7 @@ class ComponentTemplatesMixin:
                             label=label,
                         )
                         enforce_object_permission(component, user, 'change' if instance else 'add')
-                except PermissionsViolation:
+                except (PermissionsViolation, JobTimeoutException):
                     # Fail the entire import
                     raise
                 except Exception as e:
@@ -153,7 +152,7 @@ class ComponentTemplatesMixin:
                     interface.full_clean()
                     interface.save()
                     enforce_object_permission(interface, user, 'change')
-            except PermissionsViolation:
+            except (PermissionsViolation, JobTimeoutException):
                 raise
             except Exception as e:
                 result.component_errors.append(f"interfaces {item['name']}: {get_error_message(e)}")
@@ -325,11 +324,11 @@ class DeviceTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
             result.enrichment_fields['power_capacity_watts'] = capacity
         return device_type
 
-    def post_import(self, obj, entry, client, result):
+    def post_import(self, obj, entry, user, client, result):
         from django.conf import settings
 
         if settings.NDX_IMPORT_IMAGES:
-            import_images(obj, entry, client, result)
+            import_images(obj, entry, user, client, result)
 
 
 @register_importer
@@ -382,13 +381,13 @@ class RackTypeImporter(DCIMTypeImporter):
 # Helpers
 #
 
-def import_images(device_type, entry, client, result):
+def import_images(device_type, entry, user, client, result):
     """
     Download and attach the front and rear images for a device type. An image which is already present (whether
     imported previously or uploaded locally) is left unchanged.
     """
     vendor_slug, slug = entry.get('vendor_slug'), entry.get('slug')
-    updated = False
+    images = {}
     for face in ('front', 'rear'):
         # Fetch only the images the catalog publishes
         if not entry.get(f'{face}_image') or getattr(device_type, f'{face}_image'):
@@ -396,18 +395,29 @@ def import_images(device_type, entry, client, result):
         if not (image := client.get_image(vendor_slug, slug, face)):
             result.image_errors.append(_('Failed to retrieve {face} image').format(face=face))
             continue
-        if not updated:
-            device_type.snapshot()
-        filename = f'{slug}.{face}{image.extension}'
-        getattr(device_type, f'{face}_image').save(filename, ContentFile(image.content), save=False)
-        updated = True
+        images[f'{face}_image'] = (f'{slug}.{face}{image.extension}', image.content)
+    if not images:
+        return
 
-    if updated:
-        # Refresh counters which were updated in the database during import, so the save doesn't overwrite them
-        counters = [f.name for f in device_type._meta.concrete_fields if isinstance(f, CounterCacheField)]
-        device_type.refresh_from_db(fields=counters)
-        device_type.full_clean()
-        device_type.save()
+    # Attach the images to the current row, which may have been modified during the download, saving only the image
+    # fields. The write is subject to the same object-level permission as the import.
+    try:
+        with transaction.atomic(using=router.db_for_write(DeviceType)):
+            current = DeviceType.objects.select_for_update().filter(pk=device_type.pk).first()
+            if current is None:
+                return
+            fields = [name for name in images if not getattr(current, name)]
+            if not fields:
+                return
+            current.snapshot()
+            for name in fields:
+                filename, content = images[name]
+                getattr(current, name).save(filename, ContentFile(content), save=False)
+            current.full_clean()
+            current.save(update_fields=[*fields, 'last_updated'])
+            enforce_object_permission(current, user, 'add' if result.created else 'change')
+    except PermissionsViolation:
+        result.image_errors.append(_('Permission denied'))
 
 
 def get_pluggable(entry):

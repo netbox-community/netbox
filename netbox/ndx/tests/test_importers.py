@@ -9,6 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import ContentFile
 from django.db.models.signals import pre_delete
 from django.test import override_settings
+from rq.timeouts import JobTimeoutException
 
 from core.models import ObjectChange
 from dcim.models import (
@@ -26,6 +27,7 @@ from dcim.models import (
 )
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
+from ndx.importers.dcim import get_transceiver_attributes
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.registry import registry
 from users.models import ObjectPermission, User
@@ -231,6 +233,15 @@ class ImporterTestCase(TestCase):
         self.run_import(mock_entry(enrichment=enrichment_data, enrichment_flags=mock_enrichment_flags()))
         self.assertEqual(list(Provenance.objects.values_list('field', flat=True)), ['lifecycle.ga_date'])
 
+        # Omitting provenance leaves it unchanged, whereas an empty list removes it
+        enrichment_data = mock_enrichment()
+        del enrichment_data['provenance']
+        self.run_import(mock_entry(enrichment=enrichment_data, enrichment_flags=mock_enrichment_flags()))
+        self.assertEqual(Provenance.objects.count(), 1)
+        enrichment_data['provenance'] = []
+        self.run_import(mock_entry(enrichment=enrichment_data, enrichment_flags=mock_enrichment_flags()))
+        self.assertFalse(Provenance.objects.exists())
+
     def test_invalid_enrichment_values_replaced(self):
         enrichment = mock_enrichment()
         enrichment['environmental']['mtbf_hours'] = 2 ** 40
@@ -322,6 +333,18 @@ class ImporterTestCase(TestCase):
         result, _ = self.run_import(entry)
         self.assertTrue(result.success, result.errors)
         self.assertEqual(DeviceType.objects.get().airflow, 'front-to-rear')
+
+    def test_rejected_value_not_retained_on_retry(self):
+        self.run_import(mock_entry())
+        entry = mock_entry()
+        # An allocated draw above the maximum is rejected, but other changes to the component are saved
+        entry['dtl']['power-ports'][0].update(allocated_draw=400, label='PSU')
+        result, _ = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.component_errors, [])
+        power_port = PowerPortTemplate.objects.get()
+        self.assertEqual(power_port.allocated_draw, 300)
+        self.assertEqual(power_port.label, 'PSU')
 
     def test_slug_conflict_skipped(self):
         manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
@@ -451,6 +474,44 @@ class ImporterTestCase(TestCase):
         device_type.refresh_from_db()
         self.assertTrue(device_type.front_image.name.endswith('local.png'))
 
+    def test_images_preserve_concurrent_changes(self):
+        media_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media_root)
+        entry = mock_entry(front_image='images/cisco/front.jpg')
+        client = get_client(entry)
+
+        def get_image(*args):
+            # Simulate a local edit made while the image is downloaded
+            DeviceType.objects.update(description='Local description')
+            return NDXImage(content=b'image', extension='.jpg')
+        client.get_image.side_effect = get_image
+
+        with override_settings(MEDIA_ROOT=media_root, NDX_IMPORT_IMAGES=True):
+            result = import_entries(['cisco/catalyst-9300'], self.user, client=client)[0]
+
+        self.assertTrue(result.success, result.errors)
+        device_type = DeviceType.objects.get()
+        self.assertTrue(device_type.front_image)
+        self.assertEqual(device_type.description, 'Local description')
+
+    def test_images_object_permission_constraints(self):
+        media_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media_root)
+        entry = mock_entry(front_image='images/cisco/front.jpg')
+        client = get_client(entry)
+        client.get_image.return_value = NDXImage(content=b'image', extension='.jpg')
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.add_devicetype'])
+        self.assign_permissions(user, ['dcim.add_devicetype'], constraints={'front_image': ''})
+
+        with override_settings(MEDIA_ROOT=media_root, NDX_IMPORT_IMAGES=True):
+            result = import_entries(['cisco/catalyst-9300'], User.objects.get(pk=user.pk), client=client)[0]
+
+        # The type is imported, but the image is not attached
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.image_errors, ['Permission denied'])
+        self.assertFalse(DeviceType.objects.get().front_image)
+
     def test_post_import_failure(self):
         entry = mock_entry(front_image='images/cisco/front.jpg')
         with (
@@ -539,6 +600,15 @@ class ImporterTestCase(TestCase):
         self.assertEqual(result.errors, ['Permission denied'])
         self.assertFalse(DeviceType.objects.exists())
 
+    def test_job_timeout_not_handled(self):
+        with patch('ndx.importers.dcim.DeviceTypeImporter.import_entry', side_effect=JobTimeoutException()):
+            with self.assertRaises(JobTimeoutException):
+                self.run_import(mock_entry())
+        with patch('ndx.importers.dcim.ComponentTemplatesMixin.link_bridges', side_effect=JobTimeoutException()):
+            with self.assertRaises(JobTimeoutException):
+                self.run_import(mock_entry())
+        self.assertFalse(DeviceType.objects.exists())
+
     def test_unexpected_error_not_reported(self):
         with patch('ndx.importers.dcim.DeviceTypeImporter.import_entry', side_effect=RuntimeError('secret detail')):
             result, _ = self.run_import(mock_entry())
@@ -599,6 +669,15 @@ class ImporterTestCase(TestCase):
             permission = ObjectPermission.objects.create(name=name, actions=[action], constraints=constraints)
             permission.users.add(user)
             permission.object_types.add(object_type)
+
+
+class TransceiverAttributesTestCase(TestCase):
+
+    def test_media(self):
+        self.assertEqual(get_transceiver_attributes({'fiber': 'MMF-OM4'})['media'], 'MMF')
+        self.assertEqual(get_transceiver_attributes({'fiber': 'copper'})['media'], 'DAC')
+        self.assertEqual(get_transceiver_attributes({'fiber': 'active-copper'})['media'], 'active-copper')
+        self.assertNotIn('media', get_transceiver_attributes({'fiber': 'n/a'}))
 
 
 class ImporterRegistryTestCase(TestCase):
