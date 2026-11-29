@@ -595,6 +595,32 @@ class ImporterTestCase(TestCase):
         self.assertIsNone(InventoryItemTemplate.objects.get().role)
         self.assertTrue(any('rejected role' in warning for warning in result.warnings), result.warnings)
 
+    def test_existing_object_change_constraints(self):
+        self.run_import(mock_entry())
+        DeviceType.objects.update(u_height=2)
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.change_devicetype'])
+        self.assign_permissions(user, ['dcim.change_devicetype'], constraints={'u_height': 1})
+
+        # A type outside the user's constraints cannot be changed into one within them
+        result, _ = self.run_import(mock_entry(), user=User.objects.get(pk=user.pk))
+        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertEqual(DeviceType.objects.get().u_height, 2)
+
+    def test_existing_component_change_constraints(self):
+        interfaces = [{'name': 'eth0', 'type': '1000base-t'}, {'name': 'eth1', 'type': '1000base-t'}]
+        self.run_import(mock_entry(dtl={'interfaces': interfaces}))
+        InterfaceTemplate.objects.filter(name='eth1').update(mgmt_only=True)
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.change_interfacetemplate'])
+        self.assign_permissions(user, ['dcim.change_interfacetemplate'], constraints={'mgmt_only': False})
+
+        # A component outside the user's constraints cannot be changed into one within them
+        interfaces[1]['mgmt_only'] = False
+        result, _ = self.run_import(mock_entry(dtl={'interfaces': interfaces}), user=User.objects.get(pk=user.pk))
+        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertTrue(InterfaceTemplate.objects.get(name='eth1').mgmt_only)
+
     def test_bridge_requires_change_permission(self):
         entry = mock_entry()
         entry['dtl']['interfaces'][1]['bridge'] = 'GigabitEthernet0/0/0'

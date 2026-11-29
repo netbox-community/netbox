@@ -130,6 +130,10 @@ def import_entry(ndx_id, user, client, checksums):
     model = importer.model
     try:
         with transaction.atomic(using=router.db_for_write(model)):
+            # An existing object must be permitted to change both before and after it is updated
+            if instance is not None:
+                enforce_object_permission(instance, user, 'change')
+
             obj = importer.import_entry(entry, instance, user, result)
 
             # Enforce object-level permissions

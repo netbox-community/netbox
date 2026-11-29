@@ -108,6 +108,9 @@ class ComponentTemplatesMixin:
                     item = {**item, 'manufacturer': get_or_create_manufacturer(item['manufacturer'], user).name}
                 try:
                     with transaction.atomic(using=router.db_for_write(model)):
+                        # An existing component must be permitted to change both before and after it is updated
+                        if instance is not None:
+                            enforce_object_permission(instance, user, 'change')
                         component = save_form(
                             form_class,
                             {**item, self.parent_field: parent},
@@ -147,6 +150,7 @@ class ComponentTemplatesMixin:
                 continue
             try:
                 with transaction.atomic(using=router.db_for_write(InterfaceTemplate)):
+                    enforce_object_permission(interface, user, 'change')
                     interface.snapshot()
                     interface.bridge = bridge
                     interface.full_clean()
