@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
@@ -98,6 +100,15 @@ class EnrichmentExtensionsPanel(panels.JSONPanel):
         return bool(context.get('data'))
 
 
+def get_datasheet_url(enrichment):
+    """
+    Return the URL of the vendor data sheet cited by an enrichment's provenance, if any.
+    """
+    sources = enrichment.provenance.filter(type='vendor_datasheet').values_list('source', flat=True)
+    # Only web URLs are linked
+    return next((source for source in sources if urlsplit(source).scheme in ('http', 'https')), None)
+
+
 class ImportRecordPanel(panels.ObjectPanel):
     """
     Summarizes the NDX import record (if any) for an object such as a device type.
@@ -117,6 +128,7 @@ class ImportRecordPanel(panels.ObjectPanel):
             object_type=ContentType.objects.get_for_model(obj),
             object_id=obj.pk,
         ).select_related('enrichment').first() if obj is not None else None
+        enrichment = getattr(record, 'enrichment', None) if record else None
         # The token's tier is determined by the most recent catalog sync
         tier = None
         if record is not None and is_enabled() and (job := get_last_sync_job()) and isinstance(job.data, dict):
@@ -124,7 +136,8 @@ class ImportRecordPanel(panels.ObjectPanel):
         return {
             **ctx,
             'record': record,
-            'enrichment': getattr(record, 'enrichment', None) if record else None,
+            'enrichment': enrichment,
+            'datasheet_url': get_datasheet_url(enrichment) if enrichment else None,
             'ndx_web_url': get_web_url(),
             'free_tier': tier == 'free',
             'upgrade_url': UPGRADE_URL,

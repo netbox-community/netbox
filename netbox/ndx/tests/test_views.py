@@ -76,6 +76,19 @@ class DeviceTypePanelTestCase(TestCase):
         self.assertContains(response, '2030-01-01')
         self.assertContains(response, 'Update available')
         self.assertNotContains(response, 'free NDX tier')
+        self.assertNotContains(response, 'Vendor data sheet')
+
+        # A vendor data sheet cited by the enrichment's provenance is linked
+        Provenance.objects.create(
+            enrichment=record.enrichment, field='thermal.tdp_watts', type='vendor_datasheet', source='javascript:x'
+        )
+        Provenance.objects.create(
+            enrichment=record.enrichment, field='lifecycle.eos_date', type='vendor_datasheet',
+            source='https://example.com/datasheet.pdf'
+        )
+        response = self.client.get(device_type.get_absolute_url())
+        self.assertContains(response, 'href="https://example.com/datasheet.pdf"')
+        self.assertNotContains(response, 'javascript:x')
 
     @override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
     def test_import_record_panel_free_tier(self):
@@ -153,6 +166,22 @@ class CatalogViewsTestCase(TestCase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, 'Catalyst 9300')
         self.assertNotContains(response, '<html')
+        # The vendor list is needed only for a full page
+        self.mock_client.get_all_vendors.assert_not_called()
+
+    def test_catalog_quick_filters(self):
+        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())])
+        response = self.client.get(f"{reverse('ndx:catalog')}?q=model&type=module-type&page=2")
+        self.assertHttpStatus(response, 200)
+        # Entry type links retain other filters but reset the page
+        self.assertContains(response, 'href="/ndx/catalog/?q=model&amp;type=device-type"')
+        self.assertContains(response, 'href="/ndx/catalog/?q=model"')
+        self.assertContains(response, '<option value="cisco">')
+        self.assertContains(response, '<input type="hidden" name="type" value="module-type" />')
+        self.assertContains(response, 'Clear filters')
+
+        response = self.client.get(reverse('ndx:catalog'))
+        self.assertNotContains(response, 'Clear filters')
 
     def test_catalog_error(self):
         self.mock_client.search.return_value = mock_error_response(401)
@@ -173,6 +202,12 @@ class CatalogViewsTestCase(TestCase):
         response = self.client.get(url)
         self.assertHttpStatus(response, 200)
         self.assertContains(response, 'GigabitEthernet0/0/0')
+        # All supported component templates are listed, including port mappings
+        self.assertContains(response, 'Power Ports')
+        self.assertContains(response, 'Inventory Items')
+        self.assertContains(response, 'Port Mappings')
+        self.assertContains(response, 'SSD-1TB')
+        self.assertContains(response, 'Coverage: 0%')
         self.assertContains(response, 'Modbus')
 
         self.mock_client.get_entry.return_value = mock_error_response(404)

@@ -1,0 +1,18 @@
+{% load i18n %}
+{% load l10n %}
+<div class="progress">
+  <div
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="{{ percentage }}"
+    aria-label="{% blocktrans with value=percentage %}Coverage: {{ value }}%{% endblocktrans %}"
+    class="progress-bar bg-primary"
+    style="width: {{ percentage|unlocalize }}%;"
+  >
+    {% if percentage >= 35 %}{{ percentage }}%{% endif %}
+  </div>
+  {% if percentage < 35 %}
+    <span class="progress-label">{{ percentage }}%</span>
+  {% endif %}
+</div>

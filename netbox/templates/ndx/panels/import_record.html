@@ -50,6 +50,16 @@
         <td>{{ enrichment.power_capacity_watts }} W</td>
       </tr>
     {% endif %}
+    {% if datasheet_url %}
+      <tr>
+        <th scope="row">{% trans "Vendor data sheet" %}</th>
+        <td>
+          <a href="{{ datasheet_url }}" target="_blank" rel="noopener noreferrer">
+            {% trans "View data sheet" %} <i class="mdi mdi-open-in-new"></i>
+          </a>
+        </td>
+      </tr>
+    {% endif %}
     {% if ndx_web_url %}
       <tr>
         <th scope="row">{% trans "Catalog" %}</th>

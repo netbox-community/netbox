@@ -17,7 +17,7 @@ from utilities.paginator import get_paginate_count
 from utilities.views import ContentTypePermissionRequiredMixin, GetReturnURLMixin, register_model_view
 
 from . import filtersets, forms, tables
-from .catalog import CatalogResults, annotate_entries, get_coverage
+from .catalog import CatalogResults, annotate_entries, get_component_tables, get_coverage
 from .client import NOT_FOUND, error_of, get_client
 from .importers import ImportAborted, get_importer, import_entries
 from .jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
@@ -63,9 +63,10 @@ class CatalogView(NDXView):
     """
     def get(self, request):
         client = get_client()
+        # The list of vendors is needed only to render the filter form (a selected vendor is retained regardless)
         filter_form = forms.CatalogFilterForm(
             request.GET,
-            vendors=client.get_all_vendors(),
+            vendors=None if htmx_partial(request) else client.get_all_vendors(),
         )
         filter_form.is_valid()
         params = filter_form.cleaned_data if filter_form.is_bound else {}
@@ -118,19 +119,12 @@ class CatalogEntryView(NDXView):
         importer = get_importer(entry.get('type') or 'device-type')
 
         dtl = entry.get('dtl') or {}
-        components = [
-            (key, len(dtl[key])) for key in (
-                'interfaces', 'console-ports', 'console-server-ports', 'power-ports', 'power-outlets', 'front-ports',
-                'rear-ports', 'module-bays', 'device-bays', 'inventory-items',
-            ) if dtl.get(key)
-        ]
 
         return render(request, 'ndx/catalog_entry.html', {
             'entry': entry,
             'dtl': dtl,
             'importer': importer,
-            'components': components,
-            'interfaces': dtl.get('interfaces') or [],
+            'components': get_component_tables(importer, dtl),
             'coverage': get_coverage(entry),
             'can_import': importer is not None and can_import(request.user),
             'ndx_web_url': get_web_url(),

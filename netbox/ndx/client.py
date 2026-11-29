@@ -168,7 +168,7 @@ class NDXClient:
 
     def _fetch_json(self, path, params=None, use_cache=True):
         """
-        Fetch a JSON resource from the NDX API. Always returns an NDXResponse; never raises.
+        Return catalog JSON, or an error response if the request or JSON decoding fails.
         """
         if not is_enabled():
             return NDXResponse(error=NDXError(kind=DISABLED))

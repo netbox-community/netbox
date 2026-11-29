@@ -121,19 +121,6 @@
           </tr>
         </table>
       </div>
-      {% if components %}
-        <div class="card">
-          <h2 class="card-header">{% trans "Components" %}</h2>
-          <table class="table table-hover attr-table">
-            {% for key, count in components %}
-              <tr>
-                <th scope="row" class="font-monospace">{{ key }}</th>
-                <td>{{ count }}</td>
-              </tr>
-            {% endfor %}
-          </table>
-        </div>
-      {% endif %}
     </div>
     <div class="col col-12 col-md-6">
       <div class="card">
@@ -142,40 +129,45 @@
           {% for label, percentage in coverage %}
             <tr>
               <th scope="row">{{ label }}</th>
-              <td>{% utilization_graph percentage warning_threshold=0 danger_threshold=0 %}</td>
+              <td>{% include 'ndx/inc/coverage_bar.html' %}</td>
             </tr>
           {% endfor %}
         </table>
       </div>
     </div>
   </div>
-  {% if interfaces %}
+  {% for component in components %}
     <div class="row">
       <div class="col col-12">
         <div class="card">
-          <h2 class="card-header">{% trans "Interfaces" %}</h2>
-          <table class="table table-hover">
-            <thead>
-              <tr>
-                <th>{% trans "Name" %}</th>
-                <th>{% trans "Type" %}</th>
-                <th>{% trans "Label" %}</th>
-                <th>{% trans "Management only" %}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for interface in interfaces %}
+          <h2 class="card-header">
+            {{ component.title }}
+            <span class="badge text-bg-secondary ms-1">{{ component.rows|length }}</span>
+          </h2>
+          <div class="table-responsive">
+            <table class="table table-hover">
+              <thead>
                 <tr>
-                  <td>{{ interface.name }}</td>
-                  <td>{{ interface.type|placeholder }}</td>
-                  <td>{{ interface.label|placeholder }}</td>
-                  <td>{% checkmark interface.mgmt_only|default:False %}</td>
+                  {% for name, label in component.columns %}
+                    <th>{{ label }}</th>
+                  {% endfor %}
                 </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {% for row in component.rows %}
+                  <tr>
+                    {% for name, label in component.columns %}
+                      {% with value=row|get_key:name %}
+                        <td>{% if value is True or value is False %}{% checkmark value %}{% else %}{{ value|placeholder }}{% endif %}</td>
+                      {% endwith %}
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
-  {% endif %}
+  {% endfor %}
 {% endblock content %}

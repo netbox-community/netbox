@@ -2,6 +2,14 @@
 
 These parameters configure NetBox's integration with the [NetBox Data Exchange](../features/ndx.md) (NDX) catalog.
 
+For example, the following settings in `configuration.py` enable the integration, import device type images, and check the catalog for updates daily. Unlike the legacy NDX plugin, the integration does not require an entry in `PLUGINS` or `PLUGINS_CONFIG`.
+
+```python
+NDX_API_TOKEN = 'your-token'
+NDX_IMPORT_IMAGES = True
+NDX_SYNC_INTERVAL = 1440  # Check for updates daily
+```
+
 ## NDX_API_TOKEN
 
 Default: `None`

@@ -38,6 +38,8 @@
   <div class="tab-pane show active" id="object-list" role="tabpanel" aria-labelledby="object-list-tab">
     <div id="catalog-error">{% include 'ndx/inc/catalog_error.html' %}</div>
 
+    {% include 'ndx/inc/catalog_quick_filters.html' %}
+
     {% include 'inc/table_controls_htmx.html' with table_modal="ObjectTable_config" %}
 
     <form action="{% url 'ndx:catalog_import' %}" method="post" class="form form-horizontal">
