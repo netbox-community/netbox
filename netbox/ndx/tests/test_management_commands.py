@@ -88,7 +88,7 @@ class NDXSyncCommandTestCase(TestCase):
 
     def test_sync_failure(self):
         self.client.verify_auth.return_value = mock_error_response(401)
-        with self.assertRaisesMessage(CommandError, 'HTTP 401'):
+        with self.assertRaisesMessage(CommandError, 'HTTP 401'), self.assertLogs('netbox.jobs', 'WARNING'):
             self.call()
         self.assertEqual(Job.objects.get(name=SyncJob.name).status, JobStatusChoices.STATUS_FAILED)
 

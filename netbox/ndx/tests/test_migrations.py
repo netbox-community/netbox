@@ -203,7 +203,10 @@ class PluginCleanupTestCase(TestCase):
         constrained = ObjectPermission.objects.create(name='Constrained', actions=['view'], constraints={'id': 1})
         constrained.object_types.set([plugin_ct])
 
-        self.run_migration()
+        # A permission with constraints is reported
+        with self.assertLogs('netbox.ndx.migrations', 'WARNING') as logs:
+            self.run_migration()
+        self.assertIn('Constrained', logs.output[0])
 
         record_ct = ContentType.objects.get_for_model(ImportRecord)
         self.assertEqual(set(permission.object_types.all()), {plugin_ct, site_ct, record_ct})

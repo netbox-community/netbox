@@ -118,11 +118,12 @@ class NDXClientTestCase(SimpleTestCase):
     def test_get_image_rejected(self, mock_get):
         # Not an accepted image type
         mock_get.return_value = mock_response(content=b'<svg/>', content_type='image/svg+xml')
-        self.assertIsNone(self.client.get_image('cisco', 'catalyst-9300', 'front'))
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertIsNone(self.client.get_image('cisco', 'catalyst-9300', 'front'))
 
         # Exceeds the maximum size
         mock_get.return_value = mock_response(content=b'PNG data', content_type='image/png')
-        with patch('ndx.client.IMAGE_MAX_SIZE', 6):
+        with patch('ndx.client.IMAGE_MAX_SIZE', 6), self.assertLogs('netbox.ndx.client', 'ERROR'):
             self.assertIsNone(self.client.get_image('cisco', 'catalyst-9300', 'front'))
 
     @patch('ndx.client.requests.get')
@@ -144,7 +145,8 @@ class NDXClientTestCase(SimpleTestCase):
                              (500, UNAVAILABLE)):
             with self.subTest(status=status):
                 mock_get.return_value = mock_response(status=status)
-                response = self.client.get_entry('cisco', 'catalyst-9300')
+                with self.assertLogs('netbox.ndx.client', 'ERROR'):
+                    response = self.client.get_entry('cisco', 'catalyst-9300')
                 self.assertIsInstance(response, NDXResponse)
                 self.assertFalse(response)
                 self.assertEqual(error_of(response).kind, kind)
@@ -163,7 +165,8 @@ class NDXClientTestCase(SimpleTestCase):
     @patch('ndx.client.requests.get')
     def test_connection_error(self, mock_get):
         mock_get.side_effect = requests.ConnectionError('unreachable')
-        response = self.client.get_manifest()
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            response = self.client.get_manifest()
         self.assertEqual(error_of(response).kind, UNAVAILABLE)
         self.assertIsNone(error_of(response).status)
 
@@ -172,12 +175,14 @@ class NDXClientTestCase(SimpleTestCase):
         response = mock_response()
         response.json.side_effect = ValueError('invalid JSON')
         mock_get.return_value = response
-        self.assertEqual(error_of(self.client.get_manifest()).kind, UNAVAILABLE)
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.get_manifest()).kind, UNAVAILABLE)
 
     @patch('ndx.client.requests.get')
     def test_non_object_json(self, mock_get):
         mock_get.return_value = mock_response(data=['unexpected'])
-        response = self.client.get_manifest()
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            response = self.client.get_manifest()
         self.assertEqual(error_of(response).kind, UNAVAILABLE)
         self.assertEqual(dict(response), {})
 
@@ -196,8 +201,11 @@ class NDXClientTestCase(SimpleTestCase):
     @patch('ndx.client.requests.get')
     def test_error_caching(self, mock_get):
         mock_get.return_value = mock_response(status=401)
-        self.assertEqual(error_of(self.client.search(q='foo')).kind, UNAUTHORIZED)
-        self.assertEqual(error_of(self.client.search(q='foo')).kind, UNAUTHORIZED)
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.search(q='foo')).kind, UNAUTHORIZED)
+        # The cached error is returned without another request (or log entry)
+        with self.assertNoLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.search(q='foo')).kind, UNAUTHORIZED)
         self.assertEqual(mock_get.call_count, 1)
 
     @override_settings(NDX_API_TOKEN=None)

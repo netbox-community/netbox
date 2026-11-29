@@ -246,7 +246,8 @@ class ImporterTestCase(TestCase):
         enrichment = mock_enrichment()
         enrichment['environmental']['mtbf_hours'] = 2 ** 40
         enrichment['provenance'].append({'field': 'x' * 101, 'source': 'https://example.com/'})
-        result, _ = self.run_import(mock_entry(enrichment=enrichment))
+        with self.assertLogs('netbox.ndx', 'WARNING'):
+            result, _ = self.run_import(mock_entry(enrichment=enrichment))
 
         self.assertTrue(result.success, result.errors)
         self.assertIsNone(Enrichment.objects.get().mtbf_hours)
@@ -319,7 +320,8 @@ class ImporterTestCase(TestCase):
             'airflow': 'sideways',
             'interfaces': [{'name': 'eth0', 'type': 'warp-drive'}],
         }
-        result, _ = self.run_import(mock_entry(dtl=dtl))
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(mock_entry(dtl=dtl))
         self.assertTrue(result.success, result.errors)
         self.assertIsNone(DeviceType.objects.get().airflow)
         # A required choice falls back to "other"
@@ -330,7 +332,8 @@ class ImporterTestCase(TestCase):
         self.run_import(mock_entry())
         entry = mock_entry()
         entry['dtl']['airflow'] = 'sideways'
-        result, _ = self.run_import(entry)
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(entry)
         self.assertTrue(result.success, result.errors)
         self.assertEqual(DeviceType.objects.get().airflow, 'front-to-rear')
 
@@ -339,7 +342,8 @@ class ImporterTestCase(TestCase):
         entry = mock_entry()
         # An allocated draw above the maximum is rejected, but other changes to the component are saved
         entry['dtl']['power-ports'][0].update(allocated_draw=400, label='PSU')
-        result, _ = self.run_import(entry)
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(entry)
         self.assertTrue(result.success, result.errors)
         self.assertEqual(result.component_errors, [])
         power_port = PowerPortTemplate.objects.get()
@@ -517,8 +521,11 @@ class ImporterTestCase(TestCase):
         with (
             override_settings(NDX_IMPORT_IMAGES=True),
             patch('ndx.importers.dcim.import_images', side_effect=OSError('Disk full')),
+            self.assertLogs('netbox.ndx.importers', 'ERROR') as logs,
         ):
             result, _ = self.run_import(entry)
+        # The details are logged
+        self.assertIn('Disk full', logs.output[0])
 
         # The import stands, with the failure reported (but not its details)
         self.assertTrue(result.success, result.errors)
@@ -581,7 +588,8 @@ class ImporterTestCase(TestCase):
         user = User.objects.create_user(username='constrained')
         self.assign_permissions(user, DEVICE_TYPE_PERMISSIONS)
         self.assign_permissions(user, ['dcim.view_inventoryitemrole'], constraints={'name': 'Something else'})
-        result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
         self.assertTrue(result.success, result.errors)
         # A role the user cannot view is rejected
         self.assertIsNone(InventoryItemTemplate.objects.get().role)
@@ -610,10 +618,15 @@ class ImporterTestCase(TestCase):
         self.assertFalse(DeviceType.objects.exists())
 
     def test_unexpected_error_not_reported(self):
-        with patch('ndx.importers.dcim.DeviceTypeImporter.import_entry', side_effect=RuntimeError('secret detail')):
+        with (
+            patch('ndx.importers.dcim.DeviceTypeImporter.import_entry', side_effect=RuntimeError('secret detail')),
+            self.assertLogs('netbox.ndx.importers', 'ERROR') as logs,
+        ):
             result, _ = self.run_import(mock_entry())
         self.assertFalse(result.success)
         self.assertNotIn('secret detail', ' '.join(map(str, result.errors)))
+        # The details are logged instead
+        self.assertIn('secret detail', logs.output[0])
 
     def test_ndx_id_from_request(self):
         # The entry is tracked by the requested NDX ID, whatever the catalog response contains
