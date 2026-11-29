@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from core.models import Job
 from dcim.models import DeviceType, Manufacturer
-from ndx.constants import UPGRADE_URL
+from ndx.constants import CATALOG_MAX_PAGE_SIZE, UPGRADE_URL
 from ndx.models import Enrichment, ImportRecord, Provenance
 from utilities.testing import TestCase, ViewTestCases
 
@@ -153,6 +153,41 @@ class CatalogViewsTestCase(TestCase):
         self.assertContains(response, 'Model 10')
         self.assertEqual(self.mock_client.search.call_count, 1)
 
+    def test_catalog_beyond_last_page(self):
+        def search(offset, limit, **kwargs):
+            entries = [
+                dict(mock_entry(slug=f'model-{i}', model=f'Model {i}')) for i in range(offset, min(110, offset + limit))
+            ]
+            return mock_search_response(entries, total=110)
+        self.mock_client.search.side_effect = search
+        response = self.client.get(f"{reverse('ndx:catalog')}?page=10&per_page=50")
+        # The last page is shown instead
+        self.assertContains(response, 'Model 109')
+        self.assertEqual(self.mock_client.search.call_args.kwargs['offset'], 100)
+
+    def test_catalog_page_size_capped(self):
+        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())], total=100000)
+        response = self.client.get(f"{reverse('ndx:catalog')}?per_page=20000")
+        self.assertHttpStatus(response, 200)
+        # A single request is made for no more than the API's maximum page size, which is also the page size used
+        # for pagination
+        self.assertEqual(
+            [(call.kwargs['offset'], call.kwargs['limit']) for call in self.mock_client.search.call_args_list],
+            [(0, CATALOG_MAX_PAGE_SIZE)],
+        )
+        self.assertEqual(response.context['table'].paginator.per_page, CATALOG_MAX_PAGE_SIZE)
+        self.assertEqual(response.context['table'].paginator.num_pages, 500)
+        self.assertNotIn(1000, response.context['table'].paginator.get_page_lengths())
+
+    def test_catalog_ordering_ignored(self):
+        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())])
+        # Ordering is not supported, including once saved as a preference
+        for _ in range(2):
+            response = self.client.get(f"{reverse('ndx:catalog')}?sort=model")
+            self.assertHttpStatus(response, 200)
+        response = self.client.get(reverse('ndx:catalog'))
+        self.assertHttpStatus(response, 200)
+
     def test_catalog_unlisted_vendor(self):
         # A vendor which isn't listed (e.g. because the vendor list is unavailable) is still applied
         self.mock_client.get_all_vendors.return_value = []
@@ -161,10 +196,12 @@ class CatalogViewsTestCase(TestCase):
         self.assertEqual(self.mock_client.search.call_args.kwargs['vendor'], 'juniper')
 
     def test_catalog_htmx(self):
-        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())])
+        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())], total=4321)
         response = self.client.get(reverse('ndx:catalog'), HTTP_HX_REQUEST='true')
         self.assertHttpStatus(response, 200)
         self.assertContains(response, 'Catalyst 9300')
+        # The total number of results is reported
+        self.assertContains(response, '<div hx-swap-oob="innerHTML:.total-object-count">4321</div>', html=False)
         self.assertNotContains(response, '<html')
         # The vendor list is needed only for a full page
         self.mock_client.get_all_vendors.assert_not_called()

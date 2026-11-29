@@ -1,3 +1,7 @@
 {% include 'htmx/table.html' %}
 {# Replace (or clear) the catalog error shown above the table #}
 <div id="catalog-error" hx-swap-oob="true">{% include 'ndx/inc/catalog_error.html' %}</div>
+{# The table holds a single page of results, so replace the count of its rows with the total number of results #}
+{% if request.htmx %}
+  <div hx-swap-oob="innerHTML:.total-object-count">{{ table.page.paginator.count }}</div>
+{% endif %}

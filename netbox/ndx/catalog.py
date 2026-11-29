@@ -1,19 +1,18 @@
-from collections.abc import Sequence
+import math
 
 from django.core.exceptions import FieldDoesNotExist
 from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 
 from .client import error_of
-from .constants import CATALOG_MAX_PAGE_SIZE
 
 __all__ = (
     'COMPONENT_TABLES',
     'COVERAGE_CATEGORIES',
-    'CatalogResults',
     'annotate_entries',
     'get_component_tables',
     'get_coverage',
+    'search_catalog',
 )
 
 # Enrichment categories reported by the catalog, in display order
@@ -113,67 +112,16 @@ def get_coverage(entry):
     return rows
 
 
-class CatalogResults(Sequence):
+def search_catalog(client, user, page, per_page, **params):
     """
-    A lazily evaluated sequence of catalog search results. Slices are retrieved from the NDX API on demand (in pages
-    of up to 200 entries), allowing NetBox's paginator to page through the remote catalog. `prefetch` designates the
-    slice (as an offset and limit) which is expected to be requested first: It is retrieved to determine the total
-    number of results, avoiding a separate request.
+    Retrieve a single page of catalog search results. Returns a tuple of the (annotated) entries, the total number
+    of results, the page number, and the NDXError if the search failed. A page beyond the last page of results is
+    replaced by the last page.
     """
-    def __init__(self, client, user, prefetch=None, **params):
-        self.client = client
-        self.user = user
-        self.prefetch = prefetch
-        self.params = params
-        self.error = None
-        self._total = None
-        self._chunks = {}
-
-    def _cached(self, offset, limit):
-        for start, chunk in self._chunks.items():
-            end = start + len(chunk)
-            # A chunk which extends to the end of the results covers any range beyond it
-            if start <= offset and (offset + limit <= end or end >= self._total):
-                return chunk[offset - start:offset - start + limit]
-        return None
-
-    def _fetch(self, offset, limit):
-        if (chunk := self._cached(offset, limit)) is not None:
-            return chunk
-        response = self.client.search(offset=offset, limit=limit, **self.params)
-        if error := error_of(response):
-            self.error = error
-            self._total = 0
-            return []
-        self._total = response.get('total') or 0
-        chunk = self._chunks[offset] = response.get('results') or []
-        return chunk
-
-    def __len__(self):
-        if self._total is None:
-            offset, limit = self.prefetch or (0, 1)
-            self._fetch(offset, min(limit, CATALOG_MAX_PAGE_SIZE))
-        return self._total
-
-    def __getitem__(self, key):
-        if not isinstance(key, slice):
-            if key < 0:
-                key += len(self)
-            if not 0 <= key < len(self):
-                raise IndexError(key)
-            return self[key:key + 1][0]
-
-        start, stop, step = key.indices(len(self))
-        results = []
-        offset = start
-        while offset < stop:
-            chunk = self._fetch(offset, min(stop - offset, CATALOG_MAX_PAGE_SIZE))
-            if not chunk:
-                break
-            results.extend(chunk)
-            offset += len(chunk)
-        return annotate_entries(results[:stop - start], self.user)[::step]
-
-    def __iter__(self):
-        # Iterate only over the first page of results to avoid retrieving the entire catalog
-        return iter(self[:CATALOG_MAX_PAGE_SIZE])
+    response = client.search(offset=(page - 1) * per_page, limit=per_page, **params)
+    if error := error_of(response):
+        return [], 0, 1, error
+    total = response.get('total') or 0
+    if page > (last_page := max(math.ceil(total / per_page), 1)):
+        return search_catalog(client, user, last_page, per_page, **params)
+    return annotate_entries(response.get('results') or [], user), total, page, None

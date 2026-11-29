@@ -5,7 +5,6 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
-from django_tables2.data import TableListData
 
 from core.choices import JobStatusChoices
 from netbox.object_actions import BulkDelete, BulkExport, DeleteObject
@@ -17,8 +16,9 @@ from utilities.paginator import get_paginate_count
 from utilities.views import ContentTypePermissionRequiredMixin, GetReturnURLMixin, register_model_view
 
 from . import filtersets, forms, tables
-from .catalog import CatalogResults, annotate_entries, get_component_tables, get_coverage
+from .catalog import annotate_entries, get_component_tables, get_coverage, search_catalog
 from .client import NOT_FOUND, error_of, get_client
+from .constants import CATALOG_MAX_PAGE_SIZE
 from .importers import ImportAborted, get_importer, import_entries
 from .jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
 from .models import ImportRecord
@@ -71,35 +71,35 @@ class CatalogView(NDXView):
         filter_form.is_valid()
         params = filter_form.cleaned_data if filter_form.is_bound else {}
 
-        # Retrieve the requested page of results along with the total count
-        per_page = get_paginate_count(request)
+        # Retrieve only the requested page of results (along with the total count), limiting the page size to what
+        # the NDX API returns in a single request
+        per_page = min(get_paginate_count(request), CATALOG_MAX_PAGE_SIZE)
         try:
             page = max(int(request.GET.get('page', 1)), 1)
         except ValueError:
             page = 1
-
-        results = CatalogResults(
+        entries, total, page, error = search_catalog(
             client,
             request.user,
-            prefetch=((page - 1) * per_page, per_page),
+            page,
+            per_page,
             q=params.get('q') or None,
             vendor=params.get('vendor') or None,
             entry_type=params.get('type') or None,
         )
-        # Wrap the results explicitly, as django-tables2 would otherwise evaluate the entire sequence
-        table = tables.CatalogEntryTable(TableListData(results))
+        table = tables.CatalogEntryTable(entries, catalog_page=(page, per_page, total))
         table.configure(request)
 
         if htmx_partial(request):
             return render(request, 'ndx/htmx/catalog_table.html', {
                 'table': table,
-                'catalog_error': results.error,
+                'catalog_error': error,
             })
 
         return render(request, 'ndx/catalog_list.html', {
             'table': table,
             'filter_form': filter_form,
-            'catalog_error': results.error,
+            'catalog_error': error,
             'can_import': can_import(request.user),
         })
 
