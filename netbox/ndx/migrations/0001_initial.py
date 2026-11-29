@@ -121,9 +121,11 @@ class Migration(migrations.Migration):
             },
             bases=(netbox.models.deletion.DeleteMixin, models.Model),
         ),
-        migrations.AddIndex(
+        migrations.AddConstraint(
             model_name='importrecord',
-            index=models.Index(fields=['object_type', 'object_id'], name='ndx_importr_object__09605c_idx'),
+            constraint=models.UniqueConstraint(
+                fields=('object_type', 'object_id'), name='ndx_importrecord_unique_object'
+            ),
         ),
         migrations.AddConstraint(
             model_name='provenance',

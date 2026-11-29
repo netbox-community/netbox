@@ -2,7 +2,7 @@ import logging
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.db import router, transaction
+from django.db import IntegrityError, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rq.timeouts import JobTimeoutException
@@ -221,21 +221,30 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
     source = entry.get('source', '')
     if source not in ImportRecordSourceChoices.values():
         source = ''
-    record, _created = upsert(
-        ImportRecord,
-        {'ndx_id': ndx_id},
-        {
-            'object_type': ContentType.objects.get_for_model(obj),
-            'object_id': obj.pk,
-            'entry_type': result.entry_type,
-            'vendor_slug': vendor_slug,
-            'source': source,
-            'checksum': checksums.get(vendor_slug, ''),
-            'update_available': False,
-            'last_imported': timezone.now(),
-        },
-        warnings=result.warnings,
-    )
+    try:
+        with transaction.atomic(using=router.db_for_write(ImportRecord)):
+            record, _created = upsert(
+                ImportRecord,
+                {'ndx_id': ndx_id},
+                {
+                    'object_type': ContentType.objects.get_for_model(obj),
+                    'object_id': obj.pk,
+                    'entry_type': result.entry_type,
+                    'vendor_slug': vendor_slug,
+                    'source': source,
+                    'checksum': checksums.get(vendor_slug, ''),
+                    'update_available': False,
+                    'last_imported': timezone.now(),
+                },
+                warnings=result.warnings,
+            )
+    except IntegrityError:
+        # The object was tracked by another catalog entry (e.g. by a concurrent import) after it was checked
+        if (other := get_other_record(obj, ndx_id)) is None:
+            raise
+        raise ImportSkipped(_("{object} is already tracked by catalog entry {ndx_id}.").format(
+            object=obj, ndx_id=other.ndx_id
+        ))
     return record
 
 

@@ -153,11 +153,39 @@ class ImportPluginDataTestCase(TestCase):
         self.assertEqual(Provenance.objects.get(pk=301).retrieved, date(2024, 1, 15))
 
         # Primary key sequences continue past the copied rows
+        new_device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Catalyst 9500', slug='c9500')
         new_record = ImportRecord.objects.create(
-            object_type_id=device_type_ct, object_id=device_type.pk, ndx_id='cisco/new', entry_type='device-type',
+            object_type_id=device_type_ct, object_id=new_device_type.pk, ndx_id='cisco/new', entry_type='device-type',
             vendor_slug='cisco', last_imported=record.last_imported,
         )
         self.assertGreater(new_record.pk, 102)
+
+    def test_duplicate_records(self):
+        manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Catalyst 9300', slug='c9300')
+        device_type_ct = ContentType.objects.get_for_model(DeviceType).pk
+
+        create_plugin_tables()
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO netbox_ndx_ndximportrecord (
+                    id, ndx_id, ndx_vendor_slug, ndx_version, ndx_source, content_type_id, object_id, first_imported,
+                    last_synced, update_available
+                ) VALUES (%s, %s, 'cisco', '', 'community', %s, %s, %s, %s, false)
+                """,
+                [
+                    (101, 'cisco/c9300-old', device_type_ct, device_type.pk, '2025-01-01', '2025-02-01'),
+                    (102, 'cisco/c9300', device_type_ct, device_type.pk, '2025-01-01', '2025-06-01'),
+                    (103, 'cisco/c9300-unsynced', device_type_ct, device_type.pk, '2025-03-01', None),
+                ],
+            )
+
+        # Only the most recently synchronized record of an object is copied
+        with self.assertLogs('netbox.ndx.migrations', 'WARNING') as logs:
+            self.run_migration()
+        self.assertEqual(list(ImportRecord.objects.values_list('ndx_id', flat=True)), ['cisco/c9300'])
+        self.assertEqual(len(logs.output), 2)
 
     def test_outdated_plugin(self):
         create_plugin_tables('0004_retire_ndx_transceiver_profile')

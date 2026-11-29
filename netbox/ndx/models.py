@@ -66,8 +66,12 @@ class ImportRecord(ChangeLoggedModel):
 
     class Meta:
         ordering = ('ndx_id',)
-        indexes = (
-            models.Index(fields=('object_type', 'object_id')),
+        constraints = (
+            # An object may be tracked by only one catalog entry
+            models.UniqueConstraint(
+                fields=('object_type', 'object_id'),
+                name='%(app_label)s_%(class)s_unique_object'
+            ),
         )
         permissions = (
             ('sync', 'Synchronize with the NDX catalog'),

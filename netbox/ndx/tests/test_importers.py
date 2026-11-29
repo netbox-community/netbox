@@ -392,6 +392,16 @@ class ImporterTestCase(TestCase):
         self.assertEqual(DeviceType.objects.count(), 1)
         self.assertEqual(list(ImportRecord.objects.values_list('ndx_id', flat=True)), ['cisco/catalyst-9300'])
 
+    def test_concurrently_tracked_object_skipped(self):
+        self.run_import(mock_entry())
+        record = ImportRecord.objects.get()
+        # Simulate another catalog entry tracking the object after it was checked
+        with patch('ndx.importers.get_other_record', side_effect=[None, record]):
+            result, _ = self.run_import(mock_entry(slug='catalyst-9300-alt'))
+        self.assertTrue(result.skipped)
+        self.assertIn('already tracked by catalog entry cisco/catalyst-9300', result.message)
+        self.assertEqual(list(ImportRecord.objects.values_list('ndx_id', flat=True)), ['cisco/catalyst-9300'])
+
     def test_existing_manufacturer_matched_by_slug(self):
         Manufacturer.objects.create(name='Cisco Systems', slug='cisco')
         result, _ = self.run_import(mock_entry())

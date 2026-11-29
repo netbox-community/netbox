@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.test import TestCase
 
 from dcim.models import DeviceType, Manufacturer
@@ -18,6 +19,12 @@ class ImportRecordTestCase(TestCase):
         self.assertEqual(str(record), 'acme/model-x')
         self.assertEqual(record.slug, 'model-x')
         self.assertEqual(record.object, self.device_type)
+
+    def test_unique_object(self):
+        create_import_record(self.device_type, 'acme/model')
+        # An object may be tracked by only one catalog entry
+        with self.assertRaises(IntegrityError):
+            create_import_record(self.device_type, 'acme/model-alt')
 
     def test_related_objects(self):
         record = create_import_record(self.device_type, 'acme/model')
