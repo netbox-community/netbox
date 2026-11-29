@@ -49,6 +49,12 @@ FIBER_MEDIA = {
     'n/a': None,
 }
 
+# Component form fields which reference the parent type or its other components, rather than objects named by the
+# catalog
+INTERNAL_REFERENCE_FIELDS = (
+    'device_type', 'module_type', 'parent', 'power_port', 'cooling_intake', 'front_port', 'rear_port',
+)
+
 # Parent form fields which are populated from the top level of the catalog entry, or never from the catalog
 EXCLUDED_PARENT_FIELDS = (
     'id', 'manufacturer', 'model', 'slug', 'part_number', 'default_platform', 'owner', 'tags', 'profile',
@@ -100,13 +106,15 @@ class ComponentTemplatesMixin:
                     label = f"{key} {item['name']}"
                     instance = model.objects.filter(**{self.parent_field: parent, 'name': item['name']}).first()
                 if key == 'inventory-items' and item.get('manufacturer'):
-                    item = {**item, 'manufacturer': get_or_create_manufacturer(item['manufacturer']).name}
+                    item = {**item, 'manufacturer': get_or_create_manufacturer(item['manufacturer'], user).name}
                 try:
                     with transaction.atomic(using=router.db_for_write(model)):
                         component = save_form(
                             form_class,
                             {**item, self.parent_field: parent},
                             instance or model(),
+                            user=user,
+                            trusted=INTERNAL_REFERENCE_FIELDS,
                             protected=('name', 'front_port', 'front_port_position', self.parent_field),
                             warnings=result.warnings,
                             label=label,
@@ -214,7 +222,7 @@ class DCIMTypeImporter(Importer):
             perms.add('dcim.add_manufacturer')
         return perms
 
-    def get_record(self, entry, dtl, manufacturer, instance):
+    def get_record(self, entry, dtl, manufacturer, instance, user):
         """
         Return the data for the import form from the catalog entry. An existing object keeps its manufacturer, model,
         and slug, which may have been changed locally.
@@ -238,7 +246,7 @@ class DCIMTypeImporter(Importer):
     def save_object(self, entry, dtl, instance, user, result):
         if not entry.get('manufacturer') or not entry.get('model'):
             raise ValidationError(_("The catalog entry does not specify a manufacturer and model."))
-        manufacturer = get_or_create_manufacturer(entry['manufacturer']) if instance is None else None
+        manufacturer = get_or_create_manufacturer(entry['manufacturer'], user) if instance is None else None
 
         # Skip an entry whose slug is held by a different type from the same manufacturer
         if self.check_slug_conflict and instance is None:
@@ -253,7 +261,7 @@ class DCIMTypeImporter(Importer):
                     model=conflict.model,
                 ))
 
-        record = self.get_record(entry, dtl, manufacturer, instance)
+        record = self.get_record(entry, dtl, manufacturer, instance, user)
         return save_form(
             self.form_class,
             record,
@@ -300,8 +308,8 @@ class DeviceTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
     parent_field = 'device_type'
     component_forms = forms.DEVICE_TYPE_COMPONENT_IMPORT_FORMS
 
-    def get_record(self, entry, dtl, manufacturer, instance):
-        record = super().get_record(entry, dtl, manufacturer, instance)
+    def get_record(self, entry, dtl, manufacturer, instance, user):
+        record = super().get_record(entry, dtl, manufacturer, instance, user)
         # Device bays require a parent device type
         if not record.get('subdevice_role') and dtl.get('device-bays'):
             record['subdevice_role'] = 'parent'
@@ -342,13 +350,13 @@ class ModuleTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
                 perms.add('dcim.add_moduletypeprofile')
         return perms
 
-    def get_record(self, entry, dtl, manufacturer, instance):
-        record = super().get_record(entry, dtl, manufacturer, instance)
+    def get_record(self, entry, dtl, manufacturer, instance, user):
+        record = super().get_record(entry, dtl, manufacturer, instance, user)
         if end_of_life := self.get_end_of_life(entry, instance):
             record['end_of_life'] = end_of_life
         # Map pluggable optic attributes to the core Transceiver profile
         if pluggable := get_pluggable(entry):
-            record['profile'] = get_transceiver_profile().name
+            record['profile'] = get_transceiver_profile(user).name
             record['attribute_data'] = get_transceiver_attributes(pluggable)
         return record
 
@@ -406,10 +414,10 @@ def get_pluggable(entry):
     return ((entry.get('enrichment') or {}).get('extensions') or {}).get('pluggable')
 
 
-def get_transceiver_profile():
+def get_transceiver_profile(user=None):
     """
     Return the core Transceiver module type profile, creating it if needed (it is absent on installations which
-    predate its introduction).
+    predate its introduction). Raises PermissionsViolation if the user may not create it.
     """
     with TRANSCEIVER_PROFILE_FILE.open() as f:
         data = json.load(f)
@@ -418,6 +426,8 @@ def get_transceiver_profile():
         profile = ModuleTypeProfile(**data)
         profile.full_clean()
         profile.save()
+        if user is not None:
+            enforce_object_permission(profile, user, 'add')
     return profile
 
 

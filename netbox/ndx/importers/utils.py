@@ -35,8 +35,8 @@ def _get_form_value(field, instance, name):
     return field.prepare_value(value)
 
 
-def _bind_form(form_class, data, instance, user):
-    supplied = set(data)
+def _bind_form(form_class, data, instance, user, trusted=()):
+    supplied = set(data) - set(trusted)
 
     # When updating an object, leave fields which were not supplied unchanged. Model fields are populated from the
     # instance (rather than removed) because form validation may reference them.
@@ -95,9 +95,11 @@ def _save(form, original, supplied):
     return form.save()
 
 
-def save_form(form_class, data, instance, *, user=None, protected=(), warnings=None, label=''):
+def save_form(form_class, data, instance, *, user=None, trusted=(), protected=(), warnings=None, label=''):
     """
-    Validate catalog data through a NetBox import form and save the resulting object.
+    Validate catalog data through a NetBox import form and save the resulting object. Objects referenced by the
+    data are limited to those the user may view, except for fields listed in `trusted` (which are supplied by the
+    importer rather than the catalog).
 
     A value which the form rejects for any field not listed in `protected` is replaced (with "other" for a
     required choice field, or else by leaving the field unchanged/at its default) and the substitution is
@@ -115,7 +117,7 @@ def save_form(form_class, data, instance, *, user=None, protected=(), warnings=N
     else:
         _fill_initial_values(form_class, data)
 
-    form = _bind_form(form_class, data, instance, user)
+    form = _bind_form(form_class, data, instance, user, trusted)
     if form.is_valid():
         return _save(form, original, set(data))
 
@@ -135,7 +137,7 @@ def save_form(form_class, data, instance, *, user=None, protected=(), warnings=N
         if warnings is not None:
             warnings.append(msg)
 
-    form = _bind_form(form_class, data, instance, user)
+    form = _bind_form(form_class, data, instance, user, trusted)
     if not form.is_valid():
         raise ValidationError(_format_errors(form))
     return _save(form, original, set(data))
@@ -215,9 +217,10 @@ def enforce_object_permission(obj, user, action):
         raise PermissionsViolation()
 
 
-def get_or_create_manufacturer(name):
+def get_or_create_manufacturer(name, user=None):
     """
     Return the manufacturer matching the given name by slug or (case-insensitive) name, creating it if necessary.
+    Raises PermissionsViolation if the user may not create it.
     """
     from dcim.models import Manufacturer
 
@@ -226,6 +229,8 @@ def get_or_create_manufacturer(name):
     manufacturer = Manufacturer(name=name, slug=slugify(name))
     manufacturer.full_clean()
     manufacturer.save()
+    if user is not None:
+        enforce_object_permission(manufacturer, user, 'add')
     return manufacturer
 
 

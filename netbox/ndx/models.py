@@ -4,6 +4,7 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from ndx.choices import ImportRecordSourceChoices
+from ndx.querysets import EnrichmentQuerySet, ProvenanceQuerySet
 from netbox.models import ChangeLoggedModel
 
 __all__ = (
@@ -269,6 +270,11 @@ class Enrichment(ChangeLoggedModel):
         blank=True
     )
 
+    objects = EnrichmentQuerySet.as_manager()
+
+    # Permissions are inherited from the import record
+    _netbox_private = True
+
     class Meta:
         ordering = ('import_record',)
         verbose_name = _('NDX enrichment')
@@ -324,6 +330,8 @@ class Provenance(ChangeLoggedModel):
         verbose_name=_('note'),
         blank=True
     )
+
+    objects = ProvenanceQuerySet.as_manager()
 
     _netbox_private = True
 

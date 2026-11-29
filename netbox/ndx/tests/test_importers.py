@@ -15,6 +15,7 @@ from dcim.models import (
     DeviceType,
     FrontPortTemplate,
     InterfaceTemplate,
+    InventoryItemRole,
     InventoryItemTemplate,
     Manufacturer,
     ModuleType,
@@ -503,6 +504,27 @@ class ImporterTestCase(TestCase):
         self.assertEqual(result.errors, ['Permission denied'])
         # The import is rolled back
         self.assertFalse(DeviceType.objects.exists())
+
+    def test_manufacturer_object_permission_constraints(self):
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.add_manufacturer'])
+        self.assign_permissions(user, ['dcim.add_manufacturer'], constraints={'name': 'Something else'})
+        result, _ = self.run_import(mock_entry(), user=User.objects.get(pk=user.pk))
+        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertFalse(Manufacturer.objects.exists())
+
+    def test_component_references_restricted(self):
+        InventoryItemRole.objects.create(name='Storage', slug='storage')
+        entry = mock_entry()
+        entry['dtl']['inventory-items'][0]['role'] = 'Storage'
+        user = User.objects.create_user(username='constrained')
+        self.assign_permissions(user, DEVICE_TYPE_PERMISSIONS)
+        self.assign_permissions(user, ['dcim.view_inventoryitemrole'], constraints={'name': 'Something else'})
+        result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
+        self.assertTrue(result.success, result.errors)
+        # A role the user cannot view is rejected
+        self.assertIsNone(InventoryItemTemplate.objects.get().role)
+        self.assertTrue(any('rejected role' in warning for warning in result.warnings), result.warnings)
 
     def test_bridge_requires_change_permission(self):
         entry = mock_entry()

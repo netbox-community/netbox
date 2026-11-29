@@ -2,6 +2,8 @@
 
 Enrichment holds supplementary data provided by the [NetBox Data Exchange](../../features/ndx.md) catalog for an imported object, beyond what is represented by NetBox's own models. Each [import record](./importrecord.md) may have one enrichment record. Enrichment data is available only for entitled API tokens, and is updated each time the entry is re-imported using such a token. (Re-importing an entry using a token which is not entitled to enrichment data leaves any existing enrichment data unchanged.)
 
+Enrichment data (including its provenance) is subject to the permissions of its import record: a user who may view an import record may also view its enrichment data.
+
 Lifecycle dates are stored as provided by the catalog, which may include partial dates (e.g. `2026-03`).
 
 ## Fields

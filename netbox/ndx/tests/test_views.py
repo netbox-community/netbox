@@ -205,6 +205,19 @@ class CatalogViewsTestCase(TestCase):
         self.assertHttpStatus(response, 403)
         enqueue.assert_not_called()
 
+    @patch('ndx.views.ImportJob.enqueue')
+    def test_apply_updates_with_change_permission(self, enqueue):
+        manufacturer = Manufacturer.objects.create(name='Manufacturer', slug='manufacturer')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Model', slug='model')
+        create_import_record(device_type, 'acme/model', update_available=True)
+        enqueue.return_value = Job.objects.create(name='NDX Import', job_id='11111111-1111-1111-1111-111111111111')
+
+        # Permission to modify (but not create) an importable type of object suffices
+        self.add_permissions('ndx.view_importrecord', 'dcim.change_devicetype')
+        response = self.client.post(reverse('ndx:apply_updates'))
+        self.assertRedirects(response, enqueue.return_value.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(enqueue.call_args.kwargs['ndx_ids'], ['acme/model'])
+
     def test_sync_status_error(self):
         self.mock_client.verify_auth.return_value = mock_auth_response('paid')
         Job.objects.create(

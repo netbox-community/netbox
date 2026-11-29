@@ -19,6 +19,7 @@ from ndx.importers import get_vendor_checksums, import_entries
 from ndx.jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
 from ndx.models import Enrichment, ImportRecord
 from ndx.utils import is_enabled
+from netbox.api.authentication import TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 from users.models import Token
 
@@ -58,7 +59,22 @@ class ImportRecordViewSet(NetBoxModelViewSet):
     filterset_class = filtersets.ImportRecordFilterSet
 
 
+class EnrichmentPermissions(TokenPermissions):
+    """
+    Enrichment data is subject to the permissions of its import record.
+    """
+    perms_map = {
+        **TokenPermissions.perms_map,
+        'GET': ['ndx.view_importrecord'],
+        'HEAD': ['ndx.view_importrecord'],
+    }
+
+    def has_object_permission(self, request, view, obj):
+        return super().has_object_permission(request, view, obj.import_record)
+
+
 class EnrichmentViewSet(NetBoxReadOnlyModelViewSet):
+    permission_classes = [EnrichmentPermissions]
     queryset = Enrichment.objects.all()
     serializer_class = serializers.EnrichmentSerializer
     filterset_class = filtersets.EnrichmentFilterSet

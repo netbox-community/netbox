@@ -4,11 +4,12 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 
-from core.models import Job
+from core.models import Job, ObjectType
 from dcim.models import DeviceType, Manufacturer
 from ndx.constants import IMPORT_BACKGROUND_THRESHOLD
-from ndx.models import Enrichment, ImportRecord
-from utilities.testing import APITestCase, APIViewTestCases
+from ndx.models import Enrichment, ImportRecord, Provenance
+from users.models import ObjectPermission
+from utilities.testing import APITestCase, APIViewTestCases, disable_warnings
 
 from .utils import (
     create_import_record,
@@ -74,18 +75,61 @@ class ImportRecordTestCase(
         )
 
 
-class EnrichmentTestCase(
-    APIViewTestCases.GetObjectViewTestCase,
-    APIViewTestCases.ListObjectsViewTestCase,
-    APIViewTestCases.GraphQLTestCase,
-):
-    model = Enrichment
-    brief_fields = ['display', 'id', 'import_record', 'url']
-    user_permissions = ('ndx.view_importrecord',)
-
+class EnrichmentTestCase(APITestCase):
+    """
+    Enrichment data is subject to the permissions of its import record.
+    """
     @classmethod
     def setUpTestData(cls):
-        create_test_records()
+        records = create_test_records()
+        Provenance.objects.create(
+            enrichment=records[0].enrichment, field='lifecycle.ga_date', source='https://example.com/'
+        )
+
+    def add_import_record_permission(self, constraints=None):
+        permission = ObjectPermission.objects.create(name='View', actions=['view'], constraints=constraints)
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(ImportRecord))
+
+    def test_get_object(self):
+        record1, record2 = ImportRecord.objects.all()[:2]
+        url = reverse('ndx-api:enrichment-detail', kwargs={'pk': record1.enrichment.pk})
+        with disable_warnings('django.request'):
+            self.assertHttpStatus(self.client.get(url, **self.header), status.HTTP_403_FORBIDDEN)
+
+        self.add_import_record_permission(constraints={'pk': record1.pk})
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['provenance'][0]['field'], 'lifecycle.ga_date')
+
+        url = reverse('ndx-api:enrichment-detail', kwargs={'pk': record2.enrichment.pk})
+        self.assertHttpStatus(self.client.get(url, **self.header), status.HTTP_404_NOT_FOUND)
+
+    def test_list_objects(self):
+        url = reverse('ndx-api:enrichment-list')
+        with disable_warnings('django.request'):
+            self.assertHttpStatus(self.client.get(url, **self.header), status.HTTP_403_FORBIDDEN)
+
+        record = ImportRecord.objects.first()
+        self.add_import_record_permission(constraints={'pk': record.pk})
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual([item['id'] for item in response.data['results']], [record.enrichment.pk])
+
+    @override_settings(LOGIN_REQUIRED=True)
+    def test_graphql(self):
+        record = ImportRecord.objects.first()
+        query = (
+            f'{{ ndx_import_record(id: {record.pk}) {{ enrichment {{ nos provenance {{ field }} }} }} }}'
+        )
+        self.add_import_record_permission()
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = response.json()
+        self.assertNotIn('errors', data)
+        enrichment = data['data']['ndx_import_record']['enrichment']
+        self.assertEqual(enrichment['nos'], 'Acme OS')
+        self.assertEqual(enrichment['provenance'], [{'field': 'lifecycle.ga_date'}])
 
 
 @override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
