@@ -80,8 +80,14 @@ class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
 
     def test_object_id(self):
-        params = {'object_id': [DeviceType.objects.first().pk]}
-        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        # Objects of different types may share an ID, so filter by those of both device types
+        object_ids = list(DeviceType.objects.values_list('pk', flat=True))
+        params = {'object_id': object_ids}
+        self.assertEqual(
+            self.filterset(params, self.queryset).qs.count(),
+            ImportRecord.objects.filter(object_id__in=object_ids).count(),
+        )
+        self.assertGreaterEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
 
 class EnrichmentTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
