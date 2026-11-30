@@ -31,6 +31,7 @@ __all__ = (
 
 logger = logging.getLogger('netbox.ndx.importers')
 
+TRANSCEIVER_PROFILE_NAME = 'Transceiver'
 TRANSCEIVER_PROFILE_FILE = (
     Path(__file__).resolve().parents[2] / 'dcim' / 'migrations' / 'initial_data' / 'module_type_profiles' /
     'transceiver.json'
@@ -345,7 +346,7 @@ class ModuleTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
         perms = super().get_required_permissions(entry, instance)
         if get_pluggable(entry):
             perms.add('dcim.view_moduletypeprofile')
-            if not ModuleTypeProfile.objects.filter(name='Transceiver').exists():
+            if not ModuleTypeProfile.objects.filter(name=TRANSCEIVER_PROFILE_NAME).exists():
                 perms.add('dcim.add_moduletypeprofile')
         return perms
 
@@ -426,14 +427,13 @@ def get_pluggable(entry):
 
 def get_transceiver_profile(user=None):
     """
-    Return the core Transceiver module type profile, creating it if needed (it is absent on installations which
-    predate its introduction). Raises PermissionsViolation if the user may not create it.
+    Return the core Transceiver module type profile, creating it if needed (it is absent on installations upgraded
+    from a release before v4.7.1). Raises PermissionsViolation if the user may not create it.
     """
-    with TRANSCEIVER_PROFILE_FILE.open() as f:
-        data = json.load(f)
-    profile = ModuleTypeProfile.objects.filter(name=data['name']).first()
+    profile = ModuleTypeProfile.objects.filter(name=TRANSCEIVER_PROFILE_NAME).first()
     if profile is None:
-        profile = ModuleTypeProfile(**data)
+        with TRANSCEIVER_PROFILE_FILE.open() as f:
+            profile = ModuleTypeProfile(**json.load(f))
         profile.full_clean()
         profile.save()
         if user is not None:

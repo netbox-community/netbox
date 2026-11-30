@@ -28,7 +28,7 @@ from dcim.models import (
 from extras.events import EventContext
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
-from ndx.importers.dcim import get_transceiver_attributes
+from ndx.importers.dcim import get_transceiver_attributes, get_transceiver_profile
 from ndx.importers.utils import event_scope, save_form
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.context import events_queue
@@ -443,6 +443,18 @@ class ImporterTestCase(TestCase):
         self.assertTrue(result.success, result.errors)
         self.assertEqual(Manufacturer.objects.count(), 1)
         self.assertEqual(DeviceType.objects.get().manufacturer.name, 'Cisco Systems')
+
+    def test_existing_transceiver_profile(self):
+        profile = get_transceiver_profile()
+        enrichment = mock_enrichment()
+        enrichment['extensions']['pluggable'] = {'form_factor': 'SFP+'}
+        entry = mock_entry(slug='sfp-10g-sr', model='SFP-10G-SR', entry_type='module-type', enrichment=enrichment)
+        # The profile definition is read only when the profile must be created
+        with patch('ndx.importers.dcim.TRANSCEIVER_PROFILE_FILE') as profile_file:
+            result, _ = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        profile_file.open.assert_not_called()
+        self.assertEqual(ModuleType.objects.get().profile, profile)
 
     def test_import_module_type(self):
         ModuleTypeProfile.objects.filter(name='Transceiver').delete()
