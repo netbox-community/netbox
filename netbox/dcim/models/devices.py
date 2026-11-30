@@ -1199,13 +1199,19 @@ class Device(
             update_interface_bridges(self, self.device_type.interfacetemplates.all())
 
         # Update Site and Rack assignment for any child Devices
-        devices = Device.objects.filter(parent_bay__device=self)
+        using = self._state.db
+        devices = Device.objects.using(using).filter(parent_bay__device=self)
         for device in devices:
             device.snapshot()
             device.site = self.site
             device.rack = self.rack
             device.location = self.location
-            device.save()
+            # Prevent recreation of concurrently deleted child devices without aborting this save
+            try:
+                with transaction.atomic(using=using):
+                    device.save(using=using, force_update=True)
+            except Device.NotUpdated:
+                continue
 
     @property
     def label(self):

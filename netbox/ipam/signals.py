@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
@@ -53,27 +54,34 @@ def handle_prefix_deleted(instance, using=None, **kwargs):
 
 
 @receiver(pre_delete, sender=IPAddress)
-def clear_primary_ip(instance, **kwargs):
+def clear_primary_ip(instance, using=None, **kwargs):
     """
     When an IPAddress is deleted, trigger save() on any Devices/VirtualMachines for which it was a primary IP.
     """
     field_name = f'primary_ip{instance.family}'
-    if device := Device.objects.filter(**{field_name: instance}).first():
-        device.snapshot()
-        setattr(device, field_name, None)
-        device.save()
-    if virtualmachine := VirtualMachine.objects.filter(**{field_name: instance}).first():
-        virtualmachine.snapshot()
-        setattr(virtualmachine, field_name, None)
-        virtualmachine.save()
+    for model in (Device, VirtualMachine):
+        if obj := model.objects.using(using).filter(**{field_name: instance}).first():
+            obj.snapshot()
+            setattr(obj, field_name, None)
+            # Prevent recreation of concurrently deleted objects without aborting the deletion transaction
+            try:
+                with transaction.atomic(using=using):
+                    obj.save(using=using, force_update=True)
+            except model.NotUpdated:
+                continue
 
 
 @receiver(pre_delete, sender=IPAddress)
-def clear_oob_ip(instance, **kwargs):
+def clear_oob_ip(instance, using=None, **kwargs):
     """
     When an IPAddress is deleted, trigger save() on any Devices for which it was a OOB IP.
     """
-    if device := Device.objects.filter(oob_ip=instance).first():
+    if device := Device.objects.using(using).filter(oob_ip=instance).first():
         device.snapshot()
         device.oob_ip = None
-        device.save()
+        # Prevent recreation of a concurrently deleted device without aborting the deletion transaction
+        try:
+            with transaction.atomic(using=using):
+                device.save(using=using, force_update=True)
+        except Device.NotUpdated:
+            pass
