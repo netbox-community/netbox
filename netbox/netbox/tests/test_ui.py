@@ -2,8 +2,10 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.template import Context, Template
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.template.loader import render_to_string
+from django.test import RequestFactory, SimpleTestCase, TestCase, tag
 from django.urls import reverse
+from django.utils import translation
 from netaddr import IPNetwork
 
 from account.models import UserToken
@@ -1365,3 +1367,37 @@ class RenderBreadcrumbsTagRenderTestCase(TestCase):
         self.assertInHTML(
             f'<li class="breadcrumb-item"><a href="{reverse("dcim:region_list")}">Regions</a></li>', html
         )
+
+
+class TotalWeightTemplateTestCase(SimpleTestCase):
+    """
+    Total weight renders unit symbols, which need no plural agreement in any
+    language (#23809). The previous template appended the English pluralize
+    suffix to translated unit names.
+    """
+
+    @tag('regression')  # Ref: #23809
+    def test_unit_symbols_ignore_language(self):
+        for lang in ('en', 'ru', 'de'):
+            with translation.override(lang):
+                html = render_to_string('dcim/attrs/total_weight.html', {
+                    'value': 25.0,
+                    'preferences': {'ui.measurement_system': ''},
+                })
+            self.assertIn('25 kg', html)
+            self.assertIn(' lb', html)
+            self.assertNotIn('Килограмм', html)
+
+    @tag('regression')  # Ref: #23809
+    def test_metric_and_imperial_branches(self):
+        with translation.override('en'):
+            html = render_to_string('dcim/attrs/total_weight.html', {
+                'value': 25.0, 'preferences': {'ui.measurement_system': 'metric'},
+            })
+            self.assertIn('25 kg', html)
+            self.assertNotIn('lb', html)
+            html = render_to_string('dcim/attrs/total_weight.html', {
+                'value': 25.0, 'preferences': {'ui.measurement_system': 'imperial'},
+            })
+            self.assertIn('55.1 lb', html)
+            self.assertNotIn('kg', html)
