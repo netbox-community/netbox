@@ -146,10 +146,16 @@ class InvalidValueFilterMixin:
                 return
             try:
                 model_field.get_prep_value(value)
+            except ValidationError as e:
+                # A message which embeds the value rather than passing it as a parameter (e.g. from
+                # django-timezone-field) cannot be rendered later if the value contains "%"
+                if all(error.params for error in e.error_list):
+                    raise
+                raise ValidationError(_('Invalid value: %(value)s'), params={'value': value})
             except (OSError, TypeError, ValueError):
                 # Some values are rejected with an exception other than ValidationError (e.g. zoneinfo raises a
                 # ValueError for a time zone key which is not a normalized path)
-                raise ValidationError(_('Invalid value: {value}').format(value=value))
+                raise ValidationError(_('Invalid value: %(value)s'), params={'value': value})
 
         return validator
 

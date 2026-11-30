@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import DEFAULT_DB_ALIAS, connection
 from django.test import TestCase, tag
+from django_filters.utils import translate_validation
 
 from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
 from dcim.choices import *
@@ -386,6 +387,14 @@ class SiteTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
             {'time_zone': ['x' * 300]},
         ):
             self.assertFalse(self.filterset(params, self.queryset).is_valid(), msg=params)
+
+        # An invalid value containing "%" yields an error message which renders with the value intact
+        for lookup in ('time_zone', 'time_zone__n'):
+            for value in ('ab%c', 'abc%', '%s'):
+                filterset = self.filterset({lookup: [value]}, self.queryset)
+                self.assertFalse(filterset.is_valid(), msg=(lookup, value))
+                message = str(translate_validation(filterset.errors).detail[lookup][0])
+                self.assertIn(value, message, msg=(lookup, value))
 
         # The null choice value matches sites without a time zone
         for params, count in (({'time_zone': ['null']}, 1), ({'time_zone__n': ['null']}, 2)):
@@ -3393,6 +3402,14 @@ class DeviceTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
         params = {'mac_address': ['00-00-00-00-00-01', '00-00-00-00-00-02']}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
+        # An invalid value containing "%" yields an error message which renders with the value intact
+        for lookup in ('mac_address', 'mac_address__n'):
+            for value in ('zz%', '%s', '%(value)s'):
+                filterset = self.filterset({lookup: [value]}, self.queryset)
+                self.assertFalse(filterset.is_valid(), msg=(lookup, value))
+                message = str(translate_validation(filterset.errors).detail[lookup][0])
+                self.assertIn(value, message, msg=(lookup, value))
+
     def test_serial(self):
         params = {'serial': ['ABC', 'DEF']}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
@@ -6207,6 +6224,14 @@ class InterfaceTestCase(TestCase, DeviceComponentFilterSetTestMixin, ChangeLogge
         params = {'mac_address': ['00-00-00-00-00-01', '00-00-00-00-00-02']}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
+        # An invalid value containing "%" yields an error message which renders with the value intact
+        for lookup in ('mac_address', 'mac_address__n'):
+            for value in ('zz%', '%s', '%(value)s'):
+                filterset = self.filterset({lookup: [value]}, self.queryset)
+                self.assertFalse(filterset.is_valid(), msg=(lookup, value))
+                message = str(translate_validation(filterset.errors).detail[lookup][0])
+                self.assertIn(value, message, msg=(lookup, value))
+
     def test_wwn(self):
         params = {'wwn': ['00:00:00:00:00:00:00:01']}
         self.assertTrue(self.filterset(params, self.queryset).is_valid())
@@ -6218,6 +6243,14 @@ class InterfaceTestCase(TestCase, DeviceComponentFilterSetTestMixin, ChangeLogge
             {'wwn__n': ['no-such-value']},
         ):
             self.assertFalse(self.filterset(params, self.queryset).is_valid(), msg=params)
+
+        # An invalid value containing "%" yields an error message which renders with the value intact
+        for lookup in ('wwn', 'wwn__n'):
+            for value in ('%', 'zz%', '%s'):
+                filterset = self.filterset({lookup: [value]}, self.queryset)
+                self.assertFalse(filterset.is_valid(), msg=(lookup, value))
+                message = str(translate_validation(filterset.errors).detail[lookup][0])
+                self.assertIn(value, message, msg=(lookup, value))
 
         # The null choice value matches interfaces without a WWN (all of them, in this test data)
         for params, count in (({'wwn': ['null']}, self.queryset.count()), ({'wwn__n': ['null']}, 0)):
