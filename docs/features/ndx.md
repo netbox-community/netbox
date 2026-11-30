@@ -8,7 +8,7 @@ NDX integration requires an API token, which determines the data available. All 
 
 ## Browsing the Catalog
 
-Navigate to **Devices > Data Exchange > Catalog** to search and filter the catalog by vendor and entry type. Each entry's detail page summarizes its specifications, components, and the availability of enrichment data, and indicates whether it has already been imported.
+Navigate to **Data Exchange > Catalog** to search and filter the catalog by vendor and entry type. Each entry's detail page summarizes its specifications, components, and the availability of enrichment data, and indicates whether it has already been imported.
 
 ## Importing Entries
 
@@ -36,7 +36,7 @@ An entry is skipped if its corresponding object is already tracked by a differen
 
 ## Tracking Imported Types
 
-Each imported object is tracked by an [import record](../models/ndx/importrecord.md), listed under **Devices > Data Exchange > Imported Types**. A panel on each imported device, module, or rack type links to its import record and summarizes its enrichment data, and the device, module, and rack type lists offer an optional NDX column which marks imported types. Deleting an imported object deletes its import record.
+Each imported object is tracked by an [import record](../models/ndx/importrecord.md), listed under **Data Exchange > Imported Types**. A panel on each imported device, module, or rack type links to its import record and summarizes its enrichment data, and the device, module, and rack type lists offer an optional NDX column which marks imported types. Deleting an imported object deletes its import record.
 
 ## Keeping Imported Types Current
 
@@ -65,7 +65,7 @@ The NDX plugin (`netbox_ndx`) is superseded by this integration. When upgrading,
     * Copy the plugin's import records, enrichment data, and provenance. (Tags, custom field data, and records whose objects no longer exist are not copied. Where several records track the same object, only the most recently synchronized is copied, and each other record is reported in the migration output.)
     * Extend permissions which apply to the plugin's import record model to import records. Permissions with constraints are skipped (each is reported in the migration output) and must be updated manually. Enrichment data is now subject to the permissions of its import record, so permissions for the plugin's enrichment model are not extended. Synchronizing with the catalog now requires the `sync` action on import records.
     * Delete the plugin's pending and scheduled background jobs.
-5. **Verify the integration.** Under **Devices > Data Exchange**, confirm that previously imported types are listed under **Imported Types**. The worker runs a catalog sync when it starts: The **Sync Status** view shows its result, which confirms that the API token is valid. Update any saved filters, export templates, event rules, and other objects which reference the plugin's models.
+5. **Verify the integration.** Under **Data Exchange**, confirm that previously imported types are listed under **Imported Types**. The worker runs a catalog sync when it starts: The **Sync Status** view shows its result, which confirms that the API token is valid. Update any saved filters, export templates, event rules, and other objects which reference the plugin's models.
 6. **Remove the plugin.** Once satisfied with the upgrade, uninstall the plugin's Python package (which may be done at any time after step 1):
 
     ```no-highlight

@@ -121,10 +121,6 @@ DEVICES_MENU = Menu(
             ),
         ),
         MenuGroup(
-            label=_('Data Exchange'),
-            items=get_ndx_menu_items(),
-        ),
-        MenuGroup(
             label=_('Device Components'),
             items=(
                 get_model_item('dcim', 'interface', _('Interfaces')),
@@ -392,6 +388,17 @@ PROVISIONING_MENU = Menu(
     ),
 )
 
+NDX_MENU = Menu(
+    label=_('Data Exchange'),
+    icon_class='mdi mdi-database-import',
+    groups=(
+        MenuGroup(
+            label=_('Data Exchange'),
+            items=get_ndx_menu_items(),
+        ),
+    ),
+)
+
 CUSTOMIZATION_MENU = Menu(
     label=_('Customization'),
     icon_class='mdi mdi-toolbox-outline',
@@ -526,6 +533,7 @@ def get_menus():
         POWER_MENU,
         COOLING_MENU,
         PROVISIONING_MENU,
+        NDX_MENU,
         CUSTOMIZATION_MENU,
         OPERATIONS_MENU,
     ]
