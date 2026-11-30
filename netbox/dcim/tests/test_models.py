@@ -1047,6 +1047,27 @@ class DeviceTestCase(TestCase):
             fan = InventoryItem.objects.get(device=device, name='Fan', parent=psu)
             self.assertEqual(fan.cf['cf1'], 'foo')
 
+    def test_device_creation_duplicate_root_inventory_items(self):
+        """
+        Root inventory item templates with the same name abort device creation.
+        """
+        device_type = DeviceType.objects.create(
+            manufacturer=Manufacturer.objects.first(),
+            model='Chassis Type',
+            slug='chassis-type'
+        )
+        # The unique constraint treats NULL parents as distinct, so these can both be saved
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+
+        with self.assertRaises(AbortRequest):
+            Device.objects.create(
+                site=Site.objects.first(),
+                device_type=device_type,
+                role=DeviceRole.objects.first(),
+                name='Test Device 1'
+            )
+
     def test_multiple_unnamed_devices(self):
 
         device1 = Device(
