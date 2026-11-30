@@ -24,6 +24,8 @@ In the UI, a single entry is imported immediately, whereas multiple entries are 
 
 Data is validated just as for a YAML import. Should the catalog provide a value which this release of NetBox doesn't support (such as a newly introduced interface type), the value is replaced and a warning is reported: An unsupported choice for a required field (e.g. interface type) is replaced with "other," and any other unsupported value is left unchanged (or at its default value for a new object).
 
+A component template which still fails validation is reported as an error without failing the rest of the import. A type imported with component errors is marked **Check required**, so that it is re-imported when updates are next applied. Any other error during an import rolls back the entire entry.
+
 Where the catalog provides it, an imported type's end of life date is populated from the manufacturer's last date of support, and a pluggable transceiver is assigned the Transceiver [module type profile](../models/dcim/moduletypeprofile.md) with its attributes populated.
 
 ### Re-importing

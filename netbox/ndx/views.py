@@ -168,7 +168,10 @@ class CatalogImportView(GetReturnURLMixin, NDXView):
                 ))
             return redirect(self.get_return_url(request))
 
-        messages.success(request, result.message)
+        if result.component_errors:
+            messages.warning(request, result.message)
+        else:
+            messages.success(request, result.message)
         for msg in [*result.warnings, *result.component_errors, *result.image_errors]:
             messages.warning(request, msg)
         return redirect(result.object.get_absolute_url())

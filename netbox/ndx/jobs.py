@@ -164,7 +164,12 @@ class ImportJob(JobRunner):
         self.job.data = {'results': []}
 
         def record_result(result):
-            log = self.logger.info if result.success or result.skipped else self.logger.error
+            if not (result.success or result.skipped):
+                log = self.logger.error
+            elif result.component_errors:
+                log = self.logger.warning
+            else:
+                log = self.logger.info
             log(f"{result.ndx_id}: {result.message or '; '.join(map(str, result.errors))}")
             for msg in [*result.warnings, *result.component_errors, *result.image_errors]:
                 self.logger.warning(f"{result.ndx_id}: {msg}")

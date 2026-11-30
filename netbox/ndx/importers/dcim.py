@@ -7,11 +7,10 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import router, transaction
 from django.utils.translation import gettext_lazy as _
-from rq.timeouts import JobTimeoutException
 
 from dcim import forms
 from dcim.models import DeviceType, InterfaceTemplate, ModuleType, ModuleTypeProfile, RackType
-from utilities.exceptions import PermissionsViolation
+from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import Importer, ImportSkipped, register_importer
 from .utils import (
@@ -86,7 +85,7 @@ class ComponentTemplatesMixin:
     def import_components(self, parent, dtl, user, result):
         """
         Create or update the component templates defined in the catalog entry. Existing templates are matched by
-        name and are never deleted. A component which cannot be imported is recorded without failing the entry.
+        name and are never deleted. A component which fails validation is recorded without failing the entry.
         """
         for key, form_class in self.component_forms.items():
             model = form_class._meta.model
@@ -123,10 +122,8 @@ class ComponentTemplatesMixin:
                             label=label,
                         )
                         enforce_object_permission(component, user, 'change' if instance else 'add')
-                except (PermissionsViolation, JobTimeoutException):
-                    # Fail the entire import
-                    raise
-                except Exception as e:
+                except (AbortRequest, ValidationError) as e:
+                    # Invalid catalog data fails only the component. Any other error fails the entire entry.
                     result.component_errors.append(f'{label}: {get_error_message(e)}')
                     logger.warning(f"Failed to import {label}: {e}")
 
@@ -157,9 +154,7 @@ class ComponentTemplatesMixin:
                     interface.full_clean()
                     interface.save()
                     enforce_object_permission(interface, user, 'change')
-            except (PermissionsViolation, JobTimeoutException):
-                raise
-            except Exception as e:
+            except (AbortRequest, ValidationError) as e:
                 result.component_errors.append(f"interfaces {item['name']}: {get_error_message(e)}")
                 logger.warning(f"Failed to assign bridge for interfaces {item['name']}: {e}")
 

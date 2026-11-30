@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from rq.timeouts import JobTimeoutException
 
 from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
@@ -169,7 +170,19 @@ def import_entry(ndx_id, user, client, checksums):
     result.success = True
     result.created = instance is None
     result.object = obj
-    result.message = (_("Created {name}") if result.created else _("Updated {name}")).format(name=result.name)
+    if result.component_errors:
+        count = len(result.component_errors)
+        if result.created:
+            message = ngettext(
+                "Created {name} with {count} component error", "Created {name} with {count} component errors", count
+            )
+        else:
+            message = ngettext(
+                "Updated {name} with {count} component error", "Updated {name} with {count} component errors", count
+            )
+        result.message = message.format(name=result.name, count=count)
+    else:
+        result.message = (_("Created {name}") if result.created else _("Updated {name}")).format(name=result.name)
 
     # Remote fetches (e.g. images) happen after the object has been committed, so a failure is reported but does not
     # undo the import
@@ -221,9 +234,14 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
     source = entry.get('source', '')
     if source not in ImportRecordSourceChoices.values():
         source = ''
-    # A record imported without a checksum can't be compared with the catalog until it is next synced
-    checksum = checksums.get(vendor_slug, '')
-    status = ImportRecordStatusChoices.STATUS_CURRENT if checksum else ImportRecordStatusChoices.STATUS_UNKNOWN
+    if result.component_errors:
+        # Omitting the checksum keeps a partial import from being marked current by the next sync
+        checksum = ''
+        status = ImportRecordStatusChoices.STATUS_CHECK_REQUIRED
+    else:
+        # A record imported without a checksum can't be compared with the catalog until it is next synced
+        checksum = checksums.get(vendor_slug, '')
+        status = ImportRecordStatusChoices.STATUS_CURRENT if checksum else ImportRecordStatusChoices.STATUS_UNKNOWN
     try:
         with transaction.atomic(using=router.db_for_write(ImportRecord)):
             record, _created = upsert(

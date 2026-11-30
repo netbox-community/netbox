@@ -35,10 +35,10 @@ Whether the entry is current with the catalog. The status is set when the entry 
 | Status         | Description                                                                                                       |
 |----------------|-------------------------------------------------------------------------------------------------------------------|
 | Current        | The entry's checksum matches its vendor's current checksum                                                       |
-| Check required | The vendor's catalog has changed since the entry was imported, or no checksum was recorded when it was imported |
+| Check required | The vendor's catalog has changed since the entry was imported, no checksum was recorded when it was imported, or some of its components failed to import |
 | Unknown        | The entry hasn't been compared with the catalog since it was imported without a checksum, or its vendor no longer appears in the catalog |
 
-Re-importing an entry returns it to the current status.
+Re-importing an entry returns it to the current status, unless any of its components fail to import.
 
 ### Last Imported
 

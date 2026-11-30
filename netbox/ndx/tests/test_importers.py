@@ -29,7 +29,7 @@ from extras.events import EventContext
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
 from ndx.importers.dcim import get_transceiver_attributes
-from ndx.importers.utils import event_scope
+from ndx.importers.utils import event_scope, save_form
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.context import events_queue
 from netbox.registry import registry
@@ -352,6 +352,41 @@ class ImporterTestCase(TestCase):
         power_port = PowerPortTemplate.objects.get()
         self.assertEqual(power_port.allocated_draw, 300)
         self.assertEqual(power_port.label, 'PSU')
+
+    def test_component_error_requires_check(self):
+        dtl = {'interfaces': [{'name': 'x' * 100, 'type': '1000base-t'}, {'name': 'eth0', 'type': '1000base-t'}]}
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(mock_entry(dtl=dtl))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(len(result.component_errors), 1)
+        self.assertIn('with 1 component error', result.message)
+        self.assertTrue(InterfaceTemplate.objects.filter(name='eth0').exists())
+        # A partial import is not recorded as current
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.status, 'check-required')
+        self.assertEqual(record.checksum, '')
+
+        # A complete re-import is
+        result, _ = self.run_import(mock_entry(dtl={'interfaces': [{'name': 'eth0', 'type': '1000base-t'}]}))
+        self.assertEqual(result.component_errors, [])
+        record.refresh_from_db()
+        self.assertEqual(record.status, 'current')
+        self.assertEqual(record.checksum, 'abc123')
+
+    def test_unexpected_component_error_fails_entry(self):
+        def fail_interfaces(form_class, *args, **kwargs):
+            if form_class._meta.model is InterfaceTemplate:
+                raise RuntimeError('boom')
+            return save_form(form_class, *args, **kwargs)
+
+        with (
+            patch('ndx.importers.dcim.save_form', side_effect=fail_interfaces),
+            self.assertLogs('netbox.ndx.importers', 'ERROR'),
+        ):
+            result, _ = self.run_import(mock_entry())
+        self.assertFalse(result.success)
+        self.assertFalse(DeviceType.objects.exists())
+        self.assertFalse(ImportRecord.objects.exists())
 
     def test_slug_conflict_skipped(self):
         manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')

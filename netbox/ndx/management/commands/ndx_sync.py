@@ -90,7 +90,8 @@ class Command(BaseCommand):
 
     def write_result(self, result):
         if result.success:
-            self.stdout.write(f"  {result.ndx_id}: {result.message}")
+            line = f"  {result.ndx_id}: {result.message}"
+            self.stdout.write(self.style.WARNING(line) if result.component_errors else line)
         else:
             message = result.message or '; '.join(map(str, result.errors))
             style = self.style.WARNING if result.skipped else self.style.ERROR

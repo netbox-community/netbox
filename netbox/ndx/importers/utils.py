@@ -11,7 +11,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
 from netbox.context import events_queue
-from utilities.exceptions import AbortRequest, PermissionsViolation
+from utilities.exceptions import PermissionsViolation
 from utilities.querysets import RestrictedQuerySet
 
 __all__ = (
@@ -214,12 +214,9 @@ def upsert(model, lookup, values, warnings=None):
 
 def get_error_message(exc):
     """
-    Return a message describing an error for reporting. The details of an unexpected error are not reported.
+    Return a message describing a validation error (ValidationError or AbortRequest) for reporting.
     """
-    if isinstance(exc, (AbortRequest, ValidationError)):
-        return '; '.join(getattr(exc, 'messages', None) or [str(exc)])
-    logger.error(f"Unexpected error during import: {exc!r}")
-    return str(UNEXPECTED_ERROR)
+    return '; '.join(getattr(exc, 'messages', None) or [str(exc)])
 
 
 def enforce_object_permission(obj, user, action):
