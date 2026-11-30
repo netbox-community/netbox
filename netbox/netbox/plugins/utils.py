@@ -25,7 +25,7 @@ def get_installed_plugins():
     plugins = {}
     for plugin_path in registry['plugins']['installed']:
         plugin_config = get_plugin_app_config(plugin_path)
-        plugin_name = plugin_path.rsplit('.', 1)[-1]
+        plugin_name = plugin_config.label
         if plugin_config.release_track:
             plugins[plugin_name] = f'{plugin_config.version}-{plugin_config.release_track}'
         else:
