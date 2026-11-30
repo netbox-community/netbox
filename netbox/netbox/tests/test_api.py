@@ -108,6 +108,39 @@ class NonFieldErrorKeyTestCase(APITestCase):
         self.assertIn(NON_FIELD_ERRORS, response.data)
 
 
+class FilterValidationErrorTestCase(APITestCase):
+    """
+    An invalid filter value is reported with a 400, even if the value contains "%" and the validation
+    message quotes it without passing it as a parameter.
+    """
+    def setUp(self):
+        super().setUp()
+        self.add_permissions('dcim.view_device', 'dcim.view_interface', 'dcim.view_site')
+
+    def test_invalid_filter_value(self):
+        for url_name, field, value, message in (
+            ('dcim-api:device-list', 'mac_address', 'zz', 'Invalid MAC address format: zz'),
+            ('dcim-api:device-list', 'mac_address', 'zz%', 'Invalid MAC address format: zz%'),
+            ('dcim-api:device-list', 'mac_address__n', '%s', 'Invalid MAC address format: %s'),
+            ('dcim-api:interface-list', 'wwn', '%', 'Invalid WWN format: %'),
+            ('dcim-api:site-list', 'time_zone', 'abc', "Invalid timezone 'abc'"),
+            ('dcim-api:site-list', 'time_zone', 'ab%c', "Invalid timezone 'ab%c'"),
+            ('dcim-api:site-list', 'time_zone__n', '%(value)s', "Invalid timezone '%(value)s'"),
+        ):
+            with self.subTest(field=field, value=value):
+                response = self.client.get(reverse(url_name), {field: value}, **self.header)
+                self.assertHttpStatus(response, 400)
+                self.assertEqual(response.data[field], [message])
+
+    def test_message_parameters_interpolated(self):
+        """A message which passes the value as a parameter is still interpolated."""
+        response = self.client.get(reverse('dcim-api:site-list'), {'status': '100%'}, **self.header)
+        self.assertHttpStatus(response, 400)
+        self.assertEqual(
+            response.data['status'], ['Select a valid choice. 100% is not one of the available choices.']
+        )
+
+
 class RelatedObjectCountFieldTestCase(TestCase):
     """
     RelatedObjectCountFields are populated by annotations applied to a viewset's queryset, which are only

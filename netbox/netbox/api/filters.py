@@ -1,11 +1,31 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django_filters.rest_framework import DjangoFilterBackend as _DjangoFilterBackend
 from rest_framework import filters
+from rest_framework.exceptions import ValidationError
+from rest_framework.fields import get_error_detail
 
 from netbox.api.fields import RelatedObjectCountField
 from utilities.api import get_annotations_for_serializer
 
 __all__ = (
+    'DjangoFilterBackend',
     'OrderingFilter',
 )
+
+
+class DjangoFilterBackend(_DjangoFilterBackend):
+    """
+    Converts invalid filter values to a validation error the way DRF does for serializers, interpolating each message
+    only when it has parameters. (django-filter applies them unconditionally, so a message without parameters which
+    contains "%", e.g. one quoting the invalid value, raises an exception.)
+    """
+    def filter_queryset(self, request, queryset, view):
+        filterset = self.get_filterset(request, queryset, view)
+        if filterset is None:
+            return queryset
+        if not filterset.is_valid() and self.raise_exception:
+            raise ValidationError(get_error_detail(DjangoValidationError(filterset.errors.as_data())))
+        return filterset.qs
 
 
 class OrderingFilter(filters.OrderingFilter):
