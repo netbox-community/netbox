@@ -54,6 +54,12 @@ class JobTable(NetBoxTable):
     access = columns.ChoiceFieldColumn(
         verbose_name=_('Access'),
     )
+    lifetime = columns.DurationColumn(
+        verbose_name=_('Lifetime'),
+    )
+    expires = columns.DateTimeColumn(
+        verbose_name=_('Expires'),
+    )
     parent = tables.Column(
         verbose_name=_('Parent'),
         linkify=True
@@ -69,7 +75,8 @@ class JobTable(NetBoxTable):
         model = Job
         fields = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'scheduled', 'interval', 'started',
-            'completed', 'execution_time', 'user', 'queue_name', 'access', 'log_entries', 'error', 'job_id', 'parent',
+            'completed', 'execution_time', 'user', 'queue_name', 'access', 'lifetime', 'expires', 'log_entries',
+            'error', 'job_id', 'parent',
         )
         default_columns = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'started', 'completed', 'execution_time',

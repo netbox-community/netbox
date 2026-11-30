@@ -52,7 +52,7 @@ The default [access class](../../models/core/job.md#access) for jobs created by 
 A job with the `object` access class must be assigned to an object: calling `enqueue()` without an `instance` raises a `ValueError`. The default may be overridden for an individual job by passing `access` to `enqueue()`.
 
 !!! warning
-    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access`, and falls back to `shared`. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare `access` again.
+    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access` or `lifetime`: they fall back to `shared` and no lifetime, respectively. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare them again.
 
 ```python
 from core.choices import JobAccessChoices
@@ -62,6 +62,20 @@ class MyTestJob(JobRunner):
     class Meta:
         name = "My Test Job"
         access = JobAccessChoices.ACCESS_OBJECT
+```
+
+#### `lifetime`
+
+The default [lifetime](../../features/background-jobs.md#job-lifetime) for jobs created by this runner, in minutes. Once a job has finished, it is deleted automatically when its lifetime runs out, regardless of [`JOB_RETENTION`](../../configuration/miscellaneous.md#job_retention). If omitted, jobs are subject only to `JOB_RETENTION`. The default may be overridden for an individual job by passing `lifetime` to `enqueue()`.
+
+```python
+from core.choices import JobIntervalChoices
+from netbox.jobs import JobRunner
+
+class MyTestJob(JobRunner):
+    class Meta:
+        name = "My Test Job"
+        lifetime = JobIntervalChoices.INTERVAL_DAILY
 ```
 
 ### Logging

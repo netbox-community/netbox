@@ -21,7 +21,7 @@ from django_pg_utils import advisory_lock
 from rest_framework.exceptions import APIException
 from rq.timeouts import JobTimeoutException
 
-from core.choices import JobAccessChoices, JobStatusChoices
+from core.choices import JobAccessChoices, JobIntervalChoices, JobStatusChoices
 from core.exceptions import JobFailed
 from core.models import Job, ObjectType
 from netbox.constants import ADVISORY_LOCK_KEYS
@@ -199,6 +199,7 @@ class JobRunner(ABC):
                 interval=job.interval,
                 notifications=job.notifications,
                 access=job.access,
+                lifetime=job.lifetime,
                 parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
                 **kwargs,
             )
@@ -242,7 +243,10 @@ class JobRunner(ABC):
         """
         name = kwargs.pop('name', None) or cls.name
         access = kwargs.pop('access', None) or getattr(cls.Meta, 'access', JobAccessChoices.ACCESS_SHARED)
-        return Job.enqueue(cls.handle, name=name, access=access, *args, **kwargs)
+        lifetime = kwargs.pop('lifetime', None)
+        if lifetime is None:
+            lifetime = getattr(cls.Meta, 'lifetime', None)
+        return Job.enqueue(cls.handle, name=name, access=access, lifetime=lifetime, *args, **kwargs)
 
     @classmethod
     @advisory_lock(ADVISORY_LOCK_KEYS['job-schedules'])
@@ -314,6 +318,7 @@ class AsyncAPIJob(JobRunner):
     class Meta:
         name = 'Async API Request'
         access = JobAccessChoices.ACCESS_REQUESTER
+        lifetime = JobIntervalChoices.INTERVAL_DAILY
 
     @staticmethod
     def _build_request(request_copy, payload, scheme):

@@ -779,6 +779,27 @@ class JobTestCase(TestCase):
         with translation.override('nl'):
             self.assertEqual(str(verbose_name), gettext('job'))
 
+    def test_lifetime_duration(self):
+        self.assertEqual(Job(lifetime=90).lifetime_duration, timedelta(minutes=90))
+        self.assertIsNone(Job().lifetime_duration)
+
+    @patch('core.models.jobs.job_end')
+    def test_terminate_sets_expiration(self, mock_job_end):
+        """A finished job with a lifetime expires that long after its completion."""
+        for status in JobStatusChoices.TERMINAL_STATE_CHOICES:
+            with self.subTest(status=status):
+                job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER, lifetime=60)
+                job.terminate(status=status)
+                job.refresh_from_db()
+                self.assertEqual(job.expires, job.completed + timedelta(minutes=60))
+
+    @patch('core.models.jobs.job_end')
+    def test_terminate_without_lifetime_never_expires(self, mock_job_end):
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        job.terminate()
+        job.refresh_from_db()
+        self.assertIsNone(job.expires)
+
 
 class JobAccessTestCase(TestCase):
     """

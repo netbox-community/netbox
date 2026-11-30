@@ -131,6 +131,15 @@ class JobFilterSet(BaseFilterSet):
         field_name='completed',
         lookup_expr='gte'
     )
+    expires = django_filters.DateTimeFilter()
+    expires__before = django_filters.DateTimeFilter(
+        field_name='expires',
+        lookup_expr='lte'
+    )
+    expires__after = django_filters.DateTimeFilter(
+        field_name='expires',
+        lookup_expr='gte'
+    )
     execution_time = django_filters.DurationFilter(
         label=_('Execution time')
     )
@@ -189,7 +198,7 @@ class JobFilterSet(BaseFilterSet):
         model = Job
         fields = (
             'id', 'object_type', 'object_type_id', 'object_id', 'name', 'interval', 'status', 'user', 'job_id',
-            'queue_name', 'execution_time',
+            'queue_name', 'execution_time', 'lifetime',
         )
 
     def search(self, queryset, name, value):

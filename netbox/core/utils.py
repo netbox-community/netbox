@@ -127,6 +127,7 @@ def _retry_rq_job(job, queue, ended, push):
                 started=None,
                 completed=None,
                 execution_time=None,
+                expires=None,
                 error='',
                 data=None,
                 log_entries=[],

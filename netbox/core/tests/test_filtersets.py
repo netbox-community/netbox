@@ -283,12 +283,16 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
                 notifications=JobNotificationChoices.NOTIFICATION_ALWAYS,
                 execution_time=timedelta(seconds=30),
                 access=JobAccessChoices.ACCESS_REQUESTER,
+                lifetime=60,
+                expires=datetime(2026, 1, 1, tzinfo=UTC),
             ),
             Job(
                 name='Job 2', job_id=uuid.uuid4(), user=users[0],
                 notifications=JobNotificationChoices.NOTIFICATION_ALWAYS,
                 execution_time=timedelta(seconds=60),
                 access=JobAccessChoices.ACCESS_OBJECT,
+                lifetime=1440,
+                expires=datetime(2026, 1, 2, tzinfo=UTC),
             ),
             Job(
                 name='Job 3', job_id=uuid.uuid4(), user=users[1],
@@ -334,6 +338,18 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
     def test_access(self):
         """Filter Jobs by access class."""
         params = {'access': [JobAccessChoices.ACCESS_REQUESTER, JobAccessChoices.ACCESS_OBJECT]}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_lifetime(self):
+        """Filter Jobs by lifetime."""
+        params = {'lifetime': [60, 1440]}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_expires(self):
+        """Filter Jobs by expiration time."""
+        params = {'expires__after': '2026-01-02T00:00:00Z'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'expires__before': '2026-01-02T00:00:00Z'}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
     def test_execution_time(self):

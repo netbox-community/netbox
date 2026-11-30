@@ -9,7 +9,8 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
 
-from core.models import Job, ObjectChange
+from core.models import Job, ObjectChange, ObjectType
+from extras.models import Notification
 from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
 from netbox.search.backends import search_backend
@@ -57,6 +58,31 @@ class SyncDataSourceJob(JobRunner):
             raise e
 
         self.logger.info("Syncing completed successfully")
+
+
+@system_job(interval=JobIntervalChoices.INTERVAL_HOURLY)
+class HourlyCleanupJob(JobRunner):
+    """
+    Perform hourly cleanup tasks.
+    """
+    class Meta:
+        name = 'Hourly Cleanup'
+        lifetime = JobIntervalChoices.INTERVAL_DAILY
+
+    def run(self, *args, **kwargs):
+        self.delete_expired_jobs()
+
+    def delete_expired_jobs(self):
+        """
+        Delete finished jobs whose lifetime has expired, along with their notifications.
+        """
+        expired_jobs = Job.objects.filter(expires__lte=timezone.now())
+        Notification.objects.filter(
+            object_type=ObjectType.objects.get_for_model(Job),
+            object_id__in=expired_jobs.values('pk'),
+        ).delete()
+        count = expired_jobs.delete()[0]
+        self.logger.info(f"Deleted {count} expired jobs")
 
 
 @system_job(interval=JobIntervalChoices.INTERVAL_DAILY)

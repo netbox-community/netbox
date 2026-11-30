@@ -1,7 +1,7 @@
 import json
 import urllib.parse
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
@@ -203,6 +203,8 @@ class JobTestCase(
                     status='completed',
                     queue_name='default',
                     job_id=uuid.uuid4(),
+                    lifetime=1440,
+                    expires=datetime(2026, 1, 1, tzinfo=UTC),
                 ),
             ]
         )
@@ -623,6 +625,27 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
                 run.assert_called_once()
                 job.refresh_from_db()
                 self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+
+    def test_background_task_enqueue_clears_expiration(self):
+        """A finished Job which is run again doesn't expire while waiting."""
+        with self.captureOnCommitCallbacks(execute=True):
+            job = TestJobRunner.enqueue(lifetime=60)
+        with patch.object(TestJobRunner, 'run', side_effect=Exception('Simulated job error')):
+            self.run_rq_jobs('default')
+        job.refresh_from_db()
+        self.assertIsNotNone(job.expires)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.get(reverse('core:background_task_enqueue', args=[str(job.job_id)]))
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_PENDING)
+        self.assertIsNone(job.expires)
+
+        # The run sets a new expiration
+        with patch.object(TestJobRunner, 'run'):
+            self.run_rq_jobs('default')
+        job.refresh_from_db()
+        self.assertEqual(job.expires, job.completed + timedelta(minutes=60))
 
     def test_background_task_requeue_reruns_job(self):
         """Requeue runs a Job again after its worker died."""

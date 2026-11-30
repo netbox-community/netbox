@@ -47,6 +47,6 @@ class JobSerializer(BaseModelSerializer):
         fields = [
             'id', 'url', 'display_url', 'display', 'object_type', 'object_id', 'object', 'name', 'status', 'created',
             'scheduled', 'interval', 'started', 'completed', 'execution_time', 'user', 'data', 'error', 'job_id',
-            'queue_name', 'notifications', 'access', 'parent', 'child_count', 'log_entries',
+            'queue_name', 'notifications', 'access', 'lifetime', 'expires', 'parent', 'child_count', 'log_entries',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'created', 'completed', 'user', 'status')

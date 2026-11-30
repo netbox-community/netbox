@@ -80,7 +80,8 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
         FieldSet('parent_id', 'has_parent', name=_('Hierarchy')),
         FieldSet(
             'created__before', 'created__after', 'scheduled__before', 'scheduled__after', 'started__before',
-            'started__after', 'completed__before', 'completed__after', name=_('Scheduling')
+            'started__after', 'completed__before', 'completed__after', 'expires__before', 'expires__after',
+            name=_('Scheduling')
         ),
         FieldSet('execution_time__gte', 'execution_time__lte', name=_('Execution')),
     )
@@ -140,6 +141,16 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
     )
     completed__before = forms.DateTimeField(
         label=_('Completed before'),
+        required=False,
+        widget=DateTimePicker()
+    )
+    expires__after = forms.DateTimeField(
+        label=_('Expires after'),
+        required=False,
+        widget=DateTimePicker()
+    )
+    expires__before = forms.DateTimeField(
+        label=_('Expires before'),
         required=False,
         widget=DateTimePicker()
     )
