@@ -1128,6 +1128,23 @@ class Device(
                     if hasattr(component, 'module_bay_types'):
                         component.module_bay_types.set(src.module_bay_types.db_manager(using).all())
 
+    def _instantiate_inventory_items(self):
+        """
+        Instantiate inventory items for the device from its DeviceType's inventory item templates. Templates are
+        processed parents first, and each item is saved before its children are instantiated beneath it.
+        """
+        using = self._state.db
+        cf_defaults = CustomField.objects.get_defaults_for_model(InventoryItem)
+        # An ltree path sorts after the paths of its ancestors
+        templates = self.device_type.inventoryitemtemplates.using(using).order_by('path')
+        items = {}
+        for template in templates:
+            item = template.instantiate(device=self, parent=items.get(template.parent_id))
+            if cf_defaults:
+                item.custom_field_data = cf_defaults
+            item.save(using=using)
+            items[template.pk] = item
+
     def save(self, *args, **kwargs):
         is_new = not bool(self.pk)
 
@@ -1165,8 +1182,7 @@ class Device(
             # Disable bulk_create to accommodate MPTT
             self._instantiate_components(self.device_type.modulebaytemplates.all(), bulk_create=False)
             self._instantiate_components(self.device_type.devicebaytemplates.all())
-            # Disable bulk_create to accommodate MPTT
-            self._instantiate_components(self.device_type.inventoryitemtemplates.all(), bulk_create=False)
+            self._instantiate_inventory_items()
             # Interface parents & bridges have to be set after interface instantiation. Parents are applied first so
             # that channel subinterfaces validate against a populated parent.
             update_interface_parents(self, self.device_type.interfacetemplates.all())
