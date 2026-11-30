@@ -1092,8 +1092,13 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
         verbose_name = _('inventory item template')
         verbose_name_plural = _('inventory item templates')
 
-    def instantiate(self, **kwargs):
-        parent = InventoryItem.objects.get(name=self.parent.name, **kwargs) if self.parent else None
+    def instantiate(self, parent=None, **kwargs):
+        """
+        Instantiate a new InventoryItem. `parent` is the InventoryItem instantiated from this template's parent.
+        If it is omitted, the parent is looked up by name.
+        """
+        if parent is None and self.parent:
+            parent = InventoryItem.objects.get(name=self.parent.name, **kwargs)
         if self.component:
             model = self.component.component_model
             component_name = self.component.resolve_name(kwargs.get('module'), kwargs.get('device'))
