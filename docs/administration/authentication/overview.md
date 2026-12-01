@@ -88,4 +88,4 @@ The two endpoints serve different purposes:
 - `/oauth/login/<backend>/` — SP-initiated login. Used by the "Log In" button on NetBox's login page. Accepts `POST` only.
 - `/oauth/idp-launch/<backend>/` — IdP-initiated login. Used by the identity provider's dashboard tile. Accepts `GET` and bridges it into the standard `POST`-based login flow.
 
-The launch bridge is opt-in and returns HTTP 404 when not enabled. It requires an OpenID Connect backend, which covers the Okta, Microsoft Entra ID, Google, and generic OIDC backends documented here.
+The launch bridge is opt-in and returns HTTP 404 when not enabled. It requires a backend that can validate the `iss` parameter, which in practice means an OpenID Connect backend: Okta (`okta-openidconnect`) and the generic `oidc` backend documented here work out of the box. The Microsoft Entra ID (`azuread-oauth2`) and Google (`google-oauth2`) guides configure plain OAuth2 backends, which do not expose an ID token issuer; the bridge returns HTTP 400 for these unless you set `SOCIAL_AUTH_<BACKEND>_ID_TOKEN_ISSUER` to the expected issuer (an HTTPS URL).
