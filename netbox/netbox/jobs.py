@@ -303,7 +303,7 @@ class AsyncViewJob(JobRunner):
         # Apply all registered request processors (e.g. event_tracking)
         with ExitStack() as stack:
             with self._fail_on_refusal():
-                stack.enter_context(apply_request_processors(request))
+                stack.enter_context(apply_request_processors(request, propagate_abort=True))
             view(request)
 
         if self.job.error:
@@ -427,7 +427,7 @@ class AsyncAPIJob(JobRunner):
         #   - AbortRequest / ProtectedError / RestrictedError -> exception_to_response()
         with ExitStack() as stack:
             with self._fail_on_refusal():
-                stack.enter_context(apply_request_processors(drf_request))
+                stack.enter_context(apply_request_processors(drf_request, propagate_abort=True))
             try:
                 # A job queued before the endpoint opted out carries no query parameter to catch.
                 # Optional because run() accepts any importable viewset, not only mixin subclasses.

@@ -200,11 +200,29 @@ class ApplyRequestProcessorsTestCase(TestCase):
         ):
             pass
 
+    def test_processor_abort_request_is_skipped_by_default(self):
+        processors = [self._processor(AbortRequest('refused'))]
+        with (
+            patch('utilities.request.registry', {'request_processors': processors}),
+            self.assertWarnsRegex(UserWarning, 'refused'),
+            apply_request_processors(RequestFactory().get('/')),
+        ):
+            pass
+
     def test_processor_abort_request_propagates(self):
         processors = [self._processor(AbortRequest('refused'))]
         with (
             patch('utilities.request.registry', {'request_processors': processors}),
             self.assertRaisesMessage(AbortRequest, 'refused'),
-            apply_request_processors(RequestFactory().get('/')),
+            apply_request_processors(RequestFactory().get('/'), propagate_abort=True),
         ):
             self.fail('The request was not aborted')
+
+    def test_propagate_abort_still_skips_other_errors(self):
+        processors = [self._processor(RuntimeError('broken'))]
+        with (
+            patch('utilities.request.registry', {'request_processors': processors}),
+            self.assertWarnsRegex(UserWarning, 'broken'),
+            apply_request_processors(RequestFactory().get('/'), propagate_abort=True),
+        ):
+            pass
