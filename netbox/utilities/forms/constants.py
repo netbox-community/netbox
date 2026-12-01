@@ -12,3 +12,6 @@ BOOLEAN_WITH_BLANK_CHOICES = (
     ('True', 'Yes'),
     ('False', 'No'),
 )
+
+# NUL characters and unpaired surrogates, which PostgreSQL cannot store in jsonb
+JSONB_UNSUPPORTED_CHARS_PATTERN = r'[\x00\ud800-\udfff]'

@@ -1,4 +1,5 @@
 import copy
+import json
 import warnings
 from types import SimpleNamespace
 
@@ -15,7 +16,7 @@ from dcim.models import Rack, Site
 from netbox.choices import ColorChoices, ImportFormatChoices
 from utilities.choices import Choice, ChoiceSet
 from utilities.forms.bulk_import import BulkImportForm
-from utilities.forms.fields import ChoiceField, CommentField, MultipleChoiceField, TypedChoiceField
+from utilities.forms.fields import ChoiceField, CommentField, JSONField, MultipleChoiceField, TypedChoiceField
 from utilities.forms.fields.csv import CSVModelChoiceField, CSVModelMultipleChoiceField, CSVSelectWidget
 from utilities.forms.fields.dynamic import (
     DynamicChoiceField,
@@ -708,6 +709,54 @@ class FormFieldsTestCase(TestCase):
                 '<a href="{url}" target="_blank" tabindex="-1">Markdown</a> syntax is supported'
             ).format(url=static('docs/reference/markdown/'))
             self.assertEqual(str(field.help_text), expected)
+
+    @tag('regression')  # Ref: #23803
+    def test_json_field_unsupported_unicode(self):
+        class TestForm(forms.Form):
+            data = JSONField(required=False)
+
+        for value in (
+            r'{"a": "\ud800"}',
+            r'{"\udfff": 1}',
+            r'{"a": [{"b": "\ud800"}]}',
+            r'"\ud800"',
+            r'{"a": "\u0000"}',
+            r'{"\u0000": 1}',
+            r'[["\u0000"]]',
+            r'"\u0000"',
+        ):
+            with self.subTest(value=value):
+                form = TestForm(data={'data': value})
+                self.assertFalse(form.is_valid())
+                self.assertEqual([e.code for e in form.errors.as_data()['data']], ['invalid_unicode'])
+                # Re-rendered and prefilled values must encode as UTF-8 and keep the data
+                for bound_field in (form['data'], TestForm(initial={'data': value})['data']):
+                    self.assertEqual(json.loads(bound_field.value().encode()), json.loads(value))
+
+        with self.assertRaises(forms.ValidationError):
+            JSONField().clean({'a': ['\x00']})
+
+    def test_json_field_valid_unicode(self):
+        field = JSONField()
+        value = {'a': 'Grüße', 'b': chr(0x1F600), 'c': r'\ud800\u0000', 'd': 'line\nbreak'}
+        for data in (json.dumps(value), json.dumps(value, ensure_ascii=False)):
+            with self.subTest(data=data):
+                self.assertEqual(field.clean(data), value)
+                self.assertEqual(
+                    field.prepare_value(data),
+                    json.dumps(value, sort_keys=True, indent=4, ensure_ascii=False)
+                )
+
+    def test_json_field_non_json_string(self):
+        field = JSONField()
+        for value, expected in (
+            ('Grüße', '"Grüße"'),
+            ('a"b', r'"a\"b"'),
+            ('a\\b', r'"a\\b"'),
+            ('a\nb', r'"a\nb"'),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(field.prepare_value(value), expected)
 
 
 class DynamicChoiceFieldTestCase(TestCase):
