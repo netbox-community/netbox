@@ -390,7 +390,14 @@ CUSTOMIZATION_MENU = Menu(
                     link='extras:script_list',
                     link_text=_('Scripts'),
                     permissions=['extras.view_script'],
-                    buttons=get_model_buttons('extras', "scriptmodule", actions=['add'])
+                    buttons=(
+                        MenuItemButton(
+                            link='extras:scriptmodule_add',
+                            title='Add',
+                            icon_class='mdi mdi-plus-thick',
+                            permissions=['extras.add_scriptmodule', 'core.add_managedfile'],
+                        ),
+                    ),
                 ),
             ),
         ),
