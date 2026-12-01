@@ -265,6 +265,19 @@ class ObjectJobsViewTestCase(TestCase):
     def test_without_view_job_permission_lists_no_jobs(self):
         self.assertEqual(self._get_listed_jobs(), set())
 
+    def _get_tab_badge(self):
+        response = self.client.get(self.url)
+        self.assertHttpStatus(response, 200)
+        return next(tab['badge'] for tab in response.context['tabs'] if tab['name'] == 'jobs')
+
+    def test_tab_badge_counts_unconstrained_permission(self):
+        self._grant_view_job()
+        self.assertEqual(self._get_tab_badge(), 3)
+
+    def test_tab_badge_counts_permitted_jobs_only(self):
+        self._grant_view_job(constraints={'user': '$user'})
+        self.assertEqual(self._get_tab_badge(), 1)
+
 
 class JobLogViewTestCase(TestCase):
     user_permissions = (

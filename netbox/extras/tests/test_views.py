@@ -637,6 +637,9 @@ class ImageAttachmentTestCase(
             [image.name for image in response.context['image_attachments']],
             ['Image Attachment 1'],
         )
+        # The tab's badge counts only the attachments the user may view
+        badge = next(tab['badge'] for tab in response.context['tabs'] if tab['name'] == 'image-attachments')
+        self.assertEqual(badge, 1)
 
     def test_object_image_attachments_view_without_permission(self):
         """A user who can view the object but no image attachments sees an empty list."""
