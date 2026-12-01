@@ -902,7 +902,7 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
         process_job_end_event_rules(job)
 
         notification = Notification.objects.get(user=self.user)
-        self.assertEqual(notification.object_type, script_type)
+        self.assertEqual(notification.object_type_id, script_type.pk)
         self.assertEqual(notification.object_id, script.pk)
         self.assertEqual(notification.object_repr, str(script))
         self.assertEqual(notification.event_type, JOB_COMPLETED)
