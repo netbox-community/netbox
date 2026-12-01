@@ -54,6 +54,10 @@ class JobTable(NetBoxTable):
     access = columns.ChoiceFieldColumn(
         verbose_name=_('Access'),
     )
+    parent = tables.Column(
+        verbose_name=_('Parent'),
+        linkify=True
+    )
     log_entries = tables.Column(
         verbose_name=_('Log Entries'),
     )
@@ -65,7 +69,7 @@ class JobTable(NetBoxTable):
         model = Job
         fields = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'scheduled', 'interval', 'started',
-            'completed', 'execution_time', 'user', 'queue_name', 'access', 'log_entries', 'error', 'job_id',
+            'completed', 'execution_time', 'user', 'queue_name', 'access', 'log_entries', 'error', 'job_id', 'parent',
         )
         default_columns = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'started', 'completed', 'execution_time',

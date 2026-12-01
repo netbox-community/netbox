@@ -1790,6 +1790,24 @@ class ScriptResultViewTestCase(TestCase):
         self.assertHttpStatus(response, 404)
         self.assertNotIn(self.SECRET_OUTPUT.encode(), response.content)
 
+    def test_links_to_related_jobs(self):
+        """
+        A script result links to the generic job page when the job has a parent or children.
+        """
+        self.add_permissions('extras.view_script', 'core.view_job')
+        url = reverse('extras:script_result', kwargs={'job_pk': self.allowed_job.pk})
+        job_url = reverse('core:job', args=[self.allowed_job.pk])
+
+        self.assertNotIn(f'href="{job_url}"', self.client.get(url).content.decode())
+
+        parent = Job.objects.create(name='parent-job', job_id=uuid.uuid4())
+        Job.objects.filter(pk=self.allowed_job.pk).update(parent=parent)
+        self.assertIn(f'href="{job_url}"', self.client.get(url).content.decode())
+
+        Job.objects.filter(pk=self.allowed_job.pk).update(parent=None)
+        Job.objects.filter(pk=self.secret_job.pk).update(parent=self.allowed_job)
+        self.assertIn(f'href="{job_url}"', self.client.get(url).content.decode())
+
 
 class ScriptJobsRestrictionTestCase(TestCase):
     """

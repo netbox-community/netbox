@@ -1942,6 +1942,9 @@ class ScriptResultView(TableMixin, generic.ObjectView):
                 response.status_code = 286
             return response
 
+        # This page bypasses the generic job layout, so link to it for the job's parent and children
+        context['has_related_jobs'] = bool(job.parent_id) or job.children.restrict(request.user, 'view').exists()
+
         return render(request, 'extras/script_result.html', context)
 
 
