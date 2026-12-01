@@ -30,7 +30,7 @@ The instance root defaults to `/opt/netbox` and may be changed with the `NETBOX_
 Begin by installing all system packages required by NetBox and its dependencies.
 
 !!! warning "Python 3.12 or later required"
-    NetBox supports only Python 3.12 or later.
+    NetBox supports only Python 3.12 or later. Support for Python 3.12 and 3.13 is deprecated and will be removed in NetBox v5.0, which will require Python 3.14 or later.
 
 ```no-highlight
 sudo apt install -y python3 python3-pip python3-venv python3-dev \

@@ -38,6 +38,9 @@ NetBox requires the following dependencies:
 | PostgreSQL | 15+                |
 | Redis      | 6.0+               |
 
+!!! warning "Python 3.12 and 3.13 are deprecated"
+    Support for Python 3.12 and 3.13 will be removed in NetBox v5.0, which will require Python 3.14 or later. Installations running Python 3.12 or 3.13 must move to Python 3.14 before upgrading to NetBox v5.0.
+
 ### Version History
 
 | NetBox Version | Python min | Python max | PostgreSQL min | Redis min |                                       Documentation                                       |
