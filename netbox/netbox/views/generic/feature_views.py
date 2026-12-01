@@ -12,6 +12,7 @@ from core.tables import JobTable, ObjectChangeTable
 from extras.forms import JournalEntryForm
 from extras.models import ImageAttachment, JournalEntry
 from extras.tables import JournalEntryTable
+from netbox.context import current_request
 from tenancy.filtersets import ContactAssignmentFilterSet
 from tenancy.forms import ContactAssignmentFilterForm
 from tenancy.models import ContactAssignment
@@ -31,6 +32,17 @@ __all__ = (
     'ObjectJournalView',
     'ObjectSyncDataView',
 )
+
+
+def get_permitted_count(queryset):
+    """
+    Return the number of objects in the queryset which the requesting user is permitted to view, for display as a
+    tab's badge. The badge callable receives only the object being viewed, so the user is taken from the current
+    request.
+    """
+    if request := current_request.get():
+        queryset = queryset.restrict(request.user, 'view')
+    return queryset.count()
 
 
 class ObjectChangeLogView(ConditionalLoginRequiredMixin, View):
@@ -90,7 +102,7 @@ class ObjectImageAttachmentsView(ConditionalLoginRequiredMixin, View):
     base_template = None
     tab = ViewTab(
         label=_('Images'),
-        badge=lambda obj: obj.images.count(),
+        badge=lambda obj: get_permitted_count(obj.images.all()),
         permission='extras.view_imageattachment',
         weight=6000
     )
@@ -123,7 +135,7 @@ class ObjectJournalView(ConditionalLoginRequiredMixin, View):
     base_template = None
     tab = ViewTab(
         label=_('Journal'),
-        badge=lambda obj: obj.journal_entries.count(),
+        badge=lambda obj: get_permitted_count(obj.journal_entries.all()),
         permission='extras.view_journalentry',
         weight=9000
     )
@@ -183,7 +195,7 @@ class ObjectJobsView(ConditionalLoginRequiredMixin, View):
     base_template = None
     tab = ViewTab(
         label=_('Jobs'),
-        badge=lambda obj: obj.jobs.count(),
+        badge=lambda obj: get_permitted_count(obj.jobs.all()),
         permission='core.view_job',
         weight=11000
     )
@@ -272,7 +284,7 @@ class ObjectContactsView(ObjectChildrenView):
     template_name = 'tenancy/object_contacts.html'
     tab = ViewTab(
         label=_('Contacts'),
-        badge=lambda obj: obj.get_contacts().count(),
+        badge=lambda obj: get_permitted_count(obj.get_contacts()),
         permission='tenancy.view_contactassignment',
         weight=5000
     )
