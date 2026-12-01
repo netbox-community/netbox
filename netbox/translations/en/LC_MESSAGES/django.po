@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 05:01+0000\n"
+"POT-Creation-Date: 2026-12-01 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1421,7 +1421,7 @@ msgstr ""
 #: netbox/dcim/models/cooling.py:46 netbox/dcim/models/cooling.py:130
 #: netbox/dcim/models/device_components.py:645
 #: netbox/dcim/models/device_components.py:1875
-#: netbox/dcim/models/devices.py:632 netbox/dcim/models/devices.py:1377
+#: netbox/dcim/models/devices.py:632 netbox/dcim/models/devices.py:1409
 #: netbox/dcim/models/modules.py:395 netbox/dcim/models/power.py:95
 #: netbox/dcim/models/racks.py:352 netbox/dcim/models/racks.py:736
 #: netbox/dcim/models/sites.py:188 netbox/dcim/models/sites.py:312
@@ -1561,7 +1561,7 @@ msgstr ""
 #: netbox/dcim/models/cooling.py:36 netbox/dcim/models/cooling.py:125
 #: netbox/dcim/models/device_component_templates.py:61
 #: netbox/dcim/models/device_components.py:67 netbox/dcim/models/devices.py:576
-#: netbox/dcim/models/devices.py:1292 netbox/dcim/models/devices.py:1372
+#: netbox/dcim/models/devices.py:1324 netbox/dcim/models/devices.py:1404
 #: netbox/dcim/models/modules.py:44 netbox/dcim/models/modules.py:97
 #: netbox/dcim/models/power.py:39 netbox/dcim/models/power.py:90
 #: netbox/dcim/models/racks.py:313 netbox/dcim/models/sites.py:176
@@ -1967,7 +1967,7 @@ msgstr ""
 msgid "This user does not have permission to synchronize this data source."
 msgstr ""
 
-#: netbox/core/apps.py:53
+#: netbox/core/apps.py:53 netbox/extras/tests/test_tables.py:151
 msgid "Object created"
 msgstr ""
 
@@ -1983,7 +1983,7 @@ msgstr ""
 msgid "Job started"
 msgstr ""
 
-#: netbox/core/apps.py:57
+#: netbox/core/apps.py:57 netbox/extras/tests/test_tables.py:151
 msgid "Job completed"
 msgstr ""
 
@@ -2003,7 +2003,7 @@ msgstr ""
 msgid "Newly created and not yet synchronized"
 msgstr ""
 
-#: netbox/core/choices.py:19 netbox/core/constants.py:19
+#: netbox/core/choices.py:19 netbox/core/constants.py:20
 #: netbox/core/tables/tasks.py:16 netbox/templates/core/rq_task.html:77
 msgid "Queued"
 msgstr ""
@@ -2030,7 +2030,7 @@ msgid "Most recent synchronization succeeded"
 msgstr ""
 
 #: netbox/core/choices.py:22 netbox/core/choices.py:59
-#: netbox/core/constants.py:21 netbox/core/tables/tasks.py:35
+#: netbox/core/constants.py:22 netbox/core/tables/tasks.py:35
 #: netbox/dcim/choices.py:218 netbox/dcim/choices.py:276
 #: netbox/dcim/choices.py:2119 netbox/dcim/choices.py:2221
 #: netbox/dcim/choices.py:2237 netbox/dcim/choices.py:2323
@@ -2063,7 +2063,7 @@ msgstr ""
 msgid "Awaiting execution"
 msgstr ""
 
-#: netbox/core/choices.py:55 netbox/core/constants.py:24
+#: netbox/core/choices.py:55 netbox/core/constants.py:25
 #: netbox/core/tables/jobs.py:37 netbox/core/tables/tasks.py:39
 msgid "Scheduled"
 msgstr ""
@@ -2145,9 +2145,9 @@ msgstr ""
 msgid "30 days"
 msgstr ""
 
-#: netbox/core/choices.py:114 netbox/core/tables/jobs.py:34
-#: netbox/core/tables/tasks.py:80 netbox/extras/tables/tables.py:450
-#: netbox/extras/tables/tables.py:777
+#: netbox/core/choices.py:114 netbox/core/constants.py:19
+#: netbox/core/tables/jobs.py:34 netbox/core/tables/tasks.py:80
+#: netbox/extras/tables/tables.py:450 netbox/extras/tables/tables.py:777
 #: netbox/templates/core/configrevision.html:20
 #: netbox/templates/core/configrevision_restore.html:12
 #: netbox/templates/core/rq_task.html:16 netbox/templates/core/rq_task.html:73
@@ -2166,44 +2166,52 @@ msgstr ""
 msgid "Deleted"
 msgstr ""
 
-#: netbox/core/constants.py:20 netbox/core/tables/tasks.py:31
+#: netbox/core/constants.py:21 netbox/core/tables/tasks.py:31
 msgid "Finished"
 msgstr ""
 
-#: netbox/core/constants.py:22 netbox/core/tables/jobs.py:43
+#: netbox/core/constants.py:23 netbox/core/tables/jobs.py:43
 #: netbox/templates/extras/htmx/script_result.html:8
 msgid "Started"
 msgstr ""
 
-#: netbox/core/constants.py:23 netbox/core/tables/tasks.py:27
+#: netbox/core/constants.py:24 netbox/core/tables/tasks.py:27
 msgid "Deferred"
 msgstr ""
 
-#: netbox/core/constants.py:25
+#: netbox/core/constants.py:26
 msgid "Stopped"
 msgstr ""
 
-#: netbox/core/constants.py:26
+#: netbox/core/constants.py:27
 msgid "Cancelled"
 msgstr ""
 
-#: netbox/core/constants.py:30 netbox/extras/choices.py:227
+#: netbox/core/constants.py:28
+msgid "Rate limited"
+msgstr ""
+
+#: netbox/core/constants.py:29
+msgid "Ready to enqueue"
+msgstr ""
+
+#: netbox/core/constants.py:33 netbox/extras/choices.py:227
 #: netbox/extras/forms/bulk_edit.py:419 netbox/extras/forms/filtersets.py:587
 #: netbox/extras/tables/tables.py:732
 msgid "Debug"
 msgstr ""
 
-#: netbox/core/constants.py:31 netbox/extras/choices.py:207
+#: netbox/core/constants.py:34 netbox/extras/choices.py:207
 #: netbox/extras/choices.py:228
 msgid "Info"
 msgstr ""
 
-#: netbox/core/constants.py:32 netbox/extras/choices.py:209
+#: netbox/core/constants.py:35 netbox/extras/choices.py:209
 #: netbox/extras/choices.py:230
 msgid "Warning"
 msgstr ""
 
-#: netbox/core/constants.py:33 netbox/netbox/tables/columns.py:740
+#: netbox/core/constants.py:36 netbox/netbox/tables/columns.py:740
 msgid "Error"
 msgstr ""
 
@@ -2888,14 +2896,14 @@ msgstr ""
 msgid "Deletion is prevented by a protection rule: {message}"
 msgstr ""
 
-#: netbox/core/signals.py:380
+#: netbox/core/signals.py:385
 #, python-brace-format
 msgid "Automatic synchronization failed for {count} object:"
 msgid_plural "Automatic synchronization failed for {count} objects:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/core/signals.py:386
+#: netbox/core/signals.py:391
 #, python-brace-format
 msgid "{count} additional failure is not shown."
 msgid_plural "{count} additional failures are not shown."
@@ -3127,7 +3135,7 @@ msgid "Object type"
 msgstr ""
 
 #: netbox/core/ui/panels.py:56 netbox/extras/tables/tables.py:782
-#: netbox/extras/tests/test_tables.py:200
+#: netbox/extras/tests/test_tables.py:215
 msgid "Created by"
 msgstr ""
 
@@ -4454,7 +4462,7 @@ msgstr ""
 #: netbox/dcim/filtersets.py:1543 netbox/dcim/forms/common.py:29
 #: netbox/dcim/forms/filtersets.py:1050 netbox/dcim/forms/filtersets.py:2087
 #: netbox/dcim/forms/filtersets.py:2462 netbox/dcim/forms/model_forms.py:2517
-#: netbox/dcim/models/devices.py:1475 netbox/dcim/models/devices.py:1499
+#: netbox/dcim/models/devices.py:1507 netbox/dcim/models/devices.py:1531
 #: netbox/dcim/ui/panels.py:475 netbox/dcim/ui/panels.py:612
 #: netbox/virtualization/filtersets.py:287
 #: netbox/virtualization/filtersets.py:375
@@ -8003,12 +8011,12 @@ msgstr ""
 msgid "rack face"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:657 netbox/dcim/models/devices.py:1393
+#: netbox/dcim/models/devices.py:657 netbox/dcim/models/devices.py:1425
 #: netbox/virtualization/models/virtualmachines.py:190
 msgid "primary IPv4"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:665 netbox/dcim/models/devices.py:1401
+#: netbox/dcim/models/devices.py:665 netbox/dcim/models/devices.py:1433
 #: netbox/virtualization/models/virtualmachines.py:198
 msgid "primary IPv6"
 msgstr ""
@@ -8169,69 +8177,74 @@ msgstr ""
 msgid "Component name conflict after resolving {{vc_position}}: {names}"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1297
+#: netbox/dcim/models/devices.py:1145
+#, python-brace-format
+msgid "Duplicate inventory item names under the same parent: {names}"
+msgstr ""
+
+#: netbox/dcim/models/devices.py:1329
 msgid "domain"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1313 netbox/dcim/models/devices.py:1314
+#: netbox/dcim/models/devices.py:1345 netbox/dcim/models/devices.py:1346
 msgid "virtual chassis"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1326
+#: netbox/dcim/models/devices.py:1358
 #, python-brace-format
 msgid "The selected master ({master}) is not assigned to this virtual chassis."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1342
+#: netbox/dcim/models/devices.py:1374
 #, python-brace-format
 msgid ""
 "Unable to delete virtual chassis {virtual_chassis}. One or more member "
 "interfaces form a cross-chassis LAG."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1382 netbox/vpn/models/l2vpn.py:42
+#: netbox/dcim/models/devices.py:1414 netbox/vpn/models/l2vpn.py:42
 msgid "identifier"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1383
+#: netbox/dcim/models/devices.py:1415
 msgid "Numeric identifier unique to the parent device"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1411 netbox/extras/models/customfields.py:321
+#: netbox/dcim/models/devices.py:1443 netbox/extras/models/customfields.py:321
 #: netbox/extras/models/models.py:134 netbox/extras/models/models.py:997
 #: netbox/netbox/models/__init__.py:157 netbox/netbox/models/__init__.py:184
 #: netbox/netbox/models/__init__.py:290
 msgid "comments"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1430
+#: netbox/dcim/models/devices.py:1462
 msgid "virtual device context"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1431
+#: netbox/dcim/models/devices.py:1463
 msgid "virtual device contexts"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1459
+#: netbox/dcim/models/devices.py:1491
 #, python-brace-format
 msgid "{ip} is not an IPv{family} address."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1465
+#: netbox/dcim/models/devices.py:1497
 msgid "Primary IP address must belong to an interface on the assigned device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1500
+#: netbox/dcim/models/devices.py:1532
 msgid "MAC addresses"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1533
+#: netbox/dcim/models/devices.py:1565
 msgid ""
 "Cannot unassign MAC Address while it is designated as the primary MAC for an "
 "object"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1537
+#: netbox/dcim/models/devices.py:1569
 msgid ""
 "Cannot reassign MAC Address while it is designated as the primary MAC for an "
 "object"
@@ -10243,89 +10256,91 @@ msgstr ""
 msgid "Unregistered widget class: {name}"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:153
+#: netbox/extras/dashboard/widgets.py:155
 #, python-brace-format
 msgid "{class_name} must define a render() method."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:172
+#: netbox/extras/dashboard/widgets.py:174
+#: netbox/extras/tests/test_dashboard.py:180
 msgid "Note"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:173
+#: netbox/extras/dashboard/widgets.py:175
 msgid "Display some arbitrary custom content. Markdown is supported."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:186 netbox/templates/core/system.html:35
+#: netbox/extras/dashboard/widgets.py:188 netbox/templates/core/system.html:35
 #: netbox/templates/core/system.html:168
 msgid "Object Counts"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:187
+#: netbox/extras/dashboard/widgets.py:189
 msgid ""
 "Display a set of NetBox models and the number of objects created for each "
 "type."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:197
+#: netbox/extras/dashboard/widgets.py:199
 msgid "Filters to apply when counting the number of objects"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:205
+#: netbox/extras/dashboard/widgets.py:207
 msgid "Invalid format. Object filters must be passed as a dictionary."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:239
+#: netbox/extras/dashboard/widgets.py:241
 msgid "Object List"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:240
+#: netbox/extras/dashboard/widgets.py:242
+#: netbox/extras/tests/test_dashboard.py:62
 msgid "Display an arbitrary list of objects."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:253
+#: netbox/extras/dashboard/widgets.py:255
 msgid "The default number of objects to display"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:265
+#: netbox/extras/dashboard/widgets.py:267
 msgid "Invalid format. URL parameters must be passed as a dictionary."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:314
+#: netbox/extras/dashboard/widgets.py:316
 msgid "RSS Feed"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:321
+#: netbox/extras/dashboard/widgets.py:323
 msgid "Embed an RSS feed from an external website."
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:328
+#: netbox/extras/dashboard/widgets.py:330
 msgid "Feed URL"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:332
+#: netbox/extras/dashboard/widgets.py:334
 msgid "Requires external connection"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:338
+#: netbox/extras/dashboard/widgets.py:340
 msgid "The maximum number of objects to display"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:343
+#: netbox/extras/dashboard/widgets.py:345
 msgid "How long to stored the cached content (in seconds)"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:349
+#: netbox/extras/dashboard/widgets.py:351
 msgid "Timeout value for fetching the feed (in seconds)"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:432 netbox/templates/account/base.html:10
+#: netbox/extras/dashboard/widgets.py:434 netbox/templates/account/base.html:10
 #: netbox/templates/account/bookmarks.html:7
 #: netbox/templates/inc/user_menu.html:41
 msgid "Bookmarks"
 msgstr ""
 
-#: netbox/extras/dashboard/widgets.py:436
+#: netbox/extras/dashboard/widgets.py:438
 msgid "Show your personal bookmarks"
 msgstr ""
 
@@ -10771,7 +10786,7 @@ msgstr ""
 msgid "Comments"
 msgstr ""
 
-#: netbox/extras/forms/bulk_import.py:449
+#: netbox/extras/forms/bulk_import.py:451
 #: netbox/extras/forms/model_forms.py:543 netbox/extras/ui/panels.py:324
 #: netbox/netbox/navigation/menu.py:440 netbox/users/forms/filtersets.py:181
 #: netbox/users/forms/model_forms.py:275 netbox/users/forms/model_forms.py:287
@@ -10781,11 +10796,11 @@ msgstr ""
 msgid "Users"
 msgstr ""
 
-#: netbox/extras/forms/bulk_import.py:453
+#: netbox/extras/forms/bulk_import.py:455
 msgid "User names separated by commas, encased with double quotes"
 msgstr ""
 
-#: netbox/extras/forms/bulk_import.py:456
+#: netbox/extras/forms/bulk_import.py:458
 #: netbox/extras/forms/model_forms.py:538 netbox/extras/ui/panels.py:319
 #: netbox/netbox/navigation/menu.py:309 netbox/netbox/navigation/menu.py:441
 #: netbox/tenancy/forms/bulk_edit.py:121 netbox/tenancy/forms/filtersets.py:107
@@ -10798,7 +10813,7 @@ msgstr ""
 msgid "Groups"
 msgstr ""
 
-#: netbox/extras/forms/bulk_import.py:460
+#: netbox/extras/forms/bulk_import.py:462
 msgid "Group names separated by commas, encased with double quotes"
 msgstr ""
 
