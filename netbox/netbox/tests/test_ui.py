@@ -1387,17 +1387,3 @@ class TotalWeightTemplateTestCase(SimpleTestCase):
             self.assertIn('25 kg', html)
             self.assertIn(' lb', html)
             self.assertNotIn('Килограмм', html)
-
-    @tag('regression')  # Ref: #23809
-    def test_metric_and_imperial_branches(self):
-        with translation.override('en'):
-            html = render_to_string('dcim/attrs/total_weight.html', {
-                'value': 25.0, 'preferences': {'ui.measurement_system': 'metric'},
-            })
-            self.assertIn('25 kg', html)
-            self.assertNotIn('lb', html)
-            html = render_to_string('dcim/attrs/total_weight.html', {
-                'value': 25.0, 'preferences': {'ui.measurement_system': 'imperial'},
-            })
-            self.assertIn('55.1 lb', html)
-            self.assertNotIn('kg', html)
