@@ -323,6 +323,8 @@ class RecoverDeadJobsTestCase(RQQueueTestMixin, TestCase):
     """
 
     def setUp(self):
+        super().setUp()
+
         # Mute expected warnings about dead jobs.
         logger = logging.getLogger('netbox.jobs')
         original_level = logger.level
