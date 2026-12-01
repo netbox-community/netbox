@@ -1191,6 +1191,7 @@ class IPAddress(ContactsMixin, PrimaryModel):
         pks = {instance.pk for instance in instances}
         for model, field_names in (
             (apps.get_model('dcim', 'Device'), ('primary_ip4', 'primary_ip6', 'oob_ip')),
+            (apps.get_model('dcim', 'VirtualDeviceContext'), ('primary_ip4', 'primary_ip6')),
             (apps.get_model('virtualization', 'VirtualMachine'), ('primary_ip4', 'primary_ip6')),
         ):
             query = Q()

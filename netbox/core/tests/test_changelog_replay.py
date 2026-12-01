@@ -16,10 +16,12 @@ from dcim.models import (
     MACAddress,
     Site,
     VirtualChassis,
+    VirtualDeviceContext,
 )
 from extras.models import Tag
 from extras.validators import CustomValidator
 from ipam.models import IPAddress
+from netbox.context import events_queue
 from netbox.context_managers import event_tracking
 from users.models import User
 from utilities.exceptions import AbortRequest
@@ -325,6 +327,29 @@ class ChangeLogReplayTestCase(TestCase):
             (IPAddress, Interface, Device),
             [(UPDATE, Device), (DELETE, IPAddress), (DELETE, Interface), (DELETE, Device)],
         )
+
+    def test_virtual_device_context_primary_ip_delete(self):
+        device, ip = self._create_device_ip('primary_ip4')
+        VirtualDeviceContext.objects.create(device=device, name='VDC 1', status='active', primary_ip4=ip)
+
+        self.assertReplayable(
+            lambda: IPAddress.objects.get(pk=ip.pk).delete(),
+            (IPAddress, Device, VirtualDeviceContext),
+            [(UPDATE, Device), (UPDATE, VirtualDeviceContext), (DELETE, IPAddress)],
+        )
+
+    def test_delete_event_describes_object_before_references_are_released(self):
+        device, ip = self._create_device_ip('primary_ip4')
+        request = RequestFactory().get(reverse('home'))
+        request.id = uuid.uuid4()
+        request.user = self.user
+
+        with event_tracking(request), patch('netbox.context_managers.flush_events'):
+            Device.objects.get(pk=device.pk).delete()
+            event = events_queue.get()[f'dcim.device:{device.pk}']
+
+        self.assertEqual(event['event_type'], 'object_deleted')
+        self.assertEqual(event['data']['primary_ip4']['id'], ip.pk)
 
     def _create_primary_mac(self):
         device = create_test_device('Device 1')
