@@ -106,6 +106,8 @@ class JobSchedulingPanel(panels.ObjectAttributesPanel):
     started = attrs.DateTimeAttr('started')
     completed = attrs.DateTimeAttr('completed')
     execution_time = attrs.DurationAttr('execution_time')
+    lifetime = attrs.DurationAttr('lifetime_duration', label=_('Lifetime'))
+    expires = attrs.DateTimeAttr('expires')
     queue = attrs.TextAttr('queue_name', label=_('Queue'))
 
 

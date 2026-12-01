@@ -1,6 +1,7 @@
 import logging
 import uuid
 from dataclasses import asdict
+from datetime import timedelta
 from functools import cached_property, partial
 
 import django_rq
@@ -147,6 +148,21 @@ class Job(models.Model):
         default=JobAccessChoices.ACCESS_SHARED,
         help_text=_('Determines which users may access the job, in addition to the permissions assigned for jobs')
     )
+    lifetime = models.PositiveIntegerField(
+        verbose_name=_('lifetime'),
+        blank=True,
+        null=True,
+        validators=(
+            MinValueValidator(1),
+        ),
+        help_text=_('Time to retain the job after it finishes (in minutes)')
+    )
+    expires = models.DateTimeField(
+        verbose_name=_('expires'),
+        null=True,
+        blank=True,
+        editable=False
+    )
     log_entries = ArrayField(
         verbose_name=_('log entries'),
         base_field=models.JSONField(
@@ -164,6 +180,7 @@ class Job(models.Model):
         indexes = (
             models.Index(fields=('-created',)),  # Default ordering
             models.Index(fields=('object_type', 'object_id')),
+            models.Index(fields=('expires',)),
         )
         verbose_name = _('job')
         verbose_name_plural = _('jobs')
@@ -207,6 +224,12 @@ class Job(models.Model):
                 if not f.primary_key and f.name != 'parent' and f.attname not in deferred
             ]
         super().save(*args, **kwargs)
+
+    @property
+    def lifetime_duration(self):
+        if self.lifetime is None:
+            return None
+        return timedelta(minutes=self.lifetime)
 
     @property
     def duration(self):
@@ -296,6 +319,8 @@ class Job(models.Model):
         self.completed = timezone.now()
         if self.started:
             self.execution_time = self.completed - self.started
+        if self.lifetime:
+            self.expires = self.completed + timedelta(minutes=self.lifetime)
         self.save()
 
         if dispatch:
@@ -347,6 +372,7 @@ class Job(models.Model):
             queue_name=None,
             notifications=None,
             access=None,
+            lifetime=None,
             parent=None,
             **kwargs
     ):
@@ -364,6 +390,7 @@ class Job(models.Model):
                 management commands only.
             notifications: Notification behavior on job completion (always, on_failure, or never)
             access: The job's access class (requester, object, or shared; defaults to shared)
+            lifetime: Time to retain the job after it finishes (in minutes; optional)
             parent: The Job which is enqueuing this job (optional)
         """
         if schedule_at and immediate:
@@ -393,6 +420,7 @@ class Job(models.Model):
             queue_name=rq_queue_name,
             notifications=notifications if notifications is not None else JobNotificationChoices.NOTIFICATION_ALWAYS,
             access=access,
+            lifetime=lifetime,
             # Assigned by ID, so the parent instance isn't pickled into the RQ payload
             parent_id=parent.pk if parent else None,
         )

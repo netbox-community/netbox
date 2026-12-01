@@ -167,6 +167,8 @@ Default: `90`
 
 The number of days to retain job results (scripts and reports). Set this to `0` to retain job results in the database indefinitely.
 
+Jobs which have a [lifetime](../features/background-jobs.md#job-lifetime) (such as those for background REST API bulk operations) are deleted once their lifetime runs out, even if that is sooner than the retention period, or if this is set to `0`.
+
 !!! warning
     If enabling indefinite job results retention, it is recommended to periodically delete old entries. Otherwise, the database may eventually exceed capacity.
 

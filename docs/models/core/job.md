@@ -59,6 +59,18 @@ The job's access class, which determines which users may access the job in addit
 | Object | Only users permitted to view the job's assigned object |
 | Shared | Any user permitted to view jobs |
 
+### Lifetime
+
+!!! info "This field was introduced in NetBox v4.8."
+
+The amount of time (in minutes) for which the job is retained after it has finished. It is set by the job runner when the job is created. A job without a lifetime is retained until it is purged under [`JOB_RETENTION`](../../configuration/miscellaneous.md#job_retention).
+
+### Expires
+
+!!! info "This field was introduced in NetBox v4.8."
+
+The date and time at which the job expires, calculated from its completion time and lifetime. An expired job is removed by the next hourly cleanup run. This is populated only once a job with a lifetime has finished.
+
 ### Data
 
 Any data associated with the execution of the job, such as log output.

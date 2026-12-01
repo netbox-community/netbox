@@ -12,7 +12,7 @@ from django.utils import timezone
 from django_pg_utils import advisory_lock
 from django_rq import get_queue
 
-from core.choices import JobAccessChoices, JobStatusChoices
+from core.choices import JobAccessChoices, JobIntervalChoices, JobStatusChoices
 from core.events import JOB_COMPLETED, JOB_FAILED
 from core.exceptions import JobFailed
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
@@ -311,6 +311,22 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         successor = TestJobRunner.get_jobs(instance).exclude(pk=job.pk).get()
         self.assertEqual(successor.access, JobAccessChoices.ACCESS_REQUESTER)
 
+    def test_handle_sets_expiration(self):
+        """A job with a lifetime expires that long after it finishes."""
+        job = TestJobRunner.enqueue(immediate=True, lifetime=60)
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        self.assertEqual(job.expires, job.completed + timedelta(minutes=60))
+
+    def test_handle_reschedule_keeps_lifetime(self):
+        """A periodic job's successor has the same lifetime, and doesn't expire until it finishes."""
+        instance = DataSource.objects.create(name='Data Source 1', type='local')
+        job = TestJobRunner.enqueue(instance, interval=60, schedule_at=self.get_schedule_at(), lifetime=30)
+        TestJobRunner.handle(job)
+
+        successor = TestJobRunner.get_jobs(instance).exclude(pk=job.pk).get()
+        self.assertEqual(successor.lifetime, 30)
+        self.assertIsNone(successor.expires)
+
     def test_handle_object_job_without_object_is_not_rescheduled(self):
         """A periodic object job whose assigned object is gone completes without being rescheduled."""
         instance = DataSource.objects.create(name='Data Source 1', type='local')
@@ -462,6 +478,37 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         with self.assertRaises(ValueError):
             TestJobRunner.enqueue(schedule_at=self.get_schedule_at(), access=JobAccessChoices.ACCESS_OBJECT)
         self.assertFalse(Job.objects.exists())
+
+    def test_enqueue_lifetime(self):
+        class ShortLivedJobRunner(TestJobRunner):
+            class Meta:
+                lifetime = 60
+
+        # The runner's default lifetime
+        job = TestJobRunner.enqueue(schedule_at=self.get_schedule_at())
+        self.assertIsNone(job.lifetime)
+        job = ShortLivedJobRunner.enqueue(schedule_at=self.get_schedule_at())
+        self.assertEqual(job.lifetime, 60)
+
+        # Overridden for an individual job
+        job = ShortLivedJobRunner.enqueue(schedule_at=self.get_schedule_at(), lifetime=5)
+        self.assertEqual(job.lifetime, 5)
+
+        # Disabled for an individual job
+        job = ShortLivedJobRunner.enqueue(schedule_at=self.get_schedule_at(), lifetime=None)
+        self.assertIsNone(job.lifetime)
+
+        # A waiting job doesn't expire
+        self.assertIsNone(job.expires)
+
+    def test_enqueue_invalid_lifetime(self):
+        with self.assertRaises(ValidationError):
+            TestJobRunner.enqueue(schedule_at=self.get_schedule_at(), lifetime=0)
+        self.assertFalse(Job.objects.exists())
+
+    def test_async_api_job_lifetime(self):
+        job = AsyncAPIJob.enqueue(schedule_at=self.get_schedule_at())
+        self.assertEqual(job.lifetime, JobIntervalChoices.INTERVAL_DAILY)
 
     def test_core_job_runner_access(self):
         expected = {

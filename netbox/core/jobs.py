@@ -5,12 +5,15 @@ from importlib import import_module
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.db import router, transaction
 from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
 
-from core.models import Job, ObjectChange
+from core.models import Job, ObjectChange, ObjectType
+from extras.models import Notification
 from netbox.config import Config
+from netbox.constants import JOB_DELETE_BATCH_SIZE
 from netbox.jobs import JobRunner, system_job
 from netbox.search.backends import search_backend
 from utilities.proxy import resolve_proxies
@@ -57,6 +60,44 @@ class SyncDataSourceJob(JobRunner):
             raise e
 
         self.logger.info("Syncing completed successfully")
+
+
+@system_job(interval=JobIntervalChoices.INTERVAL_HOURLY)
+class HourlyCleanupJob(JobRunner):
+    """
+    Perform hourly cleanup tasks.
+    """
+    class Meta:
+        name = 'Hourly Cleanup'
+        lifetime = JobIntervalChoices.INTERVAL_DAILY
+
+    def run(self, *args, **kwargs):
+        self.delete_expired_jobs()
+
+    def delete_expired_jobs(self):
+        """
+        Delete finished jobs whose lifetime has expired, along with their notifications.
+        """
+        using = router.db_for_write(Job)
+        job_type = ObjectType.objects.get_for_model(Job)
+        expired_pks = (
+            Job.objects.using(using)
+            .filter(expires__lte=timezone.now())
+            .order_by('pk')
+            .select_for_update(skip_locked=True)
+            .values_list('pk', flat=True)
+        )
+        count = 0
+        while True:
+            # Lock each batch, so a concurrent retry can't reset a job between its selection and deletion
+            with transaction.atomic(using=using):
+                if not (pks := list(expired_pks[:JOB_DELETE_BATCH_SIZE])):
+                    break
+                Notification.objects.using(using).filter(object_type=job_type, object_id__in=pks).delete()
+                # only('pk') keeps each job's data and log entries out of memory during deletion
+                Job.objects.using(using).filter(pk__in=pks).only('pk').delete()
+            count += len(pks)
+        self.logger.info(f"Deleted {count} expired jobs")
 
 
 @system_job(interval=JobIntervalChoices.INTERVAL_DAILY)
