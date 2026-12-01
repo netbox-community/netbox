@@ -81,6 +81,9 @@ To support IdP-initiated logins, enable the upstream launch bridge by adding the
 SOCIAL_AUTH_ENABLE_LAUNCH_BRIDGES = ['idp_launch']
 ```
 
+!!! note "NetBox v4.7.3 or later"
+    The launch bridge was added in `social-auth-app-django` v6.1.0, which NetBox first pins in v4.7.3. NetBox v4.7.0 through v4.7.2 pin v6.0.1, which does not include the bridge: the setting has no effect and `/oauth/idp-launch/<backend>/` returns HTTP 404.
+
 This exposes the endpoint `/oauth/idp-launch/<backend>/` (e.g. `/oauth/idp-launch/okta-openidconnect/` for Okta). Configure your identity provider's "Initiate login URI" (or equivalent) to use this endpoint rather than `/oauth/login/<backend>/`.
 
 The two endpoints serve different purposes:
