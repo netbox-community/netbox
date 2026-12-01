@@ -87,7 +87,6 @@ class CoreMiddlewareTestCase(TestCase):
         if exception is not None:
             self.assertEqual(data['exception'], exception)
 
-    @override_settings(DEBUG=False)
     def test_request_processor_abort_request_does_not_fail_live_request(self):
         """A request processor raising AbortRequest is skipped with a warning; the live request is still served."""
         @contextmanager
@@ -103,6 +102,7 @@ class CoreMiddlewareTestCase(TestCase):
 
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
+    @override_settings(DEBUG=False)
     def test_process_exception_handles_rest_api_request(self):
         request = self.factory.get(reverse('api-root'))
 
