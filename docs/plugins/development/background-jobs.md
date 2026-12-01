@@ -66,7 +66,7 @@ class MyTestJob(JobRunner):
 
 #### `lifetime`
 
-The default [lifetime](../../features/background-jobs.md#job-lifetime) for jobs created by this runner, in minutes. Once a job has finished, it is deleted automatically when its lifetime runs out, regardless of [`JOB_RETENTION`](../../configuration/miscellaneous.md#job_retention). If omitted, jobs are subject only to `JOB_RETENTION`. The default may be overridden for an individual job by passing `lifetime` to `enqueue()`.
+The default [lifetime](../../features/background-jobs.md#job-lifetime) for jobs created by this runner, in minutes. Once a job has finished, it is deleted automatically when its lifetime runs out, regardless of [`JOB_RETENTION`](../../configuration/miscellaneous.md#job_retention). If omitted, jobs are subject only to `JOB_RETENTION`. The default may be overridden for an individual job by passing `lifetime` to `enqueue()`, or disabled by passing `lifetime=None`.
 
 ```python
 from core.choices import JobIntervalChoices

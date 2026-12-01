@@ -4,7 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import requests
 from django.conf import settings
+from django.db import connection
 from django.test import TestCase, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from core.choices import DataSourceStatusChoices, JobIntervalChoices, JobStatusChoices
@@ -341,6 +343,21 @@ class HourlyCleanupJobTestCase(TestCase):
         _make_runner(HourlyCleanupJob).delete_expired_jobs()
 
         self.assertEqual(set(Job.objects.values_list('name', flat=True)), {'unexpired', 'no expiration'})
+
+    def test_delete_expired_jobs_in_batches(self):
+        expires = timezone.now() - timedelta(minutes=1)
+        Job.objects.bulk_create([Job(name=f'expired {i}', job_id=uuid.uuid4(), expires=expires) for i in range(5)])
+
+        runner = _make_runner(HourlyCleanupJob)
+        with patch('core.jobs.JOB_DELETE_BATCH_SIZE', 2), CaptureQueriesContext(connection) as queries:
+            runner.delete_expired_jobs()
+
+        self.assertFalse(Job.objects.exists())
+        job_queries = [q['sql'] for q in queries if '"core_job"' in q['sql']]
+        self.assertEqual(sum(sql.startswith('DELETE FROM "core_job"') for sql in job_queries), 3)
+        # Deletion loads only each job's PK, not its data or log entries
+        self.assertFalse(any('"core_job"."data"' in sql for sql in job_queries))
+        runner.logger.info.assert_called_once_with('Deleted 5 expired jobs')
 
     def test_delete_expired_jobs_deletes_notifications(self):
         user = User.objects.create_user(username='job-owner')

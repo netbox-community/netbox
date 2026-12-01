@@ -69,7 +69,7 @@ The amount of time (in minutes) for which the job is retained after it has finis
 
 !!! info "This field was introduced in NetBox v4.8."
 
-The date and time at which the job expires, calculated from its completion time and lifetime. A job is deleted automatically within an hour of its expiration. This is populated only once a job with a lifetime has finished.
+The date and time at which the job expires, calculated from its completion time and lifetime. An expired job is removed by the next hourly cleanup run. This is populated only once a job with a lifetime has finished.
 
 ### Data
 

@@ -494,6 +494,10 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         job = ShortLivedJobRunner.enqueue(schedule_at=self.get_schedule_at(), lifetime=5)
         self.assertEqual(job.lifetime, 5)
 
+        # Disabled for an individual job
+        job = ShortLivedJobRunner.enqueue(schedule_at=self.get_schedule_at(), lifetime=None)
+        self.assertIsNone(job.lifetime)
+
         # A waiting job doesn't expire
         self.assertIsNone(job.expires)
 

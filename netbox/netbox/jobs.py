@@ -243,9 +243,8 @@ class JobRunner(ABC):
         """
         name = kwargs.pop('name', None) or cls.name
         access = kwargs.pop('access', None) or getattr(cls.Meta, 'access', JobAccessChoices.ACCESS_SHARED)
-        lifetime = kwargs.pop('lifetime', None)
-        if lifetime is None:
-            lifetime = getattr(cls.Meta, 'lifetime', None)
+        # An explicit lifetime of None disables the runner's default
+        lifetime = kwargs.pop('lifetime', getattr(cls.Meta, 'lifetime', None))
         return Job.enqueue(cls.handle, name=name, access=access, lifetime=lifetime, *args, **kwargs)
 
     @classmethod
