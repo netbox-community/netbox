@@ -5,6 +5,7 @@ from importlib import import_module
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import router, transaction
 from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
@@ -131,6 +132,7 @@ class SystemHousekeepingJob(JobRunner):
 
         self.send_census_report()
         self.clear_expired_sessions()
+        self.clear_social_auth_data()
         self.prune_changelog()
         self.delete_expired_jobs()
         self.check_for_new_releases()
@@ -176,6 +178,20 @@ class SystemHousekeepingJob(JobRunner):
                 f"The configured session engine ({settings.SESSION_ENGINE}) does not support "
                 f"clearing sessions; skipping."
             )
+
+    def clear_social_auth_data(self):
+        """
+        Clear stale SSO login data, such as the nonce left behind by each login which is started but never
+        completed, using social-auth-app-django's own cleanup command.
+        """
+        self.logger.info("Clearing stale social auth data...")
+        try:
+            call_command('clearsocial')
+        except Exception:
+            # clearsocial depends on social auth settings, so a failure must not stop other housekeeping.
+            self.logger.exception("Failed to clear stale social auth data; skipping.")
+            return
+        self.logger.info("Social auth data cleared.")
 
     def prune_changelog(self):
         """
