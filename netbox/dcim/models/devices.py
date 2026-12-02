@@ -1150,6 +1150,7 @@ class Device(
         if self.rack and self.rack.location:
             self.location = self.rack.location
 
+        update_fields = normalize_update_fields(kwargs)
         super().save(*args, **kwargs)
 
         # If this is a new Device, instantiate all the related components per the DeviceType definition
@@ -1176,8 +1177,8 @@ class Device(
             update_interface_bridges(self, self.device_type.interfacetemplates.all())
 
         # Update Site and Rack assignment for any child Devices (unless this save leaves them unchanged)
-        update_fields = kwargs.get('update_fields')
-        if update_fields is None or {'site', 'rack', 'location'} & set(update_fields):
+        inherited = {'site', 'site_id', 'rack', 'rack_id', 'location', 'location_id'}
+        if update_fields is None or inherited & update_fields:
             for device in Device.objects.using(self._state.db).filter(parent_bay__device=self):
                 device.snapshot()
                 device.site = self.site
@@ -1591,6 +1592,9 @@ class MACAddress(PrimaryModel):
     def clear_cached_references(cls, instances, collector):
         # Called by CustomCollector ahead of the DELETE, so each primary MAC is released before it is deleted
         pks = {instance.pk for instance in instances}
+        # Resolve (and cache) whether each is primary while it still is, for its deletion's rules and event
+        for instance in instances:
+            instance.is_primary
         for model in (apps.get_model('dcim', 'Interface'), apps.get_model('virtualization', 'VMInterface')):
             for interface in model.objects.using(collector.using).filter(primary_mac_address__in=pks):
                 interface.snapshot()

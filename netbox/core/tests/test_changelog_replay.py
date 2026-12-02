@@ -1,6 +1,7 @@
 import uuid
 from unittest.mock import patch
 
+from django.db import transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
@@ -550,6 +551,55 @@ class ChangeLogReplayTestCase(TestCase):
 
         with override_settings(PROTECTION_RULES=rules), self.assertRaises(AbortRequest):
             self._record(lambda: IPAddress.objects.get(pk=ip.pk).delete())
+
+    def test_aborted_delete_restores_released_references(self):
+        """A deletion aborted after its references were released leaves the caller's instance as it was."""
+        device, ip = self._create_device_ip('primary_ip4')
+        device = Device.objects.get(pk=device.pk)
+        last_updated = device.last_updated
+        rules = {'dcim.interface': [{'name': {'neq': 'eth0'}}]}
+
+        with override_settings(PROTECTION_RULES=rules), self.assertRaises(AbortRequest):
+            with transaction.atomic():
+                self._record(device.delete)
+
+        self.assertEqual(device.primary_ip4_id, ip.pk)
+        self.assertEqual(device.last_updated, last_updated)
+        self.assertFalse(hasattr(device, '_pre_release_state'))
+
+    def test_primary_mac_delete_event_describes_it_as_primary(self):
+        _, mac = self._create_primary_mac()
+        request = RequestFactory().get(reverse('home'))
+        request.id = uuid.uuid4()
+        request.user = self.user
+
+        with event_tracking(request), patch('netbox.context_managers.flush_events'):
+            MACAddress.objects.get(pk=mac.pk).delete()
+            event = events_queue.get()[f'dcim.macaddress:{mac.pk}']
+
+        self.assertTrue(event['data']['is_primary'])
+
+    def test_parent_device_narrow_save_updates_child_devices(self):
+        """A child device follows its parent's site however the save names the field."""
+        parent = create_test_device('Device 1')
+        parent.device_type.subdevice_role = SubdeviceRoleChoices.ROLE_PARENT
+        parent.device_type.save()
+        child_type = DeviceType.objects.create(
+            manufacturer=parent.device_type.manufacturer,
+            model='Child Device Type',
+            slug='child-device-type',
+            u_height=0,
+            subdevice_role=SubdeviceRoleChoices.ROLE_CHILD,
+        )
+        child = Device.objects.create(name='Child Device', site=parent.site, device_type=child_type, role=parent.role)
+        DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
+        sites = [Site.objects.create(name=f'Site {i}', slug=f'site-{i}') for i in (2, 3)]
+
+        for site, update_fields in zip(sites, (['site_id', 'last_updated'], iter(['site', 'last_updated']))):
+            parent.site = site
+            parent.save(update_fields=update_fields)
+            child.refresh_from_db()
+            self.assertEqual(child.site, site)
 
     def test_interface_queryset_delete_records_nothing_after_the_deletion(self):
         """An interface deleted through a queryset along with its primary MAC is not updated after its deletion."""

@@ -373,12 +373,8 @@ def nullify_connected_endpoints(instance, using, **kwargs):
         cable_positions=None,
     )
 
-    # If the removed termination was a channelized interface, also clear the cable attributes mirrored onto
-    # its channel subinterfaces. This must happen before the retrace below so that each channel's (now dead)
-    # path is torn down rather than rebuilt from a stale cable reference. These writes are deliberately not
-    # change-logged, matching propagate_channel_cables(), which doesn't log them when it sets them either.
-    # A subinterface saved through a change-logged path while connected does record its mirrored cable
-    # fields, so its disconnect goes unlogged here; that gap predates this receiver and is untouched by it.
+    # Also clear the cable attributes mirrored onto a channelized interface's subinterfaces, before the
+    # retrace below. Not change-logged, matching propagate_channel_cables().
     if model is Interface:
         Interface.objects.filter(parent_id=instance.termination_id, channel_id__isnull=False).update(
             cable=None, cable_end='', cable_connector=None, cable_positions=None

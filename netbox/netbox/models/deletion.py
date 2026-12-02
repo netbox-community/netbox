@@ -182,13 +182,21 @@ class CustomCollector(Collector):
         # but only on this collector -- a queryset delete uses Django's and bypasses it.
         self._collected_by_pk = {}
         with transaction.atomic(using=self.using, savepoint=False):
-            for model, instances in self.data.items():
-                if clear_references := getattr(model, 'clear_cached_references', None):
-                    for instance in instances:
-                        run_protection_rules(instance)
-                    clear_references(instances, self)
+            try:
+                for model, instances in self.data.items():
+                    if clear_references := getattr(model, 'clear_cached_references', None):
+                        for instance in instances:
+                            run_protection_rules(instance)
+                        clear_references(instances, self)
 
-            return super().delete()
+                return super().delete()
+            except Exception:
+                # The releases were rolled back, so the collected instances hold their references again
+                for collected in self._collected_by_pk.values():
+                    for instance in collected.values():
+                        if (state := instance.__dict__.pop('_pre_release_state', None)) is not None:
+                            instance.__dict__.update({k: v for k, v in state.__dict__.items() if k != '_state'})
+                raise
 
 
 class DeleteMixin:
