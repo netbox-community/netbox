@@ -57,6 +57,14 @@ if sys.version_info < (3, 12):  # noqa: UP036
     raise RuntimeError(
         f"NetBox requires Python 3.12 or later. (Currently installed: Python {platform.python_version()})"
     )
+# TODO: Remove in NetBox v5.0
+if sys.version_info < (3, 14):
+    warnings.warn(
+        f"Support for Python 3.12 and 3.13 is deprecated and will be removed in NetBox v5.0. Please upgrade to "
+        f"Python 3.14 or later before upgrading to NetBox v5.0. (Currently installed: Python "
+        f"{platform.python_version()})",
+        FutureWarning,
+    )
 
 #
 # Configuration import

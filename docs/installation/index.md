@@ -31,6 +31,9 @@ The following sections detail how to set up a new instance of NetBox:
 | PostgreSQL | 15+                |
 | Redis      | 6.0+               |
 
+!!! warning "Python 3.12 and 3.13 are deprecated"
+    Support for Python 3.12 and 3.13 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require Python 3.14 or later. New deployments should use Python 3.14.
+
 Below is a simplified overview of the NetBox application stack for reference:
 
 ```mermaid
