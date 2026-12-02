@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 05:01+0000\n"
+"POT-Creation-Date: 2026-12-02 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -820,7 +820,7 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:2314 netbox/dcim/forms/filtersets.py:2337
 #: netbox/dcim/forms/filtersets.py:2357 netbox/dcim/forms/filtersets.py:2373
 #: netbox/dcim/forms/filtersets.py:2419 netbox/dcim/forms/filtersets.py:2455
-#: netbox/dcim/tables/modules.py:53 netbox/dcim/views.py:1942
+#: netbox/dcim/tables/modules.py:53 netbox/dcim/views.py:1930
 #: netbox/extras/forms/bulk_edit.py:103 netbox/extras/forms/filtersets.py:50
 #: netbox/extras/forms/filtersets.py:167 netbox/extras/forms/filtersets.py:246
 #: netbox/extras/forms/filtersets.py:263 netbox/extras/forms/filtersets.py:295
@@ -930,7 +930,7 @@ msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:210
 #: netbox/circuits/forms/model_forms.py:223 netbox/circuits/ui/panels.py:85
-#: netbox/dcim/views.py:4205 netbox/dcim/views.py:4311
+#: netbox/dcim/views.py:4183 netbox/dcim/views.py:4289
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:43
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:59
 #: netbox/templates/dcim/panels/interface_connection.html:92
@@ -1099,8 +1099,8 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:1773 netbox/dcim/forms/model_forms.py:2158
 #: netbox/dcim/forms/model_forms.py:2356 netbox/dcim/forms/model_forms.py:2391
 #: netbox/dcim/forms/model_forms.py:2520 netbox/dcim/tables/connections.py:66
-#: netbox/dcim/tables/devices.py:1306 netbox/dcim/views.py:4197
-#: netbox/dcim/views.py:4305 netbox/ipam/forms/bulk_import.py:330
+#: netbox/dcim/tables/devices.py:1306 netbox/dcim/views.py:4175
+#: netbox/dcim/views.py:4283 netbox/ipam/forms/bulk_import.py:330
 #: netbox/ipam/forms/model_forms.py:340 netbox/ipam/forms/model_forms.py:349
 #: netbox/ipam/tables/fhrp.py:61 netbox/ipam/tables/ip.py:328
 #: netbox/ipam/tables/vlans.py:149
@@ -1809,7 +1809,7 @@ msgstr ""
 msgid "ASN Count"
 msgstr ""
 
-#: netbox/circuits/tables/virtual_circuits.py:64 netbox/circuits/views.py:831
+#: netbox/circuits/tables/virtual_circuits.py:64 netbox/circuits/views.py:828
 #: netbox/vpn/tables/tunnels.py:59 netbox/vpn/views.py:139
 #: netbox/vpn/views.py:694
 msgid "Terminations"
@@ -4815,7 +4815,7 @@ msgstr ""
 #: netbox/templates/circuits/panels/circuit_circuit_termination.html:29
 #: netbox/templates/generic/bulk_edit.html:78
 #: netbox/templates/inc/panels/tags.html:5
-#: netbox/utilities/forms/fields/fields.py:129
+#: netbox/utilities/forms/fields/fields.py:131
 msgid "Tags"
 msgstr ""
 
@@ -5138,7 +5138,7 @@ msgid "Module Bay Type"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:630 netbox/dcim/forms/model_forms.py:593
-#: netbox/dcim/views.py:1842 netbox/extras/forms/model_forms.py:715
+#: netbox/dcim/views.py:1830 netbox/extras/forms/model_forms.py:715
 msgid "Schema"
 msgstr ""
 
@@ -5174,7 +5174,7 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:1570 netbox/dcim/forms/model_forms.py:1596
 #: netbox/dcim/forms/model_forms.py:1640 netbox/dcim/forms/model_forms.py:1664
 #: netbox/dcim/forms/object_create.py:150 netbox/dcim/tables/modules.py:84
-#: netbox/dcim/tables/modules.py:138 netbox/dcim/views.py:3393
+#: netbox/dcim/tables/modules.py:138 netbox/dcim/views.py:3371
 msgid "Module Type"
 msgstr ""
 
@@ -6356,7 +6356,7 @@ msgid "Power Panel"
 msgstr ""
 
 #: netbox/dcim/forms/connections.py:70 netbox/dcim/forms/model_forms.py:1154
-#: netbox/dcim/views.py:3662
+#: netbox/dcim/views.py:3640
 msgid "Power Feed"
 msgstr ""
 
@@ -6623,7 +6623,7 @@ msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:306 netbox/dcim/forms/model_forms.py:536
 #: netbox/dcim/forms/model_forms.py:753
-#: netbox/utilities/forms/fields/fields.py:86
+#: netbox/utilities/forms/fields/fields.py:88
 msgid "Slug"
 msgstr ""
 
@@ -6751,19 +6751,19 @@ msgid "Rear port template"
 msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1774 netbox/dcim/forms/model_forms.py:2392
-#: netbox/dcim/tables/connections.py:28 netbox/dcim/views.py:3567
-#: netbox/dcim/views.py:4199
+#: netbox/dcim/tables/connections.py:28 netbox/dcim/views.py:3545
+#: netbox/dcim/views.py:4177
 msgid "Console Port"
 msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1775 netbox/dcim/forms/model_forms.py:2393
-#: netbox/dcim/views.py:3472 netbox/dcim/views.py:4198
+#: netbox/dcim/views.py:3450 netbox/dcim/views.py:4176
 msgid "Console Server Port"
 msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1776 netbox/dcim/forms/model_forms.py:2394
-#: netbox/dcim/views.py:3474 netbox/dcim/views.py:3568
-#: netbox/dcim/views.py:4200 netbox/dcim/views.py:4306
+#: netbox/dcim/views.py:3452 netbox/dcim/views.py:3546
+#: netbox/dcim/views.py:4178 netbox/dcim/views.py:4284
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:41
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:57
 #: netbox/templates/dcim/panels/interface_connection.html:86
@@ -6772,8 +6772,8 @@ msgid "Front Port"
 msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1777 netbox/dcim/forms/model_forms.py:2395
-#: netbox/dcim/views.py:3475 netbox/dcim/views.py:3569
-#: netbox/dcim/views.py:4201 netbox/dcim/views.py:4307
+#: netbox/dcim/views.py:3453 netbox/dcim/views.py:3547
+#: netbox/dcim/views.py:4179 netbox/dcim/views.py:4285
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:42
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:58
 #: netbox/templates/dcim/panels/front_port_mappings.html:10
@@ -6783,12 +6783,12 @@ msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1778 netbox/dcim/forms/model_forms.py:2396
 #: netbox/dcim/tables/connections.py:47 netbox/dcim/tables/devices.py:555
-#: netbox/dcim/views.py:3754 netbox/dcim/views.py:5640
+#: netbox/dcim/views.py:3732 netbox/dcim/views.py:5618
 msgid "Power Port"
 msgstr ""
 
 #: netbox/dcim/forms/model_forms.py:1779 netbox/dcim/forms/model_forms.py:2397
-#: netbox/dcim/views.py:3661
+#: netbox/dcim/views.py:3639
 msgid "Power Outlet"
 msgstr ""
 
@@ -8972,11 +8972,11 @@ msgstr ""
 msgid "Disconnect Selected"
 msgstr ""
 
-#: netbox/dcim/tables/cables.py:67 netbox/dcim/views.py:5062
+#: netbox/dcim/tables/cables.py:67 netbox/dcim/views.py:5040
 msgid "Termination A"
 msgstr ""
 
-#: netbox/dcim/tables/cables.py:72 netbox/dcim/views.py:5066
+#: netbox/dcim/tables/cables.py:72 netbox/dcim/views.py:5044
 msgid "Termination B"
 msgstr ""
 
@@ -9147,7 +9147,7 @@ msgstr ""
 
 #: netbox/dcim/tables/devices.py:266 netbox/dcim/tables/devices.py:1226
 #: netbox/dcim/tables/devicetypes.py:138 netbox/dcim/views.py:1599
-#: netbox/dcim/views.py:2097 netbox/dcim/views.py:3179
+#: netbox/dcim/views.py:2085 netbox/dcim/views.py:3157
 #: netbox/netbox/navigation/menu.py:105 netbox/netbox/navigation/menu.py:272
 #: netbox/templates/dcim/buttons/bulk_add_components.html:52
 #: netbox/templates/dcim/device/base.html:43
@@ -9196,7 +9196,7 @@ msgstr ""
 
 #: netbox/dcim/tables/devices.py:351 netbox/dcim/tables/devicetypes.py:53
 #: netbox/dcim/tables/devicetypes.py:153 netbox/dcim/ui/panels.py:508
-#: netbox/dcim/views.py:1674 netbox/dcim/views.py:3265
+#: netbox/dcim/views.py:1674 netbox/dcim/views.py:3243
 #: netbox/netbox/navigation/menu.py:116
 #: netbox/templates/dcim/buttons/bulk_add_components.html:80
 #: netbox/templates/dcim/device/base.html:58
@@ -9225,7 +9225,7 @@ msgstr ""
 msgid "Allocated draw (W)"
 msgstr ""
 
-#: netbox/dcim/tables/devices.py:613 netbox/dcim/views.py:4010
+#: netbox/dcim/tables/devices.py:613 netbox/dcim/views.py:3988
 #: netbox/ipam/forms/model_forms.py:846 netbox/ipam/tables/fhrp.py:28
 #: netbox/ipam/ui/panels.py:250 netbox/ipam/views.py:940
 #: netbox/ipam/views.py:1072 netbox/netbox/navigation/menu.py:178
@@ -9237,7 +9237,7 @@ msgstr ""
 msgid "Primary MAC"
 msgstr ""
 
-#: netbox/dcim/tables/devices.py:622 netbox/dcim/views.py:4025
+#: netbox/dcim/tables/devices.py:622 netbox/dcim/views.py:4003
 #: netbox/netbox/navigation/menu.py:123
 msgid "MAC Addresses"
 msgstr ""
@@ -9335,7 +9335,7 @@ msgstr ""
 msgid "Device Types"
 msgstr ""
 
-#: netbox/dcim/tables/devicetypes.py:48 netbox/dcim/views.py:1848
+#: netbox/dcim/tables/devicetypes.py:48 netbox/dcim/views.py:1836
 #: netbox/netbox/navigation/menu.py:96
 msgid "Module Types"
 msgstr ""
@@ -9359,7 +9359,7 @@ msgid "Device Count"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:120 netbox/dcim/views.py:1509
-#: netbox/dcim/views.py:2007 netbox/dcim/views.py:3082
+#: netbox/dcim/views.py:1995 netbox/dcim/views.py:3060
 #: netbox/netbox/navigation/menu.py:108
 #: netbox/templates/dcim/buttons/bulk_add_components.html:10
 #: netbox/templates/dcim/device/base.html:25
@@ -9370,7 +9370,7 @@ msgid "Console Ports"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:123 netbox/dcim/views.py:1524
-#: netbox/dcim/views.py:2022 netbox/dcim/views.py:3098
+#: netbox/dcim/views.py:2010 netbox/dcim/views.py:3076
 #: netbox/netbox/navigation/menu.py:109
 #: netbox/templates/dcim/buttons/bulk_add_components.html:17
 #: netbox/templates/dcim/device/base.html:28
@@ -9381,7 +9381,7 @@ msgid "Console Server Ports"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:126 netbox/dcim/views.py:1539
-#: netbox/dcim/views.py:2037 netbox/dcim/views.py:3114
+#: netbox/dcim/views.py:2025 netbox/dcim/views.py:3092
 #: netbox/netbox/navigation/menu.py:110
 #: netbox/templates/dcim/buttons/bulk_add_components.html:24
 #: netbox/templates/dcim/device/base.html:31
@@ -9392,7 +9392,7 @@ msgid "Power Ports"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:129 netbox/dcim/views.py:1554
-#: netbox/dcim/views.py:2052 netbox/dcim/views.py:3130
+#: netbox/dcim/views.py:2040 netbox/dcim/views.py:3108
 #: netbox/netbox/navigation/menu.py:111
 #: netbox/templates/dcim/buttons/bulk_add_components.html:31
 #: netbox/templates/dcim/device/base.html:34
@@ -9403,7 +9403,7 @@ msgid "Power Outlets"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:132 netbox/dcim/views.py:1569
-#: netbox/dcim/views.py:2067 netbox/dcim/views.py:3146
+#: netbox/dcim/views.py:2055 netbox/dcim/views.py:3124
 #: netbox/netbox/navigation/menu.py:112
 #: netbox/templates/dcim/buttons/bulk_add_components.html:38
 #: netbox/templates/dcim/device/base.html:37
@@ -9412,7 +9412,7 @@ msgid "Cooling Intakes"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:135 netbox/dcim/views.py:1584
-#: netbox/dcim/views.py:2082 netbox/dcim/views.py:3162
+#: netbox/dcim/views.py:2070 netbox/dcim/views.py:3140
 #: netbox/netbox/navigation/menu.py:113
 #: netbox/templates/dcim/buttons/bulk_add_components.html:45
 #: netbox/templates/dcim/device/base.html:40
@@ -9421,7 +9421,7 @@ msgid "Cooling Outflows"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:141 netbox/dcim/views.py:1614
-#: netbox/dcim/views.py:2112 netbox/dcim/views.py:3201
+#: netbox/dcim/views.py:2100 netbox/dcim/views.py:3179
 #: netbox/netbox/navigation/menu.py:106
 #: netbox/templates/dcim/device/base.html:46
 #: netbox/templates/dcim/devicetype/base.html:38
@@ -9431,7 +9431,7 @@ msgid "Front Ports"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:144 netbox/dcim/views.py:1629
-#: netbox/dcim/views.py:2127 netbox/dcim/views.py:3217
+#: netbox/dcim/views.py:2115 netbox/dcim/views.py:3195
 #: netbox/netbox/navigation/menu.py:107
 #: netbox/templates/dcim/buttons/bulk_add_components.html:59
 #: netbox/templates/dcim/device/base.html:49
@@ -9442,7 +9442,7 @@ msgid "Rear Ports"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:147 netbox/dcim/views.py:1659
-#: netbox/dcim/views.py:3249 netbox/netbox/navigation/menu.py:115
+#: netbox/dcim/views.py:3227 netbox/netbox/navigation/menu.py:115
 #: netbox/templates/dcim/buttons/bulk_add_components.html:66
 #: netbox/templates/dcim/device/base.html:55
 #: netbox/templates/dcim/devicetype/base.html:47
@@ -9450,8 +9450,8 @@ msgid "Device Bays"
 msgstr ""
 
 #: netbox/dcim/tables/devicetypes.py:150 netbox/dcim/views.py:1644
-#: netbox/dcim/views.py:1777 netbox/dcim/views.py:2142
-#: netbox/dcim/views.py:3233 netbox/netbox/navigation/menu.py:114
+#: netbox/dcim/views.py:1765 netbox/dcim/views.py:2130
+#: netbox/dcim/views.py:3211 netbox/netbox/navigation/menu.py:114
 #: netbox/templates/dcim/buttons/bulk_add_components.html:73
 #: netbox/templates/dcim/device/base.html:52
 #: netbox/templates/dcim/devicetype/base.html:44
@@ -9535,7 +9535,8 @@ msgstr ""
 msgid "VLAN Groups"
 msgstr ""
 
-#: netbox/dcim/tests/test_api.py:102 netbox/dcim/tests/test_api.py:130
+#: netbox/dcim/tests/test_api.py:111 netbox/dcim/tests/test_api.py:139
+#: netbox/dcim/tests/test_api.py:267
 msgid "Test case must set peer_termination_type"
 msgstr ""
 
@@ -9656,11 +9657,11 @@ msgstr ""
 msgid "Reservations"
 msgstr ""
 
-#: netbox/dcim/views.py:1772
+#: netbox/dcim/views.py:1760
 msgid "Compatible Module Types"
 msgstr ""
 
-#: netbox/dcim/views.py:1983
+#: netbox/dcim/views.py:1971
 #, python-format
 msgid ""
 "%(count)d installed module of this type is now incompatible with its module "
@@ -9671,7 +9672,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/dcim/views.py:2197
+#: netbox/dcim/views.py:2175
 #, python-format
 msgid ""
 "%(count)d installed module is incompatible with its module bay due to "
@@ -9682,7 +9683,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/dcim/views.py:2239
+#: netbox/dcim/views.py:2217
 #, python-format
 msgid ""
 "%(count)d installed module is now incompatible with its module bay due to "
@@ -9693,71 +9694,71 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/dcim/views.py:2825
+#: netbox/dcim/views.py:2803
 msgid "Child Device Roles"
 msgstr ""
 
-#: netbox/dcim/views.py:2933
+#: netbox/dcim/views.py:2911
 msgid "Child Platforms"
 msgstr ""
 
-#: netbox/dcim/views.py:3025 netbox/netbox/navigation/menu.py:226
+#: netbox/dcim/views.py:3003 netbox/netbox/navigation/menu.py:226
 #: netbox/virtualization/views.py:498
 msgid "Application Services"
 msgstr ""
 
-#: netbox/dcim/views.py:3286 netbox/extras/forms/filtersets.py:445
+#: netbox/dcim/views.py:3264 netbox/extras/forms/filtersets.py:445
 #: netbox/extras/forms/model_forms.py:815 netbox/extras/ui/panels.py:450
 #: netbox/virtualization/forms/model_forms.py:308
 #: netbox/virtualization/views.py:574
 msgid "Config Context"
 msgstr ""
 
-#: netbox/dcim/views.py:3297 netbox/virtualization/views.py:585
+#: netbox/dcim/views.py:3275 netbox/virtualization/views.py:585
 msgid "Render Config"
 msgstr ""
 
-#: netbox/dcim/views.py:3310 netbox/extras/tables/tables.py:760
+#: netbox/dcim/views.py:3288 netbox/extras/tables/tables.py:760
 #: netbox/netbox/navigation/menu.py:269 netbox/netbox/navigation/menu.py:271
 #: netbox/virtualization/views.py:283
 msgid "Virtual Machines"
 msgstr ""
 
-#: netbox/dcim/views.py:3997 netbox/netbox/navigation/menu.py:89
+#: netbox/dcim/views.py:3975 netbox/netbox/navigation/menu.py:89
 msgid "Virtual Device Contexts"
 msgstr ""
 
-#: netbox/dcim/views.py:4036 netbox/ipam/forms/filtersets.py:469
+#: netbox/dcim/views.py:4014 netbox/ipam/forms/filtersets.py:469
 #: netbox/ipam/models/vlans.py:312 netbox/ipam/tables/ip.py:121
 #: netbox/ipam/tables/vlans.py:52 netbox/ipam/views.py:1413
 #: netbox/netbox/navigation/menu.py:213 netbox/netbox/navigation/menu.py:215
 msgid "VLANs"
 msgstr ""
 
-#: netbox/dcim/views.py:4038
+#: netbox/dcim/views.py:4016
 msgid "LAG Members"
 msgstr ""
 
-#: netbox/dcim/views.py:4039 netbox/virtualization/ui/panels.py:112
+#: netbox/dcim/views.py:4017 netbox/virtualization/ui/panels.py:112
 #: netbox/virtualization/views.py:692
 msgid "VLAN Translation"
 msgstr ""
 
-#: netbox/dcim/views.py:4040
+#: netbox/dcim/views.py:4018
 msgid "Bridged Interfaces"
 msgstr ""
 
-#: netbox/dcim/views.py:4041 netbox/virtualization/views.py:693
+#: netbox/dcim/views.py:4019 netbox/virtualization/views.py:693
 msgid "Child Interfaces"
 msgstr ""
 
-#: netbox/dcim/views.py:4443
+#: netbox/dcim/views.py:4421
 msgid ""
 "The module currently installed in this bay is incompatible with the new bay "
 "type constraints. Consider removing or replacing it."
 msgstr ""
 
-#: netbox/dcim/views.py:4489
+#: netbox/dcim/views.py:4467
 #, python-format
 msgid ""
 "%(count)d module bay now has an incompatible module installed due to "
@@ -9768,45 +9769,45 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/dcim/views.py:4586
+#: netbox/dcim/views.py:4564
 #, python-brace-format
 msgid "Installed device {device} in bay {device_bay}."
 msgstr ""
 
-#: netbox/dcim/views.py:4627
+#: netbox/dcim/views.py:4605
 #, python-brace-format
 msgid "Removed device {device} from bay {device_bay}."
 msgstr ""
 
-#: netbox/dcim/views.py:4753 netbox/ipam/tables/ip.py:184
+#: netbox/dcim/views.py:4731 netbox/ipam/tables/ip.py:184
 msgid "Children"
 msgstr ""
 
-#: netbox/dcim/views.py:5380
+#: netbox/dcim/views.py:5358
 #, python-brace-format
 msgid "Added member <a href=\"{url}\">{device}</a>"
 msgstr ""
 
-#: netbox/dcim/views.py:5438
+#: netbox/dcim/views.py:5416
 #, python-brace-format
 msgid "Unable to remove master device {device} from the virtual chassis."
 msgstr ""
 
-#: netbox/dcim/views.py:5471
+#: netbox/dcim/views.py:5449
 #, python-brace-format
 msgid "Removed {device} from virtual chassis {chassis}"
 msgstr ""
 
-#: netbox/dcim/views.py:6008
+#: netbox/dcim/views.py:5986
 msgid "This MAC address is not assigned to an interface."
 msgstr ""
 
-#: netbox/dcim/views.py:6018
+#: netbox/dcim/views.py:5996
 #, python-brace-format
 msgid "You do not have permission to modify {object}."
 msgstr ""
 
-#: netbox/dcim/views.py:6030
+#: netbox/dcim/views.py:6008
 #, python-brace-format
 msgid "Set {mac} as primary MAC address for {interface}."
 msgstr ""
@@ -10782,7 +10783,7 @@ msgstr ""
 #: netbox/templates/dcim/htmx/cable_edit.html:110
 #: netbox/templates/generic/bulk_edit.html:99
 #: netbox/templates/inc/panels/comments.html:5
-#: netbox/utilities/forms/fields/fields.py:64
+#: netbox/utilities/forms/fields/fields.py:66
 msgid "Comments"
 msgstr ""
 
@@ -14394,7 +14395,7 @@ msgid "{failed_count} of {total} objects are listed more than once."
 msgstr ""
 
 #: netbox/netbox/api/viewsets/mixins.py:208
-#: netbox/netbox/views/generic/bulk_views.py:605
+#: netbox/netbox/views/generic/bulk_views.py:651
 #, python-brace-format
 msgid "Object with ID {id} does not exist"
 msgstr ""
@@ -14886,7 +14887,7 @@ msgstr ""
 msgid "Lookup"
 msgstr ""
 
-#: netbox/netbox/jobs.py:205
+#: netbox/netbox/jobs.py:216
 #, python-brace-format
 msgid "Recurring job not rescheduled due to invalid configuration: {error}"
 msgstr ""
@@ -15788,21 +15789,26 @@ msgstr ""
 msgid "{value}: {field}: {error}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:538
+#: netbox/netbox/views/generic/bulk_views.py:565
 msgid "Must be a list."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:548
+#: netbox/netbox/views/generic/bulk_views.py:578
+#, python-brace-format
+msgid "Permission {permission} is required."
+msgstr ""
+
+#: netbox/netbox/views/generic/bulk_views.py:588
 msgid "Must be a dictionary."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:668
+#: netbox/netbox/views/generic/bulk_views.py:714
 #, python-brace-format
 msgid ""
 "Duplicate objects found: {model} with ID(s) {ids} appears multiple times"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:685
+#: netbox/netbox/views/generic/bulk_views.py:731
 #, python-brace-format
 msgid ""
 "This import includes {count} record(s) that reference an existing object by "
@@ -15810,71 +15816,71 @@ msgid ""
 "the ID column to create new objects instead."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:749
+#: netbox/netbox/views/generic/bulk_views.py:795
 #, python-brace-format
 msgid "Bulk import {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:762
+#: netbox/netbox/views/generic/bulk_views.py:808
 #, python-brace-format
 msgid "Imported {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:887
+#: netbox/netbox/views/generic/bulk_views.py:933
 #, python-brace-format
 msgid "Custom field form field name must begin with 'cf_': {name}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:979
+#: netbox/netbox/views/generic/bulk_views.py:1025
 #, python-brace-format
 msgid "Bulk edit {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:995
+#: netbox/netbox/views/generic/bulk_views.py:1041
 #, python-brace-format
 msgid "Updated {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1028
-#: netbox/netbox/views/generic/bulk_views.py:1304
-#: netbox/netbox/views/generic/bulk_views.py:1353
+#: netbox/netbox/views/generic/bulk_views.py:1074
+#: netbox/netbox/views/generic/bulk_views.py:1350
+#: netbox/netbox/views/generic/bulk_views.py:1399
 #, python-brace-format
 msgid "No {object_type} were selected."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1135
+#: netbox/netbox/views/generic/bulk_views.py:1181
 msgid "Select at least one field to rename."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1160
+#: netbox/netbox/views/generic/bulk_views.py:1206
 #, python-brace-format
 msgid "Renamed {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1231
+#: netbox/netbox/views/generic/bulk_views.py:1277
 #, python-brace-format
 msgid "Bulk delete {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1258
+#: netbox/netbox/views/generic/bulk_views.py:1304
 #, python-brace-format
 msgid "Deleted {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1276
+#: netbox/netbox/views/generic/bulk_views.py:1322
 msgid "Deletion failed due to the presence of one or more dependent objects."
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1370
+#: netbox/netbox/views/generic/bulk_views.py:1416
 #, python-brace-format
 msgid "Bulk add {count} {object_type}"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1423
+#: netbox/netbox/views/generic/bulk_views.py:1469
 msgid "An integrity error occurred while creating components"
 msgstr ""
 
-#: netbox/netbox/views/generic/bulk_views.py:1435
+#: netbox/netbox/views/generic/bulk_views.py:1481
 #, python-brace-format
 msgid "Added {count} {component} to {parent_count} {parent}."
 msgstr ""
@@ -18998,8 +19004,8 @@ msgid ""
 "[0-3,10-13].0.0/16</code>, <code>2001:db8:[a-f]::/64</code>"
 msgstr ""
 
-#: netbox/utilities/forms/fields/fields.py:68
-#: netbox/utilities/tests/test_forms.py:707
+#: netbox/utilities/forms/fields/fields.py:70
+#: netbox/utilities/tests/test_forms.py:708
 #, python-brace-format
 msgid ""
 "<i class=\"mdi mdi-information-outline\" aria-hidden=\"true\"></i> <a "
@@ -19007,15 +19013,20 @@ msgid ""
 "supported"
 msgstr ""
 
-#: netbox/utilities/forms/fields/fields.py:87
+#: netbox/utilities/forms/fields/fields.py:89
 msgid "URL-friendly unique shorthand"
 msgstr ""
 
-#: netbox/utilities/forms/fields/fields.py:152
+#: netbox/utilities/forms/fields/fields.py:147
+msgid ""
+"JSON data must not contain NUL characters or unpaired Unicode surrogates."
+msgstr ""
+
+#: netbox/utilities/forms/fields/fields.py:157
 msgid "Enter context data in <a href=\"https://json.org/\">JSON</a> format."
 msgstr ""
 
-#: netbox/utilities/forms/fields/fields.py:173
+#: netbox/utilities/forms/fields/fields.py:195
 msgid "MAC address must be in EUI-48 format"
 msgstr ""
 
@@ -19280,7 +19291,7 @@ msgstr ""
 msgid "Unknown app_label/model_name for {name}"
 msgstr ""
 
-#: netbox/utilities/request.py:122
+#: netbox/utilities/request.py:123
 #, python-brace-format
 msgid "Invalid IP address set for {header}: {ip}"
 msgstr ""
