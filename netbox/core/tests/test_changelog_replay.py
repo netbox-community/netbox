@@ -8,10 +8,13 @@ from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
 from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange
 from core.signals import _signals_received
+from dcim.choices import SubdeviceRoleChoices
 from dcim.models import (
     Cable,
     CableTermination,
     Device,
+    DeviceBay,
+    DeviceType,
     Interface,
     MACAddress,
     Site,
@@ -327,6 +330,31 @@ class ChangeLogReplayTestCase(TestCase):
             (IPAddress, Interface, Device),
             [(UPDATE, Device), (DELETE, IPAddress), (DELETE, Interface), (DELETE, Device)],
         )
+
+    def test_parent_device_primary_ip_delete(self):
+        """Releasing a parent device's primary IP does not re-save (and queue an event for) its child devices."""
+        parent, ip = self._create_device_ip('primary_ip4')
+        parent.device_type.subdevice_role = SubdeviceRoleChoices.ROLE_PARENT
+        parent.device_type.save()
+        child_type = DeviceType.objects.create(
+            manufacturer=parent.device_type.manufacturer,
+            model='Child Device Type',
+            slug='child-device-type',
+            u_height=0,
+            subdevice_role=SubdeviceRoleChoices.ROLE_CHILD,
+        )
+        child = Device.objects.create(name='Child Device', site=parent.site, device_type=child_type, role=parent.role)
+        DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
+        request = RequestFactory().get(reverse('home'))
+        request.id = uuid.uuid4()
+        request.user = self.user
+
+        with event_tracking(request), patch('netbox.context_managers.flush_events'):
+            IPAddress.objects.get(pk=ip.pk).delete()
+            queued = set(events_queue.get())
+
+        self.assertIn(f'dcim.device:{parent.pk}', queued)
+        self.assertNotIn(f'dcim.device:{child.pk}', queued)
 
     def test_virtual_device_context_primary_ip_delete(self):
         device, ip = self._create_device_ip('primary_ip4')

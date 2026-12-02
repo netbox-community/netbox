@@ -1175,14 +1175,15 @@ class Device(
             update_interface_parents(self, self.device_type.interfacetemplates.all())
             update_interface_bridges(self, self.device_type.interfacetemplates.all())
 
-        # Update Site and Rack assignment for any child Devices
-        devices = Device.objects.filter(parent_bay__device=self)
-        for device in devices:
-            device.snapshot()
-            device.site = self.site
-            device.rack = self.rack
-            device.location = self.location
-            device.save()
+        # Update Site and Rack assignment for any child Devices (unless this save leaves them unchanged)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is None or {'site', 'rack', 'location'} & set(update_fields):
+            for device in Device.objects.using(self._state.db).filter(parent_bay__device=self):
+                device.snapshot()
+                device.site = self.site
+                device.rack = self.rack
+                device.location = self.location
+                device.save(using=self._state.db)
 
     @property
     def label(self):

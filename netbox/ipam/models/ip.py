@@ -1188,6 +1188,8 @@ class IPAddress(ContactsMixin, PrimaryModel):
     @classmethod
     def clear_cached_references(cls, instances, collector):
         # Called by CustomCollector ahead of the DELETE, so each primary/OOB IP is released before it is deleted
+        from extras.models import CustomField
+
         pks = {instance.pk for instance in instances}
         for model, field_names in (
             (apps.get_model('dcim', 'Device'), ('primary_ip4', 'primary_ip6', 'oob_ip')),
@@ -1202,7 +1204,11 @@ class IPAddress(ContactsMixin, PrimaryModel):
                 for field_name in field_names:
                     if getattr(parent, f'{field_name}_id') in pks:
                         setattr(parent, field_name, None)
-                parent.save(using=collector.using)
+                # Write custom_field_data only if save() will populate a default, which the change log serializes
+                update_fields = [*field_names, 'last_updated']
+                if CustomField.objects.get_defaults_for_model(parent).keys() - parent.custom_field_data.keys():
+                    update_fields.append('custom_field_data')
+                parent.save(using=collector.using, update_fields=update_fields)
                 collector.update_collected(parent, field_names)
 
     def clone(self):
