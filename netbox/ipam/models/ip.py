@@ -1,10 +1,11 @@
 import netaddr
+from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.indexes import GistIndex
 from django.core.exceptions import ValidationError
-from django.db import models
-from django.db.models import F
+from django.db import models, transaction
+from django.db.models import F, Q
 from django.db.models.functions import Cast
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
@@ -19,6 +20,7 @@ from ipam.querysets import IPRangeQuerySet, PrefixQuerySet
 from ipam.validators import DNSValidator
 from netbox.config import get_config
 from netbox.models import OrganizationalModel, PrimaryModel
+from netbox.models.deletion import release_update_fields
 from netbox.models.features import ContactsMixin
 
 __all__ = (
@@ -1183,6 +1185,33 @@ class IPAddress(ContactsMixin, PrimaryModel):
         self.dns_name = self.dns_name.lower()
 
         super().save(*args, **kwargs)
+
+    @classmethod
+    def clear_cached_references(cls, instances, collector):
+        # Called by CustomCollector ahead of the DELETE, so each primary/OOB IP is released before it is deleted
+        pks = {instance.pk for instance in instances}
+        for model, field_names in (
+            (apps.get_model('dcim', 'Device'), ('primary_ip4', 'primary_ip6', 'oob_ip')),
+            (apps.get_model('dcim', 'VirtualDeviceContext'), ('primary_ip4', 'primary_ip6')),
+            (apps.get_model('virtualization', 'VirtualMachine'), ('primary_ip4', 'primary_ip6')),
+        ):
+            query = Q()
+            for field_name in field_names:
+                query |= Q(**{f'{field_name}__in': pks})
+            for parent in model.objects.using(collector.using).filter(query):
+                parent.snapshot()
+                for field_name in field_names:
+                    if getattr(parent, f'{field_name}_id') in pks:
+                        setattr(parent, field_name, None)
+                # Prevent recreation of concurrently deleted objects without aborting the deletion transaction
+                try:
+                    with transaction.atomic(using=collector.using):
+                        parent.save(
+                            using=collector.using, update_fields=release_update_fields(parent, field_names)
+                        )
+                except model.NotUpdated:
+                    continue
+                collector.update_collected(parent, field_names)
 
     def clone(self):
         attrs = super().clone()

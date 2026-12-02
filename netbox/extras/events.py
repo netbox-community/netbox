@@ -160,7 +160,8 @@ def enqueue_event(queue, instance, request, event_type, object_change_id=None):
     # For delete events, eagerly serialize the payload before the row is gone.
     # This covers both first-time enqueues and coalesced update→delete promotions.
     if event_type == OBJECT_DELETED:
-        queue[key].freeze_data(instance)
+        # Describe the object as it was before any references were released ahead of its deletion
+        queue[key].freeze_data(getattr(instance, '_pre_release_state', None) or instance)
 
 
 def process_event_rules(event_rules, object_type, event):
