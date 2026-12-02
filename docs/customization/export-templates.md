@@ -22,6 +22,9 @@ Height: {{ rack.u_height }}U
 {% endfor %}
 ```
 
+!!! warning "Deprecation Warning"
+    The `queryset` variable and the model classes available in export templates (for example, `dcim.Device`) have been deprecated as of NetBox v4.8.0, and are scheduled for removal in NetBox v5.0. Export templates that use them will need to be updated for NetBox v5.0. Config templates are not affected.
+
 To access custom fields of an object within a template, use the `cf` attribute. For example, `{{ obj.cf.color }}` will return the value (if any) for a custom field named `color` on `obj`.
 
 If you need to use the config context data in an export template, you'll should use the function `get_config_context` to get all the config context data. For example:
