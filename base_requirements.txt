@@ -152,11 +152,11 @@ rq<3.0
 
 # Django app for social-auth-core
 # https://github.com/python-social-auth/social-app-django/blob/master/CHANGELOG.md
-social-auth-app-django<7.0.0
+social-auth-app-django
 
 # Social authentication framework
 # https://github.com/python-social-auth/social-core/blob/master/CHANGELOG.md
-social-auth-core<6.0.0
+social-auth-core
 
 # Image thumbnail generation
 # https://github.com/mariocesar/sorl-thumbnail/blob/main/CHANGES.rst
