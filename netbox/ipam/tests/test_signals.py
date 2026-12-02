@@ -1,23 +1,44 @@
 import uuid
+from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
-from django.test import RequestFactory, TestCase, override_settings
+from django.db import IntegrityError, transaction
+from django.test import RequestFactory, TestCase, override_settings, tag
 
 from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange
-from dcim.models import Location, Region, Site, SiteGroup
+from dcim.models import Device, Location, Region, Site, SiteGroup
 from ipam import signals
 from ipam.models import VRF, IPAddress, Prefix
 from netbox.context_managers import event_tracking
 from users.models import User
 from utilities.testing import PinnedConnectionRouter
 from utilities.testing.utils import create_test_device, create_test_virtualmachine
+from virtualization.models import VirtualMachine
 
 
 def _build_request(user):
     request = RequestFactory().get('/')
     request.id = uuid.uuid4()
     request.user = user
+    return request
+
+
+def _delete_while_object_vanishes(ip, obj, user):
+    """Delete ip while another request deletes obj right after the receiver snapshots it."""
+    model = type(obj)
+    snapshot = model.snapshot
+    request = _build_request(user)
+
+    def snapshot_then_delete(instance):
+        snapshot(instance)
+        if instance.pk == obj.pk:
+            # Simulate a concurrent deletion without dispatching signals in this request
+            model.objects.filter(pk=instance.pk)._raw_delete(using=instance._state.db)
+
+    with event_tracking(request), patch.object(model, 'snapshot', snapshot_then_delete):
+        ip.delete()
+
     return request
 
 
@@ -181,6 +202,94 @@ class ClearPrimaryIPSignalTestCase(TestCase):
             ).exists()
         )
 
+    @tag('regression')  # Ref: #23807
+    def test_device_primary_ip4_delete_skips_concurrently_deleted_device(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.primary_ip4 = ip
+        device.save()
+
+        request = _delete_while_object_vanishes(ip, device, self.user)
+
+        self.assertFalse(Device.objects.filter(pk=device.pk).exists())
+        self.assertFalse(
+            ObjectChange.objects.filter(
+                request_id=request.id,
+                changed_object_type=ContentType.objects.get_for_model(Device),
+                changed_object_id=device.pk,
+            ).exists()
+        )
+
+    @tag('regression')  # Ref: #23807
+    def test_vm_primary_ip4_delete_skips_concurrently_deleted_vm(self):
+        vm = create_test_virtualmachine('VM 1')
+        ip = IPAddress.objects.create(address='192.0.2.10/24')
+        vm.primary_ip4 = ip
+        vm.save()
+
+        request = _delete_while_object_vanishes(ip, vm, self.user)
+
+        self.assertFalse(VirtualMachine.objects.filter(pk=vm.pk).exists())
+        self.assertFalse(
+            ObjectChange.objects.filter(
+                request_id=request.id,
+                changed_object_type=ContentType.objects.get_for_model(VirtualMachine),
+                changed_object_id=vm.pk,
+            ).exists()
+        )
+
+    @tag('regression')  # Ref: #23807
+    def test_primary_ip_delete_updates_vm_after_concurrently_deleted_device(self):
+        device = create_test_device('Device 1')
+        vm = create_test_virtualmachine('VM 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.primary_ip4 = ip
+        device.save()
+        vm.primary_ip4 = ip
+        vm.save()
+
+        request = _delete_while_object_vanishes(ip, device, self.user)
+
+        self.assertFalse(Device.objects.filter(pk=device.pk).exists())
+        # Only the receiver's save() records a change, the SET_NULL fallback clears the field silently
+        change = ObjectChange.objects.get(
+            request_id=request.id,
+            changed_object_type=ContentType.objects.get_for_model(VirtualMachine),
+            changed_object_id=vm.pk,
+        )
+        self.assertEqual(change.action, ObjectChangeActionChoices.ACTION_UPDATE)
+        self.assertIsNone(change.postchange_data['primary_ip4'])
+
+    def test_primary_ip_delete_propagates_device_save_errors(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.primary_ip4 = ip
+        device.save()
+
+        # Only a missing row is skipped, so any other error still aborts the deletion
+        with (
+            self.assertRaisesMessage(IntegrityError, 'Simulated save error'),
+            transaction.atomic(),
+            patch.object(Device, 'save', side_effect=IntegrityError('Simulated save error')),
+        ):
+            ip.delete()
+
+        self.assertTrue(IPAddress.objects.filter(pk=ip.pk).exists())
+
+    def test_primary_ip_delete_pins_queries_to_deleting_connection(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.primary_ip4 = ip
+        device.save()
+        last_updated = device.last_updated
+
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(Device, VirtualMachine)]):
+            ip.delete()
+
+        # Only the receiver's save() moves last_updated, the SET_NULL fallback does not
+        device.refresh_from_db()
+        self.assertGreater(device.last_updated, last_updated)
+
 
 class ClearOOBIPSignalTestCase(TestCase):
     """
@@ -232,6 +341,54 @@ class ClearOOBIPSignalTestCase(TestCase):
                 action=ObjectChangeActionChoices.ACTION_UPDATE,
             ).exists()
         )
+
+    @tag('regression')  # Ref: #23807
+    def test_device_oob_ip_delete_skips_concurrently_deleted_device(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.oob_ip = ip
+        device.save()
+
+        request = _delete_while_object_vanishes(ip, device, self.user)
+
+        self.assertFalse(Device.objects.filter(pk=device.pk).exists())
+        self.assertFalse(
+            ObjectChange.objects.filter(
+                request_id=request.id,
+                changed_object_type=ContentType.objects.get_for_model(Device),
+                changed_object_id=device.pk,
+            ).exists()
+        )
+
+    def test_oob_ip_delete_propagates_device_save_errors(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.oob_ip = ip
+        device.save()
+
+        # Only a missing row is skipped, so any other error still aborts the deletion
+        with (
+            self.assertRaisesMessage(IntegrityError, 'Simulated save error'),
+            transaction.atomic(),
+            patch.object(Device, 'save', side_effect=IntegrityError('Simulated save error')),
+        ):
+            ip.delete()
+
+        self.assertTrue(IPAddress.objects.filter(pk=ip.pk).exists())
+
+    def test_oob_ip_delete_pins_queries_to_deleting_connection(self):
+        device = create_test_device('Device 1')
+        ip = IPAddress.objects.create(address='192.0.2.1/24')
+        device.oob_ip = ip
+        device.save()
+        last_updated = device.last_updated
+
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(Device)]):
+            ip.delete()
+
+        # Only the receiver's save() moves last_updated, the SET_NULL fallback does not
+        device.refresh_from_db()
+        self.assertGreater(device.last_updated, last_updated)
 
 
 class PrefixDenormalizationTriggerTestCase(TestCase):

@@ -11,6 +11,7 @@ from netaddr import AddrFormatError, IPAddress
 from netbox.registry import registry
 
 from .constants import HTTP_REQUEST_META_SAFE_COPY, HTTP_REQUEST_META_SENSITIVE
+from .exceptions import AbortRequest
 
 __all__ = (
     'NetBoxFakeRequest',
@@ -133,14 +134,22 @@ def safe_for_redirect(url):
 
 
 @contextmanager
-def apply_request_processors(request):
+def apply_request_processors(request, propagate_abort=False):
     """
-    A context manager with applies all registered request processors (such as event_tracking).
+    A context manager which applies all registered request processors (such as event_tracking). A processor which
+    fails to initialize is reported as a warning and skipped.
+
+    Args:
+        request: The request being processed
+        propagate_abort: Re-raise AbortRequest from a processor rather than skipping it, letting the caller refuse
+            the request
     """
     with ExitStack() as stack:
         for request_processor in registry['request_processors']:
             try:
                 stack.enter_context(request_processor(request))
             except Exception as e:
+                if propagate_abort and isinstance(e, AbortRequest):
+                    raise
                 warnings.warn(f'Failed to initialize request processor {request_processor.__name__}: {e}')
         yield

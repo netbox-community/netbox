@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_save
 from django.test import RequestFactory, TestCase, override_settings, tag
@@ -27,7 +27,7 @@ from tenancy.models import Tenant
 from users.models import User
 from utilities.data import drange
 from utilities.exceptions import AbortRequest
-from utilities.testing import create_test_device, create_test_image
+from utilities.testing import PinnedConnectionRouter, create_test_device, create_test_image
 from virtualization.models import Cluster, ClusterType
 
 
@@ -1017,6 +1017,57 @@ class DeviceTestCase(TestCase):
         )
         self.assertEqual(inventoryitem.cf['cf1'], 'foo')
 
+    def test_device_creation_nested_inventory_items(self):
+        """
+        Inventory items are instantiated from nested templates beneath the correct parents, including when names
+        repeat under different parents.
+        """
+        device_type = DeviceType.objects.create(
+            manufacturer=Manufacturer.objects.first(),
+            model='Chassis Type',
+            slug='chassis-type'
+        )
+        # The default template ordering lists child templates ahead of their parents
+        for chassis_name in ('Chassis A', 'Chassis B'):
+            chassis = InventoryItemTemplate.objects.create(device_type=device_type, name=chassis_name)
+            psu = InventoryItemTemplate.objects.create(device_type=device_type, name='PSU', parent=chassis)
+            InventoryItemTemplate.objects.create(device_type=device_type, name='Fan', parent=psu)
+
+        device = Device.objects.create(
+            site=Site.objects.first(),
+            device_type=device_type,
+            role=DeviceRole.objects.first(),
+            name='Test Device 1'
+        )
+
+        self.assertEqual(InventoryItem.objects.filter(device=device).count(), 6)
+        for chassis_name in ('Chassis A', 'Chassis B'):
+            chassis = InventoryItem.objects.get(device=device, name=chassis_name, parent__isnull=True)
+            psu = InventoryItem.objects.get(device=device, name='PSU', parent=chassis)
+            fan = InventoryItem.objects.get(device=device, name='Fan', parent=psu)
+            self.assertEqual(fan.cf['cf1'], 'foo')
+
+    def test_device_creation_duplicate_root_inventory_items(self):
+        """
+        Root inventory item templates with the same name abort device creation.
+        """
+        device_type = DeviceType.objects.create(
+            manufacturer=Manufacturer.objects.first(),
+            model='Chassis Type',
+            slug='chassis-type'
+        )
+        # The unique constraint treats NULL parents as distinct, so these can both be saved
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+
+        with self.assertRaises(AbortRequest):
+            Device.objects.create(
+                site=Site.objects.first(),
+                device_type=device_type,
+                role=DeviceRole.objects.first(),
+                name='Test Device 1'
+            )
+
     def test_multiple_unnamed_devices(self):
 
         device1 = Device(
@@ -1392,6 +1443,79 @@ class DeviceBayTestCase(TestCase):
         )
         self.assertEqual(change.prechange_data['site'], old_site.pk)
         self.assertEqual(change.postchange_data['site'], new_site.pk)
+
+    @tag('regression')  # Ref: #23807
+    def test_moving_parent_device_skips_concurrently_deleted_child(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 2', installed_device=self.child_device_2)
+        new_site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+        request = RequestFactory().get('/')
+        request.id = uuid.uuid4()
+        request.user = User.objects.create_user(username='testuser')
+        snapshot = Device.snapshot
+        handled = []
+
+        def snapshot_then_delete(device):
+            snapshot(device)
+            handled.append(device.pk)
+            if device.pk == self.child_device.pk:
+                # Simulate a concurrent deletion, which unseats the device before deleting its row
+                DeviceBay.objects.filter(installed_device=device).update(installed_device=None)
+                Device.objects.filter(pk=device.pk)._raw_delete(using=device._state.db)
+
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.snapshot()
+        parent.site = new_site
+        with event_tracking(request), patch.object(Device, 'snapshot', snapshot_then_delete):
+            parent.save()
+
+        # In any other order, a skip that ended the loop would go unnoticed
+        self.assertEqual(handled, [self.child_device.pk, self.child_device_2.pk])
+        self.assertFalse(Device.objects.filter(pk=self.child_device.pk).exists())
+        self.child_device_2.refresh_from_db()
+        self.assertEqual(self.child_device_2.site, new_site)
+        changes = ObjectChange.objects.filter(
+            request_id=request.id,
+            changed_object_type=ObjectType.objects.get_for_model(Device),
+        )
+        self.assertFalse(changes.filter(changed_object_id=self.child_device.pk).exists())
+        self.assertEqual(
+            changes.get(changed_object_id=self.child_device_2.pk).action,
+            ObjectChangeActionChoices.ACTION_UPDATE,
+        )
+
+    def test_moving_parent_device_propagates_child_save_errors(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+        save = Device.save
+
+        def save_or_fail(device, *args, **kwargs):
+            if device.pk == self.child_device.pk:
+                raise IntegrityError('Simulated save error')
+            return save(device, *args, **kwargs)
+
+        # Only a missing row is skipped, so any other error still aborts the save
+        with (
+            self.assertRaisesMessage(IntegrityError, 'Simulated save error'),
+            transaction.atomic(),
+            patch.object(Device, 'save', save_or_fail),
+        ):
+            parent.save()
+
+        self.assertEqual(Device.objects.get(pk=self.parent_device.pk).site, self.parent_device.site)
+
+    def test_moving_parent_device_pins_child_queries_to_saving_connection(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+
+        # Naming the connection keeps the parent's own save off the router
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(Device)]):
+            parent.save(using='default')
+
+        self.child_device.refresh_from_db()
+        self.assertEqual(self.child_device.site, parent.site)
 
     def test_can_disable_bay_with_existing_device(self):
         """

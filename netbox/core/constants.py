@@ -16,6 +16,7 @@ class Badge:
 
 
 RQ_TASK_STATUSES = {
+    JobStatus.CREATED: Badge(_('Created'), 'dark'),
     JobStatus.QUEUED: Badge(_('Queued'), 'cyan'),
     JobStatus.FINISHED: Badge(_('Finished'), 'green'),
     JobStatus.FAILED: Badge(_('Failed'), 'red'),
@@ -24,6 +25,8 @@ RQ_TASK_STATUSES = {
     JobStatus.SCHEDULED: Badge(_('Scheduled'), 'purple'),
     JobStatus.STOPPED: Badge(_('Stopped'), 'orange'),
     JobStatus.CANCELED: Badge(_('Cancelled'), 'yellow'),
+    JobStatus.RATE_LIMITED: Badge(_('Rate limited'), 'pink'),
+    JobStatus.READY_TO_ENQUEUE: Badge(_('Ready to enqueue'), 'azure'),
 }
 
 JOB_LOG_ENTRY_LEVELS = {

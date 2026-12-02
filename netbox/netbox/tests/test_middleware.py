@@ -21,6 +21,7 @@ from netbox.config import clear_config
 from netbox.middleware import CoreMiddleware, MaintenanceModeMiddleware
 from users.constants import TOKEN_PREFIX
 from users.models import Token, User
+from utilities.exceptions import AbortRequest
 from utilities.testing import TestCase, disable_warnings
 
 
@@ -85,6 +86,21 @@ class CoreMiddlewareTestCase(TestCase):
 
         if exception is not None:
             self.assertEqual(data['exception'], exception)
+
+    def test_request_processor_abort_request_does_not_fail_live_request(self):
+        """A request processor raising AbortRequest is skipped with a warning; the live request is still served."""
+        @contextmanager
+        def refusing_processor(request):
+            raise AbortRequest('Refused')
+            yield
+
+        with (
+            patch('utilities.request.registry', {'request_processors': [refusing_processor]}),
+            self.assertWarnsRegex(UserWarning, 'Refused'),
+        ):
+            response = self.client.get(reverse('home'))
+
+        self.assertHttpStatus(response, status.HTTP_200_OK)
 
     @override_settings(DEBUG=False)
     def test_process_exception_handles_rest_api_request(self):

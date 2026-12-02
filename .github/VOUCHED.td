@@ -49,7 +49,6 @@ ciroiriarte
 clovehitch
 cmdrrobin
 cocofabio
-corencas
 corubba
 cory-kantar
 dansheps
@@ -134,12 +133,14 @@ renatoalmeidaoliveira
 rfdrake
 rhyser9
 rinna11
+rjyavardhansingh
 robduffy2010
 roberth1993
 rodvand
 sebb0
 sensiblecoder
 sergiolpzgmz
+shrinet82
 somiljain2006
 stalker-nn
 studioussagar
@@ -156,4 +157,5 @@ xee8ai
 yiprograms
 ypid
 ypid-work
+zeyadrabie Updating your vouched status following your GitHub username change.
 zprimed
