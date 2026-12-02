@@ -11,6 +11,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
+from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404, QueryDict
 from django.utils import timezone
@@ -264,6 +265,9 @@ class JobRunner(ABC):
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
 
+        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
+        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit.
+
         For additional parameters see `enqueue()`.
 
         Args:
@@ -271,20 +275,33 @@ class JobRunner(ABC):
             schedule_at: Schedule the job to be executed at the passed date and time
             interval: Recurrence interval (in minutes)
         """
-        job = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES).first()
-        if job:
-            # A system job scheduled in the past whose RQ entry is gone (e.g. a Redis reset) will
-            # never run, so replace it (see #22714). A job still present in RQ, or a non-system job,
-            # is left alone.
-            is_stale = (
-                cls in registry['system_jobs'] and
-                job.status == JobStatusChoices.STATUS_SCHEDULED and
-                job.scheduled <= timezone.now() and
-                not job._is_rq_job_present()
-            )
-            if not is_stale and (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
-                return job
-            job.delete()
+        is_system_job = cls in registry['system_jobs']
+        using = router.db_for_write(Job)
+        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        can_recover_pending = (
+            is_system_job and
+            transaction.get_autocommit() and
+            transaction.get_autocommit(using=using)
+        )
+
+        with ExitStack() as stack:
+            jobs = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+            if can_recover_pending:
+                # Prevent a worker from claiming the job between the RQ check and deletion.
+                stack.enter_context(transaction.atomic(using=using))
+                jobs = jobs.using(using).select_for_update()
+            job = jobs.first()
+            if job:
+                # Replace a waiting system job whose RQ entry was lost (see #22714 and #23840).
+                is_stale = (
+                    is_system_job and (
+                        (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
+                        (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
+                    ) and not job._is_rq_job_present()
+                )
+                if not is_stale and (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+                    return job
+                job.delete()
 
         return cls.enqueue(instance=instance, schedule_at=schedule_at, interval=interval, *args, **kwargs)
 
