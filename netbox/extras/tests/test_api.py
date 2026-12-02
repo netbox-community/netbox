@@ -33,6 +33,7 @@ from dcim.models import (
     Site,
 )
 from extras.api.serializers import EventRuleSerializer, ScriptSerializer
+from extras.api.views import TaggedItemViewSet
 from extras.choices import *
 from extras.models import *
 from extras.scripts import BooleanVar, IntegerVar, MultiObjectVar, ObjectVar, StringVar
@@ -1436,6 +1437,30 @@ class TaggedItemTestCase(
         self.assertIsNone(results.pop(tagged_item.pk)['object'])
         for item in results.values():
             self.assertEqual(item['object']['id'], item['object_id'])
+
+    @tag('regression')  # Ref: #23818
+    def test_list_objects_duplicate_tag_pagination(self):
+        """Tagged items sharing a tag are listed once each across pages, in tag and then primary key order."""
+        self.add_permissions('extras.view_taggeditem')
+        # Weight order differs from name order
+        Tag.objects.filter(slug='tag-3').update(weight=0)
+        tags = [Tag.objects.get(slug='tag-1'), Tag.objects.get(slug='tag-2')]
+        for site in Site.objects.bulk_create(Site(name=f'Site {i}', slug=f'site-{i}') for i in range(4, 10)):
+            site.tags.set(tags)
+        expected = [
+            obj.pk for obj in sorted(
+                TaggedItem.objects.select_related('tag'), key=lambda obj: (obj.tag.weight, obj.tag.name, obj.pk)
+            )
+        ]
+
+        url = reverse('extras-api:taggeditem-list')
+        pks = []
+        for offset in range(0, len(expected), 5):
+            response = self.client.get(url, {'limit': 5, 'offset': offset}, **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            pks.extend(item['id'] for item in response.data['results'])
+        self.assertEqual(pks, expected)
+        self.assertTrue(TaggedItemViewSet.queryset.totally_ordered)
 
 
 # TODO: Standardize to APIViewTestCase (needs create & update tests)

@@ -1,8 +1,9 @@
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
 from ipam.models import VLAN
+from vpn.choices import L2VPNTypeChoices
 from vpn.models import *
 
 
@@ -77,3 +78,24 @@ class L2VPNTerminationTestCase(TestCase):
         L2VPNTermination.objects.create(l2vpn=l2vpn, assigned_object=vlan)
         duplicate = L2VPNTermination(l2vpn=l2vpn, assigned_object=vlan)
         self.assertRaises(ValidationError, duplicate.clean)
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_l2vpn_pagination(self):
+        # Sorts first by name but last by primary key
+        L2VPN.objects.create(name='L2VPN 0', slug='l2vpn-0', type=L2VPNTypeChoices.TYPE_VPLS)
+        # Point-to-point L2VPNs accept only two terminations
+        l2vpns = list(L2VPN.objects.exclude(type__in=L2VPNTypeChoices.P2P))
+        vlans = VLAN.objects.bulk_create(VLAN(name=f'VLAN {vid}', vid=vid) for vid in range(700, 712))
+        L2VPNTermination.objects.bulk_create(
+            L2VPNTermination(l2vpn=l2vpns[i % len(l2vpns)], assigned_object=vlan) for i, vlan in enumerate(vlans)
+        )
+        expected = [
+            obj.pk for obj in sorted(
+                L2VPNTermination.objects.select_related('l2vpn'), key=lambda obj: (obj.l2vpn.name, obj.pk)
+            )
+        ]
+
+        queryset = L2VPNTermination.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)

@@ -47,10 +47,10 @@ class ContactGroup(NestedLtreeGroupModel):
     objects = ContactGroupManager()
 
     class Meta:
-        ordering = ('sort_path',)
+        ordering = ('sort_path', 'pk')  # sort_path may be non-unique
         indexes = (
             GistIndex(fields=['path'], name='tenancy_contactgroup_path_gist'),
-            models.Index(fields=['sort_path'], name='tenancy_cg_sort_path_idx'),
+            models.Index(fields=['sort_path', 'id'], name='tenancy_cg_sort_path_idx'),
         )
         constraints = (
             models.UniqueConstraint(
@@ -116,9 +116,9 @@ class Contact(PrimaryModel):
     )
 
     class Meta:
-        ordering = ['name']
+        ordering = ('name', 'pk')  # Name may be non-unique
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('contact')
         verbose_name_plural = _('contacts')

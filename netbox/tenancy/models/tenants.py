@@ -84,7 +84,7 @@ class Tenant(ContactsMixin, PrimaryModel):
     )
 
     class Meta:
-        ordering = ['name']
+        ordering = ('name', 'pk')  # Name may be non-unique
         constraints = (
             models.UniqueConstraint(
                 fields=('group', 'name'),

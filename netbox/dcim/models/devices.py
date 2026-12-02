@@ -505,10 +505,10 @@ class Platform(NestedLtreeGroupModel):
     clone_fields = ('parent', 'description')
 
     class Meta:
-        ordering = ('sort_path',)
+        ordering = ('sort_path', 'pk')  # sort_path may be non-unique
         indexes = (
             GistIndex(fields=['path'], name='dcim_platform_path_gist'),
-            models.Index(fields=['sort_path'], name='dcim_platform_sort_path_idx'),
+            models.Index(fields=['sort_path', 'id'], name='dcim_platform_sort_path_idx'),
         )
         verbose_name = _('platform')
         verbose_name_plural = _('platforms')
@@ -1338,9 +1338,9 @@ class VirtualChassis(PrimaryModel):
     )
 
     class Meta:
-        ordering = ['name']
+        ordering = ('name', 'pk')  # Name may be non-unique
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('virtual chassis')
         verbose_name_plural = _('virtual chassis')
@@ -1445,7 +1445,7 @@ class VirtualDeviceContext(PrimaryModel):
     )
 
     class Meta:
-        ordering = ['name']
+        ordering = ('name', 'pk')  # Name may be non-unique
         constraints = (
             models.UniqueConstraint(
                 fields=('device', 'identifier',),
@@ -1457,7 +1457,7 @@ class VirtualDeviceContext(PrimaryModel):
             ),
         )
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('virtual device context')
         verbose_name_plural = _('virtual device contexts')
