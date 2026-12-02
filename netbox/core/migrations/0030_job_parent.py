@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0028_populate_job_access'),
+        ('core', '0029_datasource_revision'),
     ]
 
     operations = [
