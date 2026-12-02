@@ -26,6 +26,7 @@ __all__ = (
     'parse_job_timeout',
     'resolve_install_paths',
     'secret_key_hint',
+    'social_auth_old_id_keys',
     'validate_permissions_policy',
     'validate_template_rendering',
     'validate_webhook_default_timeout',
@@ -107,6 +108,29 @@ def parse_job_timeout(value):
     if timeout < 0:
         return None
     return timeout
+
+
+def social_auth_old_id_keys(configuration):
+    """Return the SOCIAL_AUTH_OLD_ID_KEYS value for social-auth-app-django's id_key backfill migration.
+
+    Under social-auth-core 5.2.0, the Google backends stored `sub` as each user's uid when USE_UNIQUE_USER_ID was
+    set and ID_KEY was not, but the migration assumes email. Each setting is resolved as social-auth-core does: the
+    backend's own setting, else the global one. Configured entries take precedence. A configured value which is not
+    a dict is returned untouched, for the migration to reject.
+    """
+    configured = getattr(configuration, 'SOCIAL_AUTH_OLD_ID_KEYS', {})
+    if not isinstance(configured, dict):
+        return configured
+
+    def backend_setting(backend, name):
+        default = getattr(configuration, f'SOCIAL_AUTH_{name}', None)
+        return getattr(configuration, f"SOCIAL_AUTH_{backend.upper().replace('-', '_')}_{name}", default)
+
+    derived = {}
+    for backend in ('google-oauth2', 'google-onetap', 'google-openidconnect'):
+        if backend_setting(backend, 'USE_UNIQUE_USER_ID') and not backend_setting(backend, 'ID_KEY'):
+            derived[backend] = 'sub'
+    return {**derived, **configured}
 
 
 def validate_webhook_default_timeout(timeout, job_timeout):

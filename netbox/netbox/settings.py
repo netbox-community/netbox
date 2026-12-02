@@ -26,6 +26,7 @@ from netbox.settings_utils import (
     parse_job_timeout,
     resolve_install_paths,
     secret_key_hint,
+    social_auth_old_id_keys,
     validate_permissions_policy,
     validate_template_rendering,
     validate_webhook_default_timeout,
@@ -799,6 +800,10 @@ SOCIAL_AUTH_RAISE_EXCEPTIONS = DEBUG
 for name in dir(configuration):
     if name.startswith('SOCIAL_AUTH_'):
         globals()[name] = getattr(configuration, name)
+
+# SOCIAL_AUTH_OLD_ID_KEYS tells social-auth-app-django's id_key backfill migration which Google associations were
+# created with USE_UNIQUE_USER_ID (#23661). Can be removed once that need has passed.
+SOCIAL_AUTH_OLD_ID_KEYS = social_auth_old_id_keys(configuration)
 
 # Warn if a custom pipeline omits the step which enforces allowlists
 if 'social_core.pipeline.social_auth.auth_allowed' not in SOCIAL_AUTH_PIPELINE:
