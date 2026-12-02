@@ -540,9 +540,9 @@ class ExportTemplate(
     )
 
     class Meta:
-        ordering = ('name',)
+        ordering = ('name', 'pk')  # Name may be non-unique
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('export template')
         verbose_name_plural = _('export templates')
@@ -721,9 +721,9 @@ class TableConfig(CloningMixin, ChangeLoggedModel):
     clone_fields = ('object_type', 'table', 'enabled', 'shared', 'columns', 'ordering')
 
     class Meta:
-        ordering = ('weight', 'name')
+        ordering = ('weight', 'name', 'pk')  # (weight, name) may be non-unique
         indexes = (
-            models.Index(fields=('weight', 'name')),  # Default ordering
+            models.Index(fields=('weight', 'name', 'id')),  # Default ordering
         )
         verbose_name = _('table config')
         verbose_name_plural = _('table configs')

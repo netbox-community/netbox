@@ -828,6 +828,28 @@ class RackTestCase(TestCase):
         self.assertEqual(rack.get_utilization(), 1 / 42 * 100)
 
 
+class PlatformTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Root platforms sharing a name are paginated once each, in name and then primary key order.
+        """
+        manufacturers = Manufacturer.objects.bulk_create(
+            Manufacturer(name=f'Manufacturer {i}', slug=f'manufacturer-{i}') for i in range(4)
+        )
+        Platform.objects.bulk_create(
+            Platform(name=f'Platform {i}', slug=f'platform-{i}', manufacturer=manufacturer)
+            for manufacturer in manufacturers for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(Platform.objects.all(), key=lambda obj: (obj.sort_path, obj.pk))]
+
+        queryset = Platform.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
+
 class DeviceTestCase(TestCase):
 
     @classmethod
@@ -3948,6 +3970,19 @@ class VirtualDeviceContextTestCase(TestCase):
                 self.assertIn(field, cm.exception.message_dict)
                 self.assertIn('must belong to an interface', str(cm.exception.message_dict[field]))
 
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Virtual device contexts sharing a name are paginated once each, in name and then primary key order."""
+        VirtualDeviceContext.objects.bulk_create(
+            VirtualDeviceContext(name=f'VDC {i}', status='active') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(VirtualDeviceContext.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = VirtualDeviceContext.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
 
 class VirtualChassisTestCase(TestCase):
 
@@ -4197,6 +4232,21 @@ class VirtualChassisTestCase(TestCase):
         device2.vc_position = 1
         with self.assertRaises(ValidationError):
             device2.full_clean()
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Virtual chassis sharing a name are paginated once each, in name and then primary key order.
+        """
+        VirtualChassis.objects.bulk_create(
+            VirtualChassis(name=f'Virtual Chassis {i}') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(VirtualChassis.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = VirtualChassis.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
 
 
 class VCPositionTokenTestCase(TestCase):
@@ -4701,6 +4751,27 @@ class InventoryItemCycleTestCase(TestCase):
         a.parent = a
         with self.assertRaises(ValidationError):
             a.full_clean()
+
+
+class InventoryItemTemplateTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Root inventory item templates sharing a name are paginated once each, in name and then primary key order.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        InventoryItemTemplate.objects.bulk_create(
+            InventoryItemTemplate(device_type=device_type, name=f'Inventory Item {i}')
+            for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(InventoryItemTemplate.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = InventoryItemTemplate.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
 
 
 class InventoryItemTemplateCycleTestCase(TestCase):

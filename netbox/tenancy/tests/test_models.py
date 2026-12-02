@@ -101,6 +101,27 @@ class TenantGroupTestCase(TestCase):
         self.assertIsNone(tenant.group)
 
 
+class TenantTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Tenants sharing a name are paginated once each, in name and then primary key order.
+        """
+        groups = TenantGroup.objects.bulk_create(
+            TenantGroup(name=f'Tenant Group {i}', slug=f'tenant-group-{i}') for i in range(4)
+        )
+        Tenant.objects.bulk_create(
+            Tenant(name=f'Tenant {i}', slug=f'tenant-{i}', group=group) for group in groups for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(Tenant.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = Tenant.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
+
 class ContactGroupTestCase(TestCase):
 
     @classmethod
@@ -168,3 +189,32 @@ class ContactGroupTestCase(TestCase):
         queryset = ContactGroup.objects.annotate_contacts()
         self.assertEqual(queryset.get(pk=self.group_a.pk).contact_count, 0)
         self.assertEqual(queryset.get(pk=self.group_b.pk).contact_count, 0)
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Root contact groups sharing a name are paginated once each, in name and then primary key order."""
+        ContactGroup.objects.bulk_create(
+            ContactGroup(name=f'Contact Group {i}', slug=f'contact-group-{n}-{i}') for n in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(ContactGroup.objects.all(), key=lambda obj: (obj.sort_path, obj.pk))]
+
+        queryset = ContactGroup.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
+
+class ContactTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Contacts sharing a name are paginated once each, in name and then primary key order.
+        """
+        Contact.objects.bulk_create(Contact(name=f'Contact {i}') for _ in range(4) for i in range(3))
+        expected = [obj.pk for obj in sorted(Contact.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = Contact.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)

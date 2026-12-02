@@ -446,6 +446,29 @@ class TableConfigTestCase(TestCase):
         with self.assertRaises(ValidationError):
             tc.full_clean()
 
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Table configs sharing a weight and name are paginated once each, by weight, name and then primary key."""
+        # Weight order runs opposite to name order
+        TableConfig.objects.bulk_create(
+            TableConfig(
+                object_type=self.site_ct,
+                table=self.table_name,
+                name=f'Table Config {i}',
+                weight=300 - 100 * i,
+                columns=['name'],
+            )
+            for _ in range(4) for i in range(3)
+        )
+        expected = [
+            obj.pk for obj in sorted(TableConfig.objects.all(), key=lambda obj: (obj.weight, obj.name, obj.pk))
+        ]
+
+        queryset = TableConfig.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
 
 class TagTestCase(TestCase):
 
@@ -1178,6 +1201,19 @@ class ConfigTemplateTestCase(TestCase):
             )
             self.assertEqual(autosync_records.count(), 0, "AutoSyncRecord should be deleted after detaching")
 
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Config templates sharing a name are paginated once each, in name and then primary key order."""
+        ConfigTemplate.objects.bulk_create(
+            ConfigTemplate(name=f'Config Template {i}', template_code='x') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(ConfigTemplate.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = ConfigTemplate.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
 
 class ConfigTemplateDebugTestCase(TestCase):
     """
@@ -1329,6 +1365,22 @@ class SanitizeHTTPHeaderFilterTestCase(TestCase):
         # The filter must not leak into general-purpose rendering
         with self.assertRaises(TemplateError):
             render_jinja2("{{ 'x' | header_safe }}", {})
+
+
+class ExportTemplateTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Export templates sharing a name are paginated once each, in name and then primary key order."""
+        ExportTemplate.objects.bulk_create(
+            ExportTemplate(name=f'Export Template {i}', template_code='x') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(ExportTemplate.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = ExportTemplate.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
 
 
 class ExportTemplateContextTestCase(TestCase):

@@ -61,6 +61,21 @@ class ClusterTestCase(TestCase):
 
         self.assertFalse(Cluster.objects.filter(pk=cluster.pk).exists())
 
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        groups = ClusterGroup.objects.bulk_create(
+            ClusterGroup(name=f'Cluster Group {i}', slug=f'cluster-group-{i}') for i in range(4)
+        )
+        Cluster.objects.bulk_create(
+            Cluster(name=f'Cluster {i}', type=self.cluster_type, group=group) for group in groups for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(Cluster.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = Cluster.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
 
 class VirtualMachineTypeTestCase(TestCase):
 
