@@ -10,11 +10,13 @@ from drf_spectacular.contrib.django_filters import DjangoFilterExtension
 from drf_spectacular.extensions import OpenApiSerializerExtension, OpenApiSerializerFieldExtension, _SchemaType
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.plumbing import (
+    build_array_type,
     build_basic_type,
     build_choice_field,
     build_media_type_object,
     build_object_type,
     follow_field_source,
+    force_instance,
     get_doc,
 )
 from drf_spectacular.types import OpenApiTypes
@@ -23,7 +25,7 @@ from rest_framework.fields import IntegerField, ReadOnlyField
 from rest_framework.utils import model_meta
 
 from netbox.api.fields import ChoiceField
-from netbox.api.serializers import BulkOperationErrorSerializer, WritableNestedSerializer
+from netbox.api.serializers import BaseModelSerializer, BulkOperationErrorSerializer, WritableNestedSerializer
 from netbox.api.viewsets import NetBoxModelViewSet
 
 # see netbox.api.routers.NetBoxRouter
@@ -457,6 +459,15 @@ class NetBoxAutoSchema(AutoSchema):
                                 'Example: `omit=description,tags`.',
                 ),
                 OpenApiParameter(
+                    name='include',
+                    location=OpenApiParameter.QUERY,
+                    required=False,
+                    type=OpenApiTypes.STR,
+                    description='Comma-separated list of fields to add to the response, such as related objects not '
+                                'included by default. Dotted paths add fields to nested objects. Example: '
+                                '`include=interfaces,interfaces.ip_addresses`.',
+                ),
+                OpenApiParameter(
                     name='brief',
                     location=OpenApiParameter.QUERY,
                     required=False,
@@ -465,6 +476,21 @@ class NetBoxAutoSchema(AutoSchema):
                 ),
             ]
         return params
+
+    def _map_basic_serializer(self, serializer, direction):
+        # Document a model serializer's optional fields in its response component, as rendered only on request
+        serializer = force_instance(serializer)
+        optional_fields = getattr(getattr(serializer, 'Meta', None), 'optional_fields', ())
+        if direction == 'response' and optional_fields and isinstance(serializer, BaseModelSerializer) and \
+                not serializer.nested:
+            serializer = type(serializer)(context=serializer.context, include=optional_fields)
+            schema = super()._map_basic_serializer(serializer, direction)
+            if required := [name for name in schema.get('required', []) if name not in optional_fields]:
+                schema['required'] = required
+            else:
+                schema.pop('required', None)
+            return schema
+        return super()._map_basic_serializer(serializer, direction)
 
     def _map_model_field(self, model_field, direction):
         # Covers path parameters, related object filters, and references to related objects
@@ -572,6 +598,15 @@ class FixSerializedPKRelatedField(OpenApiSerializerFieldExtension):
             component = auto_schema.resolve_serializer(serializer, direction)
             return component.ref if component else None
         return build_basic_type(OpenApiTypes.INT64)
+
+
+class FixRelatedObjectsField(OpenApiSerializerFieldExtension):
+    target_class = 'netbox.api.fields.RelatedObjectsField'
+
+    def map_serializer_field(self, auto_schema, direction):
+        serializer_class = self.target.get_serializer_class(self.target.parent.Meta.model)
+        component = auto_schema.resolve_serializer(serializer_class(nested=True), direction)
+        return build_array_type(component.ref) if component else None
 
 
 class FixIntegerRangeSerializerSchema(OpenApiSerializerExtension):

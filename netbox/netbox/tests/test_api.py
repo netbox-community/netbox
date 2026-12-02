@@ -3,7 +3,7 @@ import uuid
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import NON_FIELD_ERRORS
+from django.core.exceptions import NON_FIELD_ERRORS, ImproperlyConfigured
 from django.db import DEFAULT_DB_ALIAS, connection, connections
 from django.db.backends.postgresql.psycopg_any import NumericRange
 from django.db.models import ProtectedError
@@ -11,20 +11,33 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.timezone import now
+from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
 
+from circuits.models import Provider
 from core.models import DataFile, DataSource, ObjectType
-from dcim.api.serializers import InterfaceSerializer, RackSerializer
+from dcim.api.serializers import DeviceSerializer, InterfaceSerializer, RackSerializer, SiteSerializer
 from dcim.api.views import DeviceTypeViewSet, SiteViewSet
-from dcim.models import Device, Rack, Site
+from dcim.models import (
+    Device,
+    DeviceRole,
+    DeviceType,
+    Interface,
+    InterfaceTemplate,
+    Manufacturer,
+    Rack,
+    Region,
+    Site,
+    VirtualChassis,
+)
 from extras.models import ExportTemplate
-from ipam.api.serializers import RouteTargetSerializer, VRFSerializer
-from ipam.models import VRF, RouteTarget
+from ipam.api.serializers import IPAddressSerializer, RouteTargetSerializer, VRFSerializer
+from ipam.models import ASN, VRF, IPAddress, RouteTarget
 from netbox.api.exceptions import QuerySetNotOrdered, SerializerNotFound
-from netbox.api.fields import ContentTypeField, IntegerRangeSerializer, RelatedObjectCountField
+from netbox.api.fields import ContentTypeField, IntegerRangeSerializer, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.pagination import NetBoxPagination
 from netbox.api.serializers import ValidatedModelSerializer, WritableNestedSerializer
 from netbox.api.viewsets.mixins import BulkUpdateModelMixin
@@ -755,3 +768,232 @@ class ProtectedObjectsMessageTestCase(APITestCase):
         response = viewset.exception_to_response(ProtectedError('', set(self.devices)))
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.data['detail'], self.expected_message)
+
+
+class RelatedObjectsFieldTestCase(TestCase):
+
+    def test_get_related_model(self):
+        for model, relation, related_model in (
+            (Device, 'interfaces', Interface),
+            (Interface, 'ip_addresses', IPAddress),
+            (Provider, 'asns', ASN),
+            (ASN, 'providers', Provider),
+        ):
+            with self.subTest(relation=relation):
+                self.assertIs(RelatedObjectsField(relation).get_related_model(model), related_model)
+
+    def test_get_related_model_requires_to_many_relation(self):
+        for relation in ('site', 'tags', 'foo'):
+            with self.subTest(relation=relation), self.assertRaises(ImproperlyConfigured):
+                RelatedObjectsField(relation).get_related_model(Device)
+
+
+class IncludeFieldsTestCase(APITestCase):
+    """
+    Include optional fields in REST API responses, and include or omit the fields of nested objects by dotted path.
+    """
+    @classmethod
+    def setUpTestData(cls):
+        region = Region.objects.create(name='Region 1', slug='region-1')
+        site = Site.objects.create(name='Site 1', slug='site-1', region=region)
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        cls.device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='dt-1')
+        for name in ('eth0', 'eth1'):
+            InterfaceTemplate.objects.create(device_type=cls.device_type, name=name, type='1000base-t')
+        cls.role = DeviceRole.objects.create(name='Device Role 1', slug='device-role-1')
+
+        cls.devices = [
+            Device.objects.create(name=f'Device {i}', site=site, device_type=cls.device_type, role=cls.role)
+            for i in range(3)
+        ]
+        for i, device in enumerate(cls.devices):
+            for j, interface in enumerate(device.interfaces.all()):
+                IPAddress.objects.create(address=f'10.{i}.{j}.1/24', assigned_object=interface)
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('dcim-api:device-detail', kwargs={'pk': self.devices[0].pk})
+
+    def get(self, url, status_code=status.HTTP_200_OK):
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status_code)
+        return response.data
+
+    def test_include_optional_field(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_interface')
+
+        self.assertNotIn('interfaces', self.get(self.url))
+        data = self.get(f'{self.url}?include=interfaces')
+        self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth0', 'eth1'])
+        self.assertEqual(sorted(data['interfaces'][0]), sorted(InterfaceSerializer.Meta.brief_fields))
+
+        # An optional field named in fields is rendered too
+        self.assertEqual(sorted(self.get(f'{self.url}?fields=id,interfaces')), ['id', 'interfaces'])
+
+    def test_include_combined_with_fields_omit_and_brief(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_interface')
+
+        data = self.get(f'{self.url}?fields=id,name&include=interfaces')
+        self.assertEqual(sorted(data), ['id', 'interfaces', 'name'])
+        data = self.get(f'{self.url}?brief=1&include=interfaces')
+        self.assertEqual(sorted(data), sorted(['description', 'display', 'id', 'interfaces', 'name', 'url']))
+        data = self.get(f'{self.url}?omit=name&include=interfaces')
+        self.assertIn('interfaces', data)
+        self.assertNotIn('name', data)
+
+        # The interface list endpoint, with selected fields and the IP addresses of each
+        self.add_permissions('ipam.view_ipaddress')
+        url = reverse('dcim-api:interface-list')
+        data = self.get(f'{url}?device_id={self.devices[0].pk}&fields=id,name,enabled&include=ip_addresses')
+        self.assertEqual(sorted(data['results'][0]), ['enabled', 'id', 'ip_addresses', 'name'])
+        self.assertEqual([ip['address'] for ip in data['results'][0]['ip_addresses']], ['10.0.0.1/24'])
+
+    def test_nested_paths(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_interface', 'ipam.view_ipaddress')
+
+        data = self.get(f'{self.url}?include=interfaces.mtu,interfaces.ip_addresses&omit=interfaces.device')
+        interface = data['interfaces'][0]
+        self.assertEqual(
+            sorted(interface),
+            sorted({*InterfaceSerializer.Meta.brief_fields, 'mtu', 'ip_addresses'} - {'device'}),
+        )
+        self.assertEqual(sorted(interface['ip_addresses'][0]), sorted(IPAddressSerializer.Meta.brief_fields))
+        self.assertEqual(interface['ip_addresses'][0]['address'], '10.0.0.1/24')
+
+        # Paths traverse forward relations too
+        data = self.get(f'{self.url}?fields=id,site&include=site.region&omit=site.slug')
+        self.assertEqual(
+            sorted(data['site']), sorted({*SiteSerializer.Meta.brief_fields, 'region'} - {'slug'})
+        )
+        self.assertEqual(data['site']['region']['name'], 'Region 1')
+
+        # Omitting a field supersedes omitting the fields beneath it
+        data = self.get(f'{self.url}?include=interfaces&omit=interfaces,interfaces.device')
+        self.assertNotIn('interfaces', data)
+
+    def test_include_restricted_by_object_permissions(self):
+        for model, name in ((Device, 'Device 0'), (Interface, 'eth1')):
+            obj_perm = ObjectPermission(name=model.__name__, constraints={'name': name}, actions=['view'])
+            obj_perm.save()
+            obj_perm.users.add(self.user)
+            obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+
+        # Only permitted interfaces are listed, and none of their IP addresses
+        data = self.get(f'{self.url}?include=interfaces.ip_addresses')
+        self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth1'])
+        self.assertEqual(data['interfaces'][0]['ip_addresses'], [])
+
+        # Likewise when named in fields, or beneath a forward relation
+        data = self.get(f'{self.url}?fields=id,interfaces')
+        self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth1'])
+        data = self.get(f'{self.url}?include=site.devices')
+        self.assertEqual([device['name'] for device in data['site']['devices']], ['Device 0'])
+
+        # Likewise when the objects were not prefetched
+        request = RequestFactory().get('/')
+        request.user = User.objects.get(pk=self.user.pk)
+        data = DeviceSerializer(self.devices[0], include=['interfaces'], context={'request': request}).data
+        self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth1'])
+
+    def test_include_on_write(self):
+        self.add_permissions('dcim.add_device', 'dcim.view_device', 'dcim.change_interface', 'dcim.view_interface')
+
+        # A created device returns the interfaces instantiated from its device type
+        data = {
+            'name': 'Device 4',
+            'device_type': self.device_type.pk,
+            'role': self.role.pk,
+            'site': self.devices[0].site_id,
+        }
+        response = self.client.post(
+            f'{reverse("dcim-api:device-list")}?include=interfaces', data, format='json', **self.header
+        )
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual([interface['name'] for interface in response.data['interfaces']], ['eth0', 'eth1'])
+
+        # An update counts every IP address, but includes only those the user may view (both are read from the
+        # same relation)
+        interface = self.devices[0].interfaces.first()
+        url = reverse('dcim-api:interface-detail', kwargs={'pk': interface.pk})
+        response = self.client.patch(f'{url}?include=ip_addresses', {'mtu': 1500}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['count_ipaddresses'], 1)
+        self.assertEqual(response.data['ip_addresses'], [])
+
+    def test_include_query_count(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_interface', 'ipam.view_ipaddress')
+        url = f'{reverse("dcim-api:device-list")}?include=interfaces.ip_addresses,interfaces.mtu'
+
+        def count_queries(devices):
+            with CaptureQueriesContext(connection) as queries:
+                data = self.get(url + ''.join(f'&id={device.pk}' for device in devices))
+            self.assertEqual(len(data['results']), len(devices))
+            # Token authentication refreshes last_used once a minute
+            return sum('"users_token"' not in query['sql'] for query in queries.captured_queries)
+
+        count_queries(self.devices)
+        self.assertEqual(count_queries(self.devices[:1]), count_queries(self.devices))
+
+    def test_include_query_count_with_declared_prefetches(self):
+        """
+        Included objects load the lookups their own viewset declares for the fields they render.
+        """
+        self.add_permissions('dcim.view_site', 'dcim.view_device')
+
+        # The display names of unnamed devices read their device types and virtual chassis
+        sites = []
+        for i, count in enumerate((1, 3)):
+            site = Site.objects.create(name=f'Unnamed Site {i}', slug=f'unnamed-site-{i}')
+            virtual_chassis = VirtualChassis.objects.create(name=f'Virtual Chassis {i}')
+            for j in range(count):
+                Device.objects.create(site=site, device_type=self.device_type, role=self.role)
+                Device.objects.create(
+                    site=site,
+                    device_type=self.device_type,
+                    role=self.role,
+                    virtual_chassis=virtual_chassis,
+                    vc_position=j + 1,
+                )
+            sites.append(site)
+
+        def count_queries(site):
+            url = reverse('dcim-api:site-detail', kwargs={'pk': site.pk})
+            with CaptureQueriesContext(connection) as queries:
+                data = self.get(f'{url}?include=devices')
+            self.assertEqual(len(data['devices']), site.devices.count())
+            # Token authentication refreshes last_used once a minute
+            return sum('"users_token"' not in query['sql'] for query in queries.captured_queries)
+
+        count_queries(sites[1])
+        self.assertEqual(count_queries(sites[0]), count_queries(sites[1]))
+
+    def test_invalid_paths_without_permission(self):
+        # Permission is checked before the paths are validated
+        self.assertHttpStatus(self.client.get(f'{self.url}?include=foo', **self.header), status.HTTP_403_FORBIDDEN)
+        data = {'name': 'Device 4'}
+        url = f'{reverse("dcim-api:device-list")}?include=foo'
+        self.add_permissions('dcim.view_device')
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+
+    def test_invalid_paths(self):
+        self.add_permissions('dcim.view_device')
+
+        for params, param, path in (
+            ('include=foo', 'include', 'foo'),
+            ('include=interfaces.foo', 'include', 'interfaces.foo'),
+            ('include=interfaces..mtu', 'include', 'interfaces..mtu'),
+            ('include=interfaces.ip_addresses.vrf.rd', 'include', 'interfaces.ip_addresses.vrf.rd'),
+            ('include=services.parent.name', 'include', 'services.parent.name'),
+            ('include=config_context.foo', 'include', 'config_context.foo'),
+            ('include=site.device_count', 'include', 'site.device_count'),
+            ('include=replicate_components', 'include', 'replicate_components'),
+            ('omit=site.foo', 'omit', 'site.foo'),
+        ):
+            with self.subTest(params=params):
+                data = self.get(f'{self.url}?{params}', status_code=status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(list(data), [param])
+                self.assertTrue(data[param][0].startswith(f'{path}: '), data[param][0])
+
+        # Unrecognized top-level names to omit are ignored, as before
+        self.assertIn('name', self.get(f'{self.url}?omit=foo'))

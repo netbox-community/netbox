@@ -1,30 +1,37 @@
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.db.models import Prefetch
 from django.test import Client, RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
 from drf_spectacular.drainage import GENERATOR_STATS
+from drf_spectacular.generators import SchemaGenerator
 from rest_framework import status
 from rest_framework.serializers import Serializer
 
 from core.models import ObjectType
-from dcim.api.serializers import SiteSerializer
-from dcim.models import Region, Site
+from dcim.api.serializers import DeviceSerializer, SiteSerializer
+from dcim.api.views import InterfaceViewSet
+from dcim.models import Interface, Region, Site
 from extras.choices import CustomFieldTypeChoices
 from extras.models import CustomField
 from ipam.api.serializers import VLANSerializer
-from ipam.models import VLAN
+from ipam.models import VLAN, IPAddress
 from netbox.api.fields import SerializedPKRelatedField
 from netbox.api.serializers import BaseModelSerializer
 from netbox.config import get_config
 from netbox.plugins import register_serializer_resolver
 from netbox.registry import registry
-from users.models import Group, ObjectPermission
+from users.models import Group, ObjectPermission, User
 from utilities.api import (
+    get_field_path_error,
+    get_fields_for_serializer,
     get_prefetches_for_serializer,
     get_serializer_for_model,
     get_view_name,
     is_api_request,
     is_graphql_request,
+    parse_field_paths,
 )
-from utilities.testing import APITestCase, disable_warnings
+from utilities.testing import APITestCase, create_test_device, disable_warnings
 
 
 class WritableNestedSerializerTestCase(APITestCase):
@@ -487,6 +494,120 @@ class APIDocsTestCase(TestCase):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
+    def test_schema_optional_fields(self):
+        with GENERATOR_STATS.silence():
+            schema = SchemaGenerator().get_schema(request=None, public=True)
+        components = schema['components']['schemas']
+
+        # The include parameter is documented alongside fields, omit, and brief
+        for path in ('/api/dcim/devices/', '/api/dcim/devices/{id}/'):
+            parameters = [parameter['name'] for parameter in schema['paths'][path]['get']['parameters']]
+            self.assertIn('include', parameters)
+
+        # Optional fields are documented in response components only, and are never required
+        self.assertEqual(components['Device']['properties']['interfaces'], {
+            'type': 'array',
+            'items': {'$ref': '#/components/schemas/BriefInterface'},
+            'readOnly': True,
+        })
+        self.assertNotIn('interfaces', components['Device']['required'])
+        self.assertIn('device_type', components['Device']['required'])
+        self.assertNotIn('interfaces', components['BriefDevice']['properties'])
+        self.assertNotIn('interfaces', components['WritableDeviceRequest']['properties'])
+
+
+class ParseFieldPathsTestCase(TestCase):
+
+    def test_parse_field_paths(self):
+        self.assertEqual(parse_field_paths([]), {})
+        self.assertEqual(
+            parse_field_paths(['a', 'b.c', 'b.d.e', 'b']),
+            {'a': {}, 'b': {'c': {}, 'd': {'e': {}}}},
+        )
+
+    def test_parse_field_paths_pruned(self):
+        # A path ending at a field supersedes any paths beneath it
+        self.assertEqual(parse_field_paths(['b.c', 'b', 'a.b.c'], prune=True), {'a': {'b': {'c': {}}}, 'b': {}})
+        self.assertEqual(parse_field_paths(['a.b', 'a.b.c', 'a.d'], prune=True), {'a': {'b': {}, 'd': {}}})
+
+    def test_parse_field_tree(self):
+        tree = {'a': {'b': {}}}
+        self.assertIs(parse_field_paths(tree), tree)
+
+
+class GetFieldPathErrorTestCase(TestCase):
+
+    def test_valid_paths(self):
+        for path in (
+            'name',
+            'interfaces',
+            'interfaces.mtu',
+            'interfaces.ip_addresses',
+            'interfaces.ip_addresses.vrf',
+            'site.region',
+            'site.slug',
+            'primary_ip4.vrf',
+            'tags.color',
+        ):
+            with self.subTest(path=path):
+                self.assertIsNone(get_field_path_error(DeviceSerializer, path))
+
+    def test_invalid_paths(self):
+        for path, error in (
+            ('foo', 'Unknown field: foo'),
+            ('interfaces.foo', 'Unknown field: foo'),
+            ('interfaces..mtu', 'Unknown field: ""'),
+            ('interfaces.ip_addresses.vrf.rd', 'Field paths may not exceed 3 segments.'),
+            # Generic foreign keys and method fields have no fixed serializer
+            ('services.parent.name', 'Cannot select fields beneath parent.'),
+            ('config_context.foo', 'Cannot select fields beneath config_context.'),
+            ('name.foo', 'Cannot select fields beneath name.'),
+            # Related object counts are not annotated on nested objects
+            ('site.device_count', 'Unknown field: device_count'),
+            # Write-only fields are never rendered
+            ('replicate_components', 'Unknown field: replicate_components'),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(get_field_path_error(DeviceSerializer, path), error)
+
+
+class AllFieldsSerializerTestCase(TestCase):
+    """
+    Field selection on a serializer which declares Meta.fields = '__all__'.
+    """
+    class RegionSerializer(BaseModelSerializer):
+        class Meta:
+            model = Region
+            fields = '__all__'
+
+    def test_field_paths(self):
+        self.assertIsNone(get_field_path_error(self.RegionSerializer, 'name'))
+        self.assertIsNone(get_field_path_error(self.RegionSerializer, 'display'))
+        self.assertEqual(get_field_path_error(self.RegionSerializer, 'foo'), 'Unknown field: foo')
+
+    def test_get_fields_for_serializer(self):
+        fields = get_fields_for_serializer(self.RegionSerializer, omit=['slug'])
+        self.assertIn('name', fields)
+        self.assertNotIn('slug', fields)
+        self.assertNotIn('n', fields)
+
+
+class GetFieldsForSerializerTestCase(TestCase):
+
+    def test_include_and_omit(self):
+        self.assertNotIn('interfaces', get_fields_for_serializer(DeviceSerializer))
+        self.assertEqual(
+            get_fields_for_serializer(DeviceSerializer, fields=['id', 'name'], include=['interfaces.mtu', 'site']),
+            ('id', 'name', 'site', 'interfaces'),
+        )
+        # A dotted path omits a nested field, not the field containing it
+        self.assertEqual(
+            get_fields_for_serializer(
+                DeviceSerializer, fields=['id', 'name', 'site'], omit=['name', 'site.slug'], include=['interfaces']
+            ),
+            ('id', 'site', 'interfaces'),
+        )
+
 
 class GetViewNameTestCase(TestCase):
 
@@ -788,6 +909,93 @@ class GetPrefetchesForSerializerTestCase(TestCase):
             get_prefetches_for_serializer(ObjectPermissionSerializer),
             ['groups'],
         )
+
+
+class GetPrefetchesForIncludedFieldsTestCase(APITestCase):
+
+    @staticmethod
+    def describe(lookups):
+        return [
+            (lookup.prefetch_through, lookup.to_attr) if isinstance(lookup, Prefetch) else lookup
+            for lookup in lookups
+        ]
+
+    def test_related_objects_field(self):
+        lookups = get_prefetches_for_serializer(
+            DeviceSerializer,
+            fields=['id'],
+            include=['interfaces.ip_addresses'],
+            omit=['interfaces.cable'],
+            user=self.user,
+        )
+        self.assertEqual(self.describe(lookups), [
+            # The related objects are prefetched to their own attribute, ahead of the lookups beneath them
+            ('interfaces', '_included_interfaces'),
+            '_included_interfaces__device',
+            ('_included_interfaces__ip_addresses', '_included_ip_addresses'),
+        ])
+
+    def test_path_through_forward_relation(self):
+        lookups = get_prefetches_for_serializer(DeviceSerializer, fields=['id', 'site'], include=['site.region'])
+        self.assertEqual(self.describe(lookups), ['site', 'site__region'])
+
+    def test_declared_prefetches(self):
+        # Included objects load the lookups their own viewset declares for the fields they render, ahead of the rest
+        lookups = get_prefetches_for_serializer(SiteSerializer, fields=['id'], include=['devices'], user=self.user)
+        self.assertEqual(self.describe(lookups), [
+            ('devices', '_included_devices'),
+            '_included_devices__device_type__manufacturer',
+            '_included_devices__virtual_chassis',
+        ])
+
+        # A declared Prefetch is copied beneath the included path, keeping its class
+        declared = InterfaceViewSet.field_prefetches[('link_peers', 'link_peers_type')][0]
+        lookups = get_prefetches_for_serializer(
+            DeviceSerializer, fields=['id'], include=['interfaces.link_peers'], user=self.user
+        )
+        lookup = next(lookup for lookup in lookups if isinstance(lookup, GenericPrefetch))
+        self.assertEqual(lookup.prefetch_through, '_included_interfaces__cable__terminations__termination')
+        self.assertEqual([qs.model for qs in lookup.querysets], [qs.model for qs in declared.querysets])
+        self.assertEqual(declared.prefetch_through, 'cable__terminations__termination')
+
+    def test_restricted_to_viewable_objects(self):
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        device = create_test_device('Device 1', site=site)
+        for i, name in enumerate(('eth0', 'eth1'), start=1):
+            interface = Interface.objects.create(device=device, name=name, type='1000base-t')
+            IPAddress.objects.create(address=f'192.0.2.{i}/24', assigned_object=interface)
+
+        def get_querysets():
+            # Re-fetch the user so that its permissions are re-evaluated
+            user = User.objects.get(pk=self.user.pk)
+            lookups = get_prefetches_for_serializer(
+                DeviceSerializer, fields=['id'], include=['interfaces.ip_addresses'], user=user
+            )
+            # Clone each queryset, as copying a Prefetch (to prefix its path) leaves an empty result cache
+            return {lookup.to_attr: lookup.queryset.all() for lookup in lookups if isinstance(lookup, Prefetch)}
+
+        # Without view permission, nothing is prefetched, including beneath a related object
+        for queryset in get_querysets().values():
+            self.assertFalse(queryset.exists())
+
+        # With constrained view permission, only the permitted objects are prefetched
+        for model, name in ((Interface, 'eth1'), (IPAddress, '')):
+            obj_perm = ObjectPermission(name=f'{model.__name__} permission', actions=['view'])
+            if name:
+                obj_perm.constraints = {'name': name}
+            obj_perm.save()
+            obj_perm.users.add(self.user)
+            obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+        querysets = get_querysets()
+        self.assertEqual(list(querysets['_included_interfaces'].values_list('name', flat=True)), ['eth1'])
+        self.assertEqual(querysets['_included_ip_addresses'].count(), 2)
+
+    def test_no_user(self):
+        # Without a user to restrict them to, the objects of a RelatedObjectsField are not prefetched
+        lookups = get_prefetches_for_serializer(
+            DeviceSerializer, fields=['id', 'site'], include=['interfaces', 'site.devices']
+        )
+        self.assertEqual(lookups, ['site'])
 
 
 class _ResolvedSerializerA(Serializer):

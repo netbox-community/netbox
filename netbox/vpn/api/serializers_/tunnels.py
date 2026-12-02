@@ -1,7 +1,7 @@
 from django.contrib.contenttypes.models import ContentType
 
 from ipam.api.serializers_.ip import IPAddressSerializer
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField
+from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import NetBoxModelSerializer, OrganizationalModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -62,6 +62,9 @@ class TunnelSerializer(PrimaryModelSerializer):
     # Related object counts
     terminations_count = RelatedObjectCountField('terminations')
 
+    # Related objects (rendered only on request)
+    terminations = RelatedObjectsField('terminations')
+
     class Meta:
         model = Tunnel
         fields = (
@@ -70,6 +73,7 @@ class TunnelSerializer(PrimaryModelSerializer):
             'last_updated', 'terminations_count',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+        optional_fields = ('terminations',)
 
 
 class TunnelTerminationSerializer(NetBoxModelSerializer):

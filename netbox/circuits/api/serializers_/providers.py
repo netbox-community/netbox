@@ -3,7 +3,7 @@ from rest_framework import serializers
 from circuits.models import Provider, ProviderAccount, ProviderNetwork
 from ipam.api.serializers_.asns import ASNSerializer
 from ipam.models import ASN
-from netbox.api.fields import RelatedObjectCountField, SerializedPKRelatedField
+from netbox.api.fields import RelatedObjectCountField, RelatedObjectsField, SerializedPKRelatedField
 from netbox.api.serializers import PrimaryModelSerializer
 
 from .nested import NestedProviderAccountSerializer
@@ -33,6 +33,9 @@ class ProviderSerializer(PrimaryModelSerializer):
     # Related object counts
     circuit_count = RelatedObjectCountField('circuits')
 
+    # Related objects (rendered only on request)
+    circuits = RelatedObjectsField('circuits')
+
     class Meta:
         model = Provider
         fields = [
@@ -40,6 +43,7 @@ class ProviderSerializer(PrimaryModelSerializer):
             'asns', 'tags', 'custom_fields', 'created', 'last_updated', 'circuit_count',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'slug', 'description', 'circuit_count')
+        optional_fields = ('circuits',)
 
 
 class ProviderAccountSerializer(PrimaryModelSerializer):

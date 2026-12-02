@@ -1,7 +1,9 @@
 from functools import cached_property
 
-from django.core.exceptions import ObjectDoesNotExist
+from django.contrib.contenttypes.fields import GenericRelation
+from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
 from django.db.backends.postgresql.psycopg_any import NumericRange
+from django.db.models.fields.related_descriptors import ReverseManyToOneDescriptor
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
@@ -20,8 +22,37 @@ __all__ = (
     'IPNetworkSerializer',
     'IntegerRangeSerializer',
     'RelatedObjectCountField',
+    'RelatedObjectsField',
     'SerializedPKRelatedField',
 )
+
+
+class FieldSelectionMixin:
+    """
+    Holds the fields to include or omit beneath a field which renders related objects through a nested serializer.
+    """
+    _include = None
+    _omit = None
+
+    def select_fields(self, include=None, omit=None):
+        """Add trees of field paths to include in or omit from the nested serializer (see parse_field_paths())."""
+        self._include = merge_field_trees(self._include, include)
+        self._omit = merge_field_trees(self._omit, omit)
+
+    def _get_nested_serializer(self, serializer_class, **kwargs):
+        serializer = serializer_class(context={'request': self.context.get('request')}, **kwargs)
+        if self._include or self._omit:
+            serializer.select_fields(include=self._include, omit=self._omit)
+        return serializer
+
+
+def merge_field_trees(*trees):
+    """Merge trees of field paths (see parse_field_paths())."""
+    merged = {}
+    for tree in trees:
+        for name, subtree in (tree or {}).items():
+            merged[name] = merge_field_trees(merged.get(name), subtree)
+    return merged
 
 
 class ChoiceField(serializers.Field):
@@ -136,7 +167,7 @@ class IPNetworkSerializer(serializers.Serializer):
         return IPNetwork(value)
 
 
-class SerializedPKRelatedField(PrimaryKeyRelatedField):
+class SerializedPKRelatedField(FieldSelectionMixin, PrimaryKeyRelatedField):
     """
     Extends PrimaryKeyRelatedField to return a serialized object on read. This is useful for representing related
     objects in a ManyToManyField while still allowing a set of primary keys to be written.
@@ -151,7 +182,7 @@ class SerializedPKRelatedField(PrimaryKeyRelatedField):
     # One per field instance, which DRF copies for every serializer instance
     @cached_property
     def _nested_serializer(self):
-        return self.serializer(nested=self.nested, context={'request': self.context['request']})
+        return self._get_nested_serializer(self.serializer, nested=self.nested)
 
     def to_representation(self, value):
         return self._nested_serializer.to_representation(value)
@@ -180,6 +211,60 @@ class RelatedObjectCountField(serializers.ReadOnlyField):
             return get_attribute(instance, self.source_attrs)
         except (AttributeError, KeyError):
             return get_attribute(instance, self.fallback_source.split('.'))
+
+
+class RelatedObjectsField(FieldSelectionMixin, serializers.Field):
+    """
+    Represents the objects of a reverse relation (e.g. the interfaces of a device) as a read-only list of their nested
+    representations. Declare it in the serializer's Meta.optional_fields, so that it is rendered only when requested.
+    The list includes only the objects the requesting user is permitted to view.
+
+    :param relation: The name of a reverse relation, a many-to-many field, or a GenericRelation
+    """
+    def __init__(self, relation, **kwargs):
+        self.relation = relation
+        kwargs['read_only'] = True
+        super().__init__(**kwargs)
+
+    @property
+    def to_attr(self):
+        """The attribute to which get_prefetches_for_serializer() prefetches the permitted objects."""
+        return f'_included_{self.relation}'
+
+    def get_related_model(self, model):
+        # Covers reverse many-to-one and many-to-many relations, many-to-many fields, and GenericRelations
+        descriptor = getattr(model, self.relation, None)
+        if not isinstance(descriptor, ReverseManyToOneDescriptor):
+            raise ImproperlyConfigured(
+                f"RelatedObjectsField requires a reverse relation, a many-to-many field, or a GenericRelation; "
+                f"{model.__name__}.{self.relation} is none of these."
+            )
+        # A field declared on this model (rather than on the related one) points to the related model
+        if isinstance(descriptor.field, GenericRelation) or not getattr(descriptor, 'reverse', True):
+            return descriptor.field.related_model
+        return descriptor.field.model
+
+    def get_serializer_class(self, model):
+        # Resolved lazily to avoid circular imports between serializer modules
+        from utilities.api import get_serializer_for_model
+        return get_serializer_for_model(self.get_related_model(model))
+
+    @cached_property
+    def _nested_serializer(self):
+        return self._get_nested_serializer(self.get_serializer_class(self.parent.Meta.model), nested=True)
+
+    def get_attribute(self, instance):
+        try:
+            return getattr(instance, self.to_attr)
+        except AttributeError:
+            # Not prefetched
+            queryset = getattr(instance, self.relation).all()
+            if request := self.context.get('request'):
+                queryset = queryset.restrict(request.user, 'view')
+            return queryset
+
+    def to_representation(self, value):
+        return [self._nested_serializer.to_representation(obj) for obj in value]
 
 
 class IntegerRangeSerializer(serializers.Serializer):

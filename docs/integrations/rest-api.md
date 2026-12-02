@@ -256,7 +256,7 @@ GET /api/dcim/sites/?omit=circuit_count,device_count,virtualmachine_count
 Strategic use of the `fields` and `omit` parameters can drastically improve REST API performance, as the exclusion of fields which reference related objects reduces the number and complexity of underlying database queries needed to generate the response.
 
 !!! note
-    The `fields` and `omit` parameters should be considered mutually exclusive. If both are passed, `fields` takes precedence.
+    The `fields` and `omit` parameters should be considered mutually exclusive. If both are passed, `fields` takes precedence. (This doesn't apply to [dotted paths](#including-additional-fields) passed to `omit`.)
 
 #### Brief Format
 
@@ -335,6 +335,75 @@ GET /api/ipam/prefixes/13980/?brief=true
 ```
 
 The brief format is supported for both lists and individual objects.
+
+### Including Additional Fields
+
+!!! info "This feature was introduced in NetBox v4.8."
+
+Some fields are not included in a response by default. These are mostly lists of related child objects, such as the interfaces assigned to a device. Use the `include` parameter to add them:
+
+```no-highlight
+GET /api/dcim/devices/123/?include=interfaces,console_ports
+```
+
+Each included object is shown in its brief format. An included list contains every related object you have permission to view, in the default order for that type of object. It isn't paginated, and it can't be filtered: to do either, query the related object's endpoint (e.g. `/api/dcim/interfaces/?device_id=123`) instead. Like other fields, an optional field can also be named in the `fields` parameter.
+
+`include` can be combined with `fields`, `omit`, or `brief`, and adds to the fields those select. For example, the following request returns a few fields for each interface on a device, along with its assigned IP addresses:
+
+```no-highlight
+GET /api/dcim/interfaces/?device_id=123&fields=id,name,type,enabled&include=ip_addresses
+```
+
+#### Nested Objects
+
+The `include` and `omit` parameters also accept dotted paths, which add fields to or remove them from nested objects (related objects shown within the parent object). For example:
+
+* `include=interfaces.ip_addresses` includes the IP addresses assigned to each interface
+* `include=interfaces.mtu` adds `mtu` to each interface
+* `omit=interfaces.device` removes the parent device from each interface
+* `include=site.region` adds `region` to a device's site, and `omit=site.slug` removes its slug
+
+```no-highlight
+GET /api/dcim/devices/123/?include=interfaces.mtu,interfaces.ip_addresses&omit=interfaces.device
+```
+
+```json
+{
+    "id": 123,
+    "name": "dist-router-1",
+    ...
+    "interfaces": [
+        {
+            "id": 4011,
+            "url": "https://netbox.example.com/api/dcim/interfaces/4011/",
+            "display": "et-0/0/0",
+            "name": "et-0/0/0",
+            "description": "",
+            "cable": null,
+            "_occupied": false,
+            "mtu": 9216,
+            "ip_addresses": [
+                {
+                    "id": 812,
+                    "url": "https://netbox.example.com/api/ipam/ip-addresses/812/",
+                    "display": "10.0.0.1/31",
+                    "family": {"value": 4, "label": "IPv4"},
+                    "address": "10.0.0.1/31",
+                    "description": ""
+                }
+            ]
+        },
+        ...
+    ]
+}
+```
+
+A path also includes the fields along it: `include=interfaces.ip_addresses` includes `interfaces` as well. Paths are limited to three segments (e.g. `interfaces.ip_addresses.vrf`). They can't pass through generic relations (such as an IP address's `assigned_object`) or other fields which don't represent a single type of object. Related object counts (such as a site's `device_count`) aren't available on nested objects.
+
+An invalid path passed to `include`, or a dotted path passed to `omit`, returns a 400 response naming it. (Unrecognized field names passed to `fields` or `omit` are ignored.)
+
+!!! note
+    `include` applies to the REST API responses for listing, retrieving, creating, and updating objects, including the results stored for [background requests](#background-processing). It doesn't affect export templates, the data sent by event rules and webhooks, or change records.
 
 ## Pagination
 

@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from dcim.choices import *
 from dcim.models import DeviceType, ModuleBayType, ModuleType, ModuleTypeProfile
-from netbox.api.fields import AttributesField, ChoiceField, SerializedPKRelatedField
+from netbox.api.fields import AttributesField, ChoiceField, RelatedObjectsField, SerializedPKRelatedField
 from netbox.api.serializers import PrimaryModelSerializer
 from netbox.choices import *
 
@@ -52,6 +52,20 @@ class DeviceTypeSerializer(PrimaryModelSerializer):
     inventory_item_template_count = serializers.IntegerField(read_only=True)
     device_count = serializers.IntegerField(read_only=True)
 
+    # Related objects (rendered only on request)
+    console_port_templates = RelatedObjectsField('consoleporttemplates')
+    console_server_port_templates = RelatedObjectsField('consoleserverporttemplates')
+    power_port_templates = RelatedObjectsField('powerporttemplates')
+    power_outlet_templates = RelatedObjectsField('poweroutlettemplates')
+    cooling_intake_templates = RelatedObjectsField('coolingintaketemplates')
+    cooling_outflow_templates = RelatedObjectsField('coolingoutflowtemplates')
+    interface_templates = RelatedObjectsField('interfacetemplates')
+    front_port_templates = RelatedObjectsField('frontporttemplates')
+    rear_port_templates = RelatedObjectsField('rearporttemplates')
+    device_bay_templates = RelatedObjectsField('devicebaytemplates')
+    module_bay_templates = RelatedObjectsField('modulebaytemplates')
+    inventory_item_templates = RelatedObjectsField('inventoryitemtemplates')
+
     class Meta:
         model = DeviceType
         fields = [
@@ -66,6 +80,11 @@ class DeviceTypeSerializer(PrimaryModelSerializer):
             'module_bay_template_count', 'inventory_item_template_count',
         ]
         brief_fields = ('id', 'url', 'display', 'manufacturer', 'model', 'slug', 'description', 'device_count')
+        optional_fields = (
+            'console_port_templates', 'console_server_port_templates', 'power_port_templates', 'power_outlet_templates',
+            'cooling_intake_templates', 'cooling_outflow_templates', 'interface_templates', 'front_port_templates',
+            'rear_port_templates', 'device_bay_templates', 'module_bay_templates', 'inventory_item_templates',
+        )
 
 
 class ModuleBayTypeSerializer(PrimaryModelSerializer):
@@ -145,6 +164,18 @@ class ModuleTypeSerializer(PrimaryModelSerializer):
     rear_port_template_count = serializers.IntegerField(read_only=True)
     module_bay_template_count = serializers.IntegerField(read_only=True)
 
+    # Related objects (rendered only on request)
+    console_port_templates = RelatedObjectsField('consoleporttemplates')
+    console_server_port_templates = RelatedObjectsField('consoleserverporttemplates')
+    power_port_templates = RelatedObjectsField('powerporttemplates')
+    power_outlet_templates = RelatedObjectsField('poweroutlettemplates')
+    cooling_intake_templates = RelatedObjectsField('coolingintaketemplates')
+    cooling_outflow_templates = RelatedObjectsField('coolingoutflowtemplates')
+    interface_templates = RelatedObjectsField('interfacetemplates')
+    front_port_templates = RelatedObjectsField('frontporttemplates')
+    rear_port_templates = RelatedObjectsField('rearporttemplates')
+    module_bay_templates = RelatedObjectsField('modulebaytemplates')
+
     class Meta:
         model = ModuleType
         fields = [
@@ -157,3 +188,8 @@ class ModuleTypeSerializer(PrimaryModelSerializer):
             'front_port_template_count', 'rear_port_template_count', 'module_bay_template_count',
         ]
         brief_fields = ('id', 'url', 'display', 'profile', 'manufacturer', 'model', 'description', 'module_count')
+        optional_fields = (
+            'console_port_templates', 'console_server_port_templates', 'power_port_templates', 'power_outlet_templates',
+            'cooling_intake_templates', 'cooling_outflow_templates', 'interface_templates', 'front_port_templates',
+            'rear_port_templates', 'module_bay_templates',
+        )

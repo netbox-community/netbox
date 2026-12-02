@@ -14,7 +14,7 @@ from ipam.api.serializers_.ip import IPAddressSerializer
 from ipam.api.serializers_.vlans import VLANSerializer, VLANTranslationPolicySerializer
 from ipam.api.serializers_.vrfs import VRFSerializer
 from ipam.models import VLAN
-from netbox.api.fields import ChoiceField, RelatedObjectCountField, SerializedPKRelatedField
+from netbox.api.fields import ChoiceField, RelatedObjectCountField, RelatedObjectsField, SerializedPKRelatedField
 from netbox.api.serializers import NetBoxModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
 from users.api.serializers_.mixins import OwnerMixin
@@ -84,6 +84,11 @@ class VirtualMachineSerializer(PrimaryModelSerializer):
     interface_count = serializers.IntegerField(read_only=True)
     virtual_disk_count = serializers.IntegerField(read_only=True)
 
+    # Related objects (rendered only on request)
+    interfaces = RelatedObjectsField('interfaces')
+    virtual_disks = RelatedObjectsField('virtualdisks')
+    services = RelatedObjectsField('services')
+
     class Meta:
         model = VirtualMachine
         fields = [
@@ -94,6 +99,7 @@ class VirtualMachineSerializer(PrimaryModelSerializer):
             'config_context',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+        optional_fields = ('interfaces', 'virtual_disks', 'services')
 
     @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_config_context(self, obj):
@@ -138,6 +144,9 @@ class VMInterfaceSerializer(MACAddressShortcutMixin, OwnerMixin, NetBoxModelSeri
     primary_mac_address = MACAddressSerializer(nested=True, required=False, allow_null=True)
     mac_addresses = MACAddressSerializer(many=True, nested=True, read_only=True, allow_null=True)
 
+    # Related objects (rendered only on request)
+    ip_addresses = RelatedObjectsField('ip_addresses')
+
     class Meta:
         model = VMInterface
         fields = [
@@ -147,6 +156,7 @@ class VMInterfaceSerializer(MACAddressShortcutMixin, OwnerMixin, NetBoxModelSeri
             'custom_fields', 'created', 'last_updated', 'count_ipaddresses', 'count_fhrp_groups',
         ]
         brief_fields = ('id', 'url', 'display', 'virtual_machine', 'name', 'description')
+        optional_fields = ('ip_addresses',)
 
     def validate(self, data):
         # Pop mac_address before model validation — it's a cached_property, not a model field.

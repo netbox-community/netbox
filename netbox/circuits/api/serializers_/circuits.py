@@ -15,7 +15,7 @@ from circuits.models import (
 )
 from dcim.api.serializers_.cables import CabledObjectSerializer
 from dcim.api.serializers_.device_components import InterfaceSerializer
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField
+from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
     NetBoxModelSerializer,
@@ -113,6 +113,9 @@ class CircuitSerializer(PrimaryModelSerializer):
     termination_z = CircuitCircuitTerminationSerializer(read_only=True, allow_null=True)
     assignments = CircuitGroupAssignmentSerializer_(source='group_assignments', nested=True, many=True, read_only=True)
 
+    # Related objects (rendered only on request)
+    terminations = RelatedObjectsField('terminations')
+
     class Meta:
         model = Circuit
         fields = [
@@ -122,6 +125,7 @@ class CircuitSerializer(PrimaryModelSerializer):
             'assignments',
         ]
         brief_fields = ('id', 'url', 'display', 'provider', 'cid', 'description')
+        optional_fields = ('terminations',)
 
 
 class CircuitTerminationSerializer(NetBoxModelSerializer, CabledObjectSerializer):

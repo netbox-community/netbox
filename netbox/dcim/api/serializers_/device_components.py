@@ -25,7 +25,13 @@ from dcim.models import (
 from ipam.api.serializers_.vlans import VLANSerializer, VLANTranslationPolicySerializer
 from ipam.api.serializers_.vrfs import VRFSerializer
 from ipam.models import VLAN
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, SerializedPKRelatedField
+from netbox.api.fields import (
+    ChoiceField,
+    ContentTypeField,
+    RelatedObjectCountField,
+    RelatedObjectsField,
+    SerializedPKRelatedField,
+)
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import NetBoxModelSerializer
 from netbox.choices import DiameterUnitChoices, FlowRateUnitChoices
@@ -354,6 +360,11 @@ class InterfaceSerializer(
     mac_addresses = MACAddressSerializer(many=True, nested=True, read_only=True, allow_null=True)
     wwn = serializers.CharField(required=False, default=None, allow_blank=True, allow_null=True)
 
+    # Related objects (rendered only on request)
+    ip_addresses = RelatedObjectsField('ip_addresses')
+    child_interfaces = RelatedObjectsField('child_interfaces')
+    member_interfaces = RelatedObjectsField('member_interfaces')
+
     class Meta:
         model = Interface
         fields = [
@@ -368,6 +379,7 @@ class InterfaceSerializer(
             'count_ipaddresses', 'count_fhrp_groups', '_occupied',
         ]
         brief_fields = ('id', 'url', 'display', 'device', 'name', 'description', 'cable', '_occupied')
+        optional_fields = ('ip_addresses', 'child_interfaces', 'member_interfaces')
 
     def validate(self, data):
         # Pop mac_address before model validation — it's a cached_property, not a model field,

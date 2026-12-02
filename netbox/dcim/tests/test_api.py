@@ -183,7 +183,12 @@ class Mixins:
                 paths = [self.lookup_path(lookup) for lookup in lookups]
                 self.assertEqual(paths[:len(expected)], [self.lookup_path(lookup) for lookup in expected], paths)
                 self.assertTrue(all(a is b for a, b in zip(lookups, expected)), paths)
-                tail = [lookup for lookup in lookups[len(expected):] if any(lookup is d for d in declared)]
+                # A declared string can be the very object a dynamic lookup names (Python interns identifier-like
+                # strings, e.g. 'virtual_chassis'), so only Prefetch objects can be told apart by identity
+                tail = [
+                    lookup for lookup in lookups[len(expected):]
+                    if not isinstance(lookup, str) and any(lookup is d for d in declared)
+                ]
                 self.assertFalse(tail, paths)
 
         def test_list_objects_field_prefetches(self):
@@ -2874,7 +2879,7 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         'omit=parent_device', 'fields=id,parent_device&omit=parent_device', 'brief=1&omit=display',
         'brief=1&fields=id,config_context',
     )
-    eager_prefetches = ('device_type__manufacturer', 'parent_bay')
+    eager_prefetches = ('device_type__manufacturer', 'virtual_chassis', 'parent_bay')
     brief_fields = ['description', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'status': 'failed',
@@ -3726,16 +3731,17 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         """List and detail responses carry the declared prefetches of exactly the fields they include."""
         self.add_permissions('dcim.view_device')
         manufacturer = list(DeviceViewSet.field_prefetches[('display', 'config_context')])
+        virtual_chassis = list(DeviceViewSet.field_prefetches[('display',)])
         parent = list(DeviceViewSet.field_prefetches[('parent_device',)])
         # fields takes precedence over omit, and both over brief
         cases = {
-            '': manufacturer + parent,
-            'brief=1': manufacturer,
+            '': manufacturer + virtual_chassis + parent,
+            'brief=1': manufacturer + virtual_chassis,
             'fields=id,name': [],
-            'fields=id,display': manufacturer,
+            'fields=id,display': manufacturer + virtual_chassis,
             'fields=id,config_context': manufacturer,
             'fields=id,parent_device': parent,
-            'omit=parent_device': manufacturer,
+            'omit=parent_device': manufacturer + virtual_chassis,
             'fields=id,parent_device&omit=parent_device': parent,
             'brief=1&omit=display': manufacturer + parent,
             'brief=1&fields=id': [],

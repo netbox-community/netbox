@@ -52,9 +52,7 @@ class ConfigContextQuerySetMixin:
         # Writes, custom actions and export templates read the cache outside the serializer
         if self.action not in ('list', 'retrieve') or 'export' in self.request.query_params:
             return False
-        fields = set(self.field_kwargs.get('fields') or self.get_serializer_class().Meta.fields)
-        fields.difference_update(self.field_kwargs.get('omit') or ())
-        return 'config_context' not in fields
+        return 'config_context' not in self.response_fields
 
 
 class ConfigTemplateRenderMixin:

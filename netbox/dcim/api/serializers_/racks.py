@@ -6,7 +6,7 @@ from rest_framework import serializers
 from dcim.choices import *
 from dcim.constants import *
 from dcim.models import Rack, RackGroup, RackReservation, RackRole, RackType
-from netbox.api.fields import ChoiceField, RelatedObjectCountField
+from netbox.api.fields import ChoiceField, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.serializers import OrganizationalModelSerializer, PrimaryModelSerializer
 from netbox.choices import *
 from netbox.config import ConfigItem
@@ -156,6 +156,10 @@ class RackSerializer(RackBaseSerializer):
     device_count = RelatedObjectCountField('devices')
     powerfeed_count = RelatedObjectCountField('powerfeeds')
 
+    # Related objects (rendered only on request)
+    devices = RelatedObjectsField('devices')
+    reservations = RelatedObjectsField('reservations')
+
     class Meta:
         model = Rack
         fields = [
@@ -167,6 +171,7 @@ class RackSerializer(RackBaseSerializer):
             'powerfeed_count',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description', 'device_count')
+        optional_fields = ('devices', 'reservations')
 
 
 class RackReservationSerializer(PrimaryModelSerializer):

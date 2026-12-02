@@ -9,13 +9,19 @@ from django.db.models import ProtectedError, RestrictedError
 from rest_framework import mixins as drf_mixins
 from rest_framework import status
 from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.exceptions import ValidationError as APIValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from netbox.api.fields import RelatedObjectCountField
 from netbox.api.serializers.features import ChangeLogMessageSerializer
-from utilities.api import get_annotations_for_serializer, get_fields_for_serializer, get_prefetches_for_serializer
+from utilities.api import (
+    get_annotations_for_serializer,
+    get_field_path_error,
+    get_fields_for_serializer,
+    get_prefetches_for_serializer,
+)
 from utilities.error_handlers import get_viewable_protected_objects
 from utilities.exceptions import AbortRequest, PreconditionFailed
 from utilities.query import reapply_model_ordering
@@ -106,6 +112,9 @@ class BaseViewSet(GenericViewSet):
             if action := HTTP_ACTIONS[request.method]:
                 self.queryset = self.queryset.restrict(request.user, action)
 
+        # Reject invalid field paths only once the request is permitted
+        self.validate_field_paths()
+
     def initialize_request(self, request, *args, **kwargs):
 
         # Annotate whether brief mode is active
@@ -122,7 +131,7 @@ class BaseViewSet(GenericViewSet):
             qs = qs.prefetch_related(*prefetch)
 
         # Dynamically resolve prefetches for included serializer fields and attach them to the queryset
-        if prefetch := get_prefetches_for_serializer(serializer_class, **self.field_kwargs):
+        if prefetch := get_prefetches_for_serializer(serializer_class, **self.field_kwargs, user=self.request.user):
             qs = qs.prefetch_related(*prefetch)
 
         # Dynamically resolve annotations for RelatedObjectCountFields on the serializer and attach them to the queryset
@@ -158,21 +167,49 @@ class BaseViewSet(GenericViewSet):
     @cached_property
     def field_kwargs(self):
         """Return a dictionary of keyword arguments to be passed when instantiating the serializer."""
-        # An explicit list of fields was requested
-        if requested_fields := self.request.query_params.get('fields'):
-            return {'fields': requested_fields.split(',')}
+        serializer_class = self.get_serializer_class()
+        params = self.request.query_params
+        include = [path for path in params.get('include', '').split(',') if path]
+        omit = [path for path in params.get('omit', '').split(',') if path]
+        nested_omit = [path for path in omit if '.' in path]
+        kwargs = {}
 
-        # An explicit list of fields to omit was requested
-        if omit_fields := self.request.query_params.get('omit'):
-            return {'omit': omit_fields.split(',')}
+        # An explicit list of fields was requested; it takes precedence over any top-level fields to omit
+        if requested_fields := params.get('fields'):
+            kwargs['fields'] = requested_fields.split(',')
+            omit = nested_omit
 
-        # Brief mode has been enabled for this request
-        if self.brief:
-            serializer_class = self.get_serializer_class()
+        # Brief mode has been enabled for this request, and no top-level fields are to be omitted
+        elif self.brief and len(omit) == len(nested_omit):
             if brief_fields := getattr(serializer_class.Meta, 'brief_fields', None):
-                return {'fields': brief_fields}
+                kwargs['fields'] = brief_fields
 
-        return {}
+        if omit:
+            kwargs['omit'] = omit
+        if include:
+            kwargs['include'] = include
+
+        return kwargs
+
+    def validate_field_paths(self):
+        """
+        Raise a ValidationError naming any invalid path to include or omit. (Unrecognized top-level names to omit
+        are ignored.)
+        """
+        params = self.request.query_params
+        if not params.get('include') and '.' not in params.get('omit', ''):
+            return
+        serializer_class = self.get_serializer_class()
+        errors = {}
+        for param, paths in (
+            ('include', self.field_kwargs.get('include', ())),
+            ('omit', [path for path in self.field_kwargs.get('omit', ()) if '.' in path]),
+        ):
+            for path in paths:
+                if error := get_field_path_error(serializer_class, path):
+                    errors.setdefault(param, []).append(f'{path}: {error}')
+        if errors:
+            raise APIValidationError(errors)
 
     @cached_property
     def response_fields(self):

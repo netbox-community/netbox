@@ -2,7 +2,7 @@ from django.contrib.contenttypes.models import ContentType
 from rest_framework import serializers
 
 from dcim.constants import LOCATION_SCOPE_TYPES
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField
+from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import OrganizationalModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -72,6 +72,10 @@ class ClusterSerializer(PrimaryModelSerializer):
     device_count = RelatedObjectCountField('devices')
     virtualmachine_count = RelatedObjectCountField('virtual_machines')
 
+    # Related objects (rendered only on request)
+    devices = RelatedObjectsField('devices')
+    virtual_machines = RelatedObjectsField('virtual_machines')
+
     class Meta:
         model = Cluster
         fields = [
@@ -80,3 +84,4 @@ class ClusterSerializer(PrimaryModelSerializer):
             'device_count', 'virtualmachine_count', 'allocated_vcpus', 'allocated_memory', 'allocated_disk'
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description', 'virtualmachine_count')
+        optional_fields = ('devices', 'virtual_machines')
