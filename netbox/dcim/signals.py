@@ -503,4 +503,11 @@ def clear_primary_mac_address(instance, using, origin=None, **kwargs):
         if interface := model.objects.using(using).filter(primary_mac_address=instance.pk).first():
             interface.snapshot()
             interface.primary_mac_address = None
-            interface.save(using=using, update_fields=release_update_fields(interface, ['primary_mac_address']))
+            # Prevent recreation of a concurrently deleted interface without aborting the deletion transaction
+            try:
+                with transaction.atomic(using=using):
+                    interface.save(
+                        using=using, update_fields=release_update_fields(interface, ['primary_mac_address'])
+                    )
+            except model.NotUpdated:
+                continue

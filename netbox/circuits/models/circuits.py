@@ -3,7 +3,7 @@ from itertools import batched
 from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
@@ -454,7 +454,12 @@ class CircuitTermination(
                     if getattr(circuit, f'{name}_id') in pks
                 }
                 if fields:
-                    _set_circuit_terminations(circuit, fields, using=collector.using)
+                    # Prevent recreation of a concurrently deleted circuit without aborting the deletion transaction
+                    try:
+                        with transaction.atomic(using=collector.using):
+                            _set_circuit_terminations(circuit, fields, using=collector.using)
+                    except Circuit.NotUpdated:
+                        continue
                     collector.update_collected(circuit, fields)
 
     def cache_related_objects(self):

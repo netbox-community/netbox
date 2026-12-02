@@ -1439,8 +1439,10 @@ class VirtualChassis(PrimaryModel):
         except Exception:
             # The deletion was rolled back, so the virtual chassis still has its master
             self.master = master
-            self.__dict__.pop('_pre_release_state', None)
             raise
+        finally:
+            # The copy must not outlive this deletion on an instance which is reused
+            self.__dict__.pop('_pre_release_state', None)
 
 
 class VirtualDeviceContext(PrimaryModel):
@@ -1631,7 +1633,13 @@ class MACAddress(PrimaryModel):
             for interface in model.objects.using(collector.using).filter(primary_mac_address__in=pks):
                 interface.snapshot()
                 interface.primary_mac_address = None
-                interface.save(
-                    using=collector.using, update_fields=release_update_fields(interface, ['primary_mac_address'])
-                )
+                # Prevent recreation of concurrently deleted interfaces without aborting the deletion transaction
+                try:
+                    with transaction.atomic(using=collector.using):
+                        interface.save(
+                            using=collector.using,
+                            update_fields=release_update_fields(interface, ['primary_mac_address']),
+                        )
+                except model.NotUpdated:
+                    continue
                 collector.update_collected(interface, ['primary_mac_address'])

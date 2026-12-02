@@ -568,6 +568,46 @@ class ChangeLogReplayTestCase(TestCase):
         self.assertEqual(device.last_updated, last_updated)
         self.assertFalse(hasattr(device, '_pre_release_state'))
 
+    def test_reused_instance_delete_event_describes_the_new_object(self):
+        """An instance deleted, saved again as a new object and deleted again is described as the new object."""
+        device, _ = self._create_device_ip('primary_ip4')
+        device = Device.objects.get(pk=device.pk)
+        self._record(device.delete)
+        self.assertFalse(hasattr(device, '_pre_release_state'))
+
+        device.save()
+        interface = Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        ip = IPAddress.objects.create(address='192.0.2.2/24', assigned_object=interface)
+        device.primary_ip4 = ip
+        device.save()
+        pk = device.pk
+        request = RequestFactory().get(reverse('home'))
+        request.id = uuid.uuid4()
+        request.user = self.user
+
+        with event_tracking(request), patch('netbox.context_managers.flush_events'):
+            device.delete()
+            event = events_queue.get()[f'dcim.device:{pk}']
+
+        self.assertEqual(event['data']['id'], pk)
+        self.assertEqual(event['data']['primary_ip4']['id'], ip.pk)
+
+    def test_primary_mac_delete_tolerates_concurrently_deleted_interface(self):
+        _, mac = self._create_primary_mac()
+
+        with patch.object(Interface, 'save', side_effect=Interface.NotUpdated):
+            self._record(lambda: MACAddress.objects.get(pk=mac.pk).delete())
+
+        self.assertFalse(MACAddress.objects.filter(pk=mac.pk).exists())
+
+    def test_circuit_termination_delete_tolerates_concurrently_deleted_circuit(self):
+        _, termination = self._create_circuit()
+
+        with patch.object(Circuit, 'save', side_effect=Circuit.NotUpdated):
+            self._record(lambda: CircuitTermination.objects.get(pk=termination.pk).delete())
+
+        self.assertFalse(CircuitTermination.objects.filter(pk=termination.pk).exists())
+
     def test_primary_mac_delete_event_describes_it_as_primary(self):
         _, mac = self._create_primary_mac()
         request = RequestFactory().get(reverse('home'))

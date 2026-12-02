@@ -202,7 +202,7 @@ class CustomCollector(Collector):
                             run_protection_rules(instance)
                         clear_references(instances, self)
 
-                return super().delete()
+                result = super().delete()
             except Exception:
                 # The releases were rolled back, so the collected instances hold their references again
                 for collected in self._collected_by_pk.values():
@@ -210,6 +210,12 @@ class CustomCollector(Collector):
                         if (state := instance.__dict__.pop('_pre_release_state', None)) is not None:
                             instance.__dict__.update({k: v for k, v in state.__dict__.items() if k != '_state'})
                 raise
+
+        # The copies described the deleted objects, and must not outlive them on instances which are reused
+        for collected in self._collected_by_pk.values():
+            for instance in collected.values():
+                instance.__dict__.pop('_pre_release_state', None)
+        return result
 
 
 class DeleteMixin:
