@@ -686,7 +686,6 @@ class LocationListView(generic.ObjectListView):
 
 @register_model_view(Location)
 class LocationView(GetRelatedModelsMixin, generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = Location.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -993,7 +992,6 @@ class RackTypeListView(generic.ObjectListView):
 
 @register_model_view(RackType)
 class RackTypeView(GetRelatedModelsMixin, generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = RackType.objects.all()
     layout = layout.SimpleLayout(
         left_panels=[
@@ -1283,7 +1281,6 @@ class RackReservationListView(generic.ObjectListView):
 
 @register_model_view(RackReservation)
 class RackReservationView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = RackReservation.objects.annotate(
         unit_count=Func('units', function='CARDINALITY', output_field=IntegerField())
     )
@@ -1750,7 +1747,6 @@ class ModuleBayTypeListView(generic.ObjectListView):
 
 @register_model_view(ModuleBayType)
 class ModuleBayTypeView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = ModuleBayType.objects.all()
     layout = layout.SimpleLayout(
         left_panels=[
@@ -1825,7 +1821,6 @@ class ModuleTypeProfileListView(generic.ObjectListView):
 
 @register_model_view(ModuleTypeProfile)
 class ModuleTypeProfileView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = ModuleTypeProfile.objects.all()
     layout = layout.SimpleLayout(
         left_panels=[
@@ -3440,7 +3435,6 @@ class ConsolePortListView(generic.ObjectListView):
 
 @register_model_view(ConsolePort)
 class ConsolePortView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = ConsolePort.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -3538,7 +3532,6 @@ class ConsoleServerPortListView(generic.ObjectListView):
 
 @register_model_view(ConsoleServerPort)
 class ConsoleServerPortView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = ConsoleServerPort.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -3632,7 +3625,6 @@ class PowerPortListView(generic.ObjectListView):
 
 @register_model_view(PowerPort)
 class PowerPortView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = PowerPort.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -3725,7 +3717,6 @@ class PowerOutletListView(generic.ObjectListView):
 
 @register_model_view(PowerOutlet)
 class PowerOutletView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = PowerOutlet.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -3818,7 +3809,6 @@ class CoolingIntakeListView(generic.ObjectListView):
 @register_model_view(CoolingIntake)
 class CoolingIntakeView(generic.ObjectView):
     queryset = CoolingIntake.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         breadcrumbs=[
             Breadcrumb('device', url=object_view_url('dcim:device_coolingintakes')),
@@ -3895,7 +3885,6 @@ class CoolingOutflowListView(generic.ObjectListView):
 @register_model_view(CoolingOutflow)
 class CoolingOutflowView(generic.ObjectView):
     queryset = CoolingOutflow.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         breadcrumbs=[
             Breadcrumb('device', url=object_view_url('dcim:device_coolingoutflows')),
@@ -4166,7 +4155,6 @@ class FrontPortListView(generic.ObjectListView):
 
 @register_model_view(FrontPort)
 class FrontPortView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = FrontPort.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -4274,7 +4262,6 @@ class RearPortListView(generic.ObjectListView):
 
 @register_model_view(RearPort)
 class RearPortView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = RearPort.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -4380,7 +4367,6 @@ class ModuleBayListView(generic.ObjectListView):
 
 @register_model_view(ModuleBay)
 class ModuleBayView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = ModuleBay.objects.prefetch_related(
         'module_bay_types',
         'installed_module__module_type__module_bay_types',
@@ -4513,7 +4499,6 @@ class DeviceBayListView(generic.ObjectListView):
 
 @register_model_view(DeviceBay)
 class DeviceBayView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = DeviceBay.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -4671,7 +4656,6 @@ class InventoryItemListView(generic.ObjectListView):
 
 @register_model_view(InventoryItem)
 class InventoryItemView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = InventoryItem.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -4767,7 +4751,6 @@ class InventoryItemRoleListView(generic.ObjectListView):
 @register_model_view(InventoryItemRole)
 class InventoryItemRoleView(GetRelatedModelsMixin, generic.ObjectView):
     queryset = InventoryItemRole.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.InventoryItemRolePanel(),
@@ -5038,7 +5021,6 @@ class CableListView(generic.ObjectListView):
 @register_model_view(Cable)
 class CableView(generic.ObjectView):
     queryset = Cable.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.CablePanel(),
@@ -5189,7 +5171,6 @@ class VirtualChassisListView(generic.ObjectListView):
 @register_model_view(VirtualChassis)
 class VirtualChassisView(generic.ObjectView):
     queryset = VirtualChassis.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.VirtualChassisPanel(),
@@ -5473,7 +5454,6 @@ class PowerPanelListView(generic.ObjectListView):
 
 @register_model_view(PowerPanel)
 class PowerPanelView(GetRelatedModelsMixin, generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = PowerPanel.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -5566,7 +5546,6 @@ class PowerFeedListView(generic.ObjectListView):
 
 @register_model_view(PowerFeed)
 class PowerFeedView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = PowerFeed.objects.all()
     layout = layout.SimpleLayout(
         breadcrumbs=[
@@ -5657,7 +5636,6 @@ class CoolingSourceListView(generic.ObjectListView):
 @register_model_view(CoolingSource)
 class CoolingSourceView(GetRelatedModelsMixin, generic.ObjectView):
     queryset = CoolingSource.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         breadcrumbs=[
             Breadcrumb('site', url=filtered_list_url('dcim:coolingsource_list', 'site_id')),
@@ -5750,7 +5728,6 @@ class CoolingFeedListView(generic.ObjectListView):
 @register_model_view(CoolingFeed)
 class CoolingFeedView(generic.ObjectView):
     queryset = CoolingFeed.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         breadcrumbs=[
             Breadcrumb('cooling_source.site', url=filtered_list_url('dcim:coolingfeed_list', 'site_id')),
@@ -5826,7 +5803,6 @@ class VirtualDeviceContextListView(generic.ObjectListView):
 @register_model_view(VirtualDeviceContext)
 class VirtualDeviceContextView(GetRelatedModelsMixin, generic.ObjectView):
     queryset = VirtualDeviceContext.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.VirtualDeviceContextPanel(),
@@ -5912,7 +5888,6 @@ class MACAddressListView(generic.ObjectListView):
 @register_model_view(MACAddress)
 class MACAddressView(generic.ObjectView):
     queryset = MACAddress.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.MACAddressPanel(),
@@ -6021,7 +5996,6 @@ class MACBlockListView(generic.ObjectListView):
 @register_model_view(MACBlock)
 class MACBlockView(generic.ObjectView):
     queryset = MACBlock.objects.all()
-    template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[
             panels.MACBlockPanel(),

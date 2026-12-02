@@ -7,6 +7,7 @@ from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.signals import pre_delete
 from django.http import HttpResponse
+from django.template import TemplateDoesNotExist
 from django.test import Client, TransactionTestCase, override_settings, tag
 from django.urls import reverse
 from django.utils import timezone
@@ -223,6 +224,25 @@ class BulkActionButtonsTestCase(TestCase):
         content = response.content.decode()
         self.assertIn('hx-swap-oob="outerHTML:.bulk-action-buttons"', content)
         self.assertIn('name="_edit"', content)
+
+
+class ObjectViewTemplateNameTestCase(TestCase):
+    """
+    Verify how ObjectView resolves its template name.
+    """
+    def test_explicit_template_name(self):
+        view = generic.ObjectView(queryset=Site.objects.all(), template_name='dcim/device.html')
+        self.assertEqual(view.get_template_name(), 'dcim/device.html')
+
+    def test_model_template(self):
+        view = generic.ObjectView(queryset=Site.objects.all())
+        self.assertEqual(view.get_template_name(), 'dcim/site.html')
+
+    @patch('utilities.views.get_template', side_effect=TemplateDoesNotExist('dcim/site.html'))
+    def test_generic_template_fallback(self, mock_get_template):
+        view = generic.ObjectView(queryset=Site.objects.all())
+        self.assertEqual(view.get_template_name(), 'generic/object.html')
+        mock_get_template.assert_called_once_with('dcim/site.html')
 
 
 # TODO: Remove in NetBox v5.0

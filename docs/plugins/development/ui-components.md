@@ -42,6 +42,8 @@ class MyView(generic.ObjectView):
 !!! note
     Currently, layouts are supported only for subclasses of [`generic.ObjectView`](./views.md#netbox.views.generic.ObjectView).
 
+A view that declares its layout this way doesn't need its own HTML template. If the view doesn't set `template_name` and no `<app_label>/<model_name>.html` template exists, `ObjectView` renders the generic `generic/object.html` template. (Prior to NetBox v4.8, such views had to set `template_name = 'generic/object.html'` explicitly.)
+
 ::: netbox.ui.layout.Layout
 
 ::: netbox.ui.layout.SimpleLayout
