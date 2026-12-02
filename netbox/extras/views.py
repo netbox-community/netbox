@@ -1673,6 +1673,18 @@ class ScriptModuleCreateView(generic.ObjectEditView):
     form = forms.ScriptFileForm
     default_return_url = 'extras:script_list'
 
+    @property
+    def additional_permissions(self):
+        # The inherited check resolves the proxy model to core.ManagedFile
+        return [f'extras.{self._permission_action}_scriptmodule']
+
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        # The restricted queryset applies only the core.ManagedFile constraints
+        if obj.pk and not self.request.user.has_perm('extras.change_scriptmodule', obj=obj):
+            raise Http404
+        return obj
+
     def alter_object(self, obj, *args, **kwargs):
         obj.file_root = ManagedFileRootPathChoices.SCRIPTS
         return obj
@@ -1681,7 +1693,16 @@ class ScriptModuleCreateView(generic.ObjectEditView):
 @register_model_view(ScriptModule, 'delete')
 class ScriptModuleDeleteView(generic.ObjectDeleteView):
     queryset = ScriptModule.objects.all()
+    # The inherited check resolves the proxy model to core.ManagedFile
+    additional_permissions = ['extras.delete_scriptmodule']
     default_return_url = 'extras:script_list'
+
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        # The restricted queryset applies only the core.ManagedFile constraints
+        if not self.request.user.has_perm('extras.delete_scriptmodule', obj=obj):
+            raise Http404
+        return obj
 
 
 class ScriptListView(ContentTypePermissionRequiredMixin, View):

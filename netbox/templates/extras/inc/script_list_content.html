@@ -11,12 +11,12 @@
       <h2 class="card-header" id="module{{ module.pk }}">
         <i class="mdi mdi-file-document-outline"></i> {{ module }}
         <div class="card-actions">
-          {% if perms.extras.change_scriptmodule %}
+          {% if perms.extras.change_scriptmodule and perms.core.change_managedfile %}
             <a href="{% url 'extras:scriptmodule_edit' pk=module.pk %}" class="btn btn-ghost-warning btn-sm">
               <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit" %}
             </a>
           {% endif %}
-          {% if perms.extras.delete_scriptmodule %}
+          {% if perms.extras.delete_scriptmodule and perms.core.delete_managedfile %}
             <a href="{% url 'extras:scriptmodule_delete' pk=module.pk %}" class="btn btn-ghost-danger btn-sm">
               <i class="mdi mdi-trash-can-outline" aria-hidden="true"></i> {% trans "Delete" %}
             </a>
@@ -132,7 +132,7 @@
 {% empty %}
   <div class="alert alert-info" role="alert">
     <h4 class="alert-heading">{% trans "No Scripts Found" %}</h4>
-    {% if perms.extras.add_scriptmodule and not embedded %}
+    {% if perms.extras.add_scriptmodule and perms.core.add_managedfile and not embedded %}
       {% url 'extras:scriptmodule_add' as create_script_url %}
       {% blocktrans trimmed %}
         Get started by <a href="{{ create_script_url }}">creating a script</a> from an uploaded file or data source.

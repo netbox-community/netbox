@@ -3365,6 +3365,47 @@ class ScriptModuleTestCase(APITestCase):
         )
         self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
 
+    @tag('regression')  # Ref: #23828
+    def test_upload_script_module_with_partial_permissions(self):
+        """Reject uploads when either required add permission is missing."""
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        for permission in ('extras.add_scriptmodule', 'core.add_managedfile'):
+            with self.cleanupSubTest(permission=permission):
+                self.add_permissions(permission)
+                fake_storage = _InMemoryScriptStorage()
+                with (
+                    self._patched_script_storage(fake_storage),
+                    patch('extras.api.serializers_.scripts.validate_script_content') as validate_script_content,
+                ):
+                    response = self.client.post(
+                        self.url,
+                        {'file': SimpleUploadedFile('zz_partial.py', script_content, content_type='text/plain')},
+                        format='multipart',
+                        **self.header,
+                    )
+                self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+                validate_script_content.assert_not_called()
+                self.assertEqual(fake_storage.files, {})
+
+    def test_upload_script_module_with_read_only_token(self):
+        """A read-only token cannot upload a script module."""
+        self.add_permissions('extras.add_scriptmodule', 'core.add_managedfile')
+        self.token.write_enabled = False
+        self.token.save()
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        fake_storage = _InMemoryScriptStorage()
+
+        with self._patched_script_storage(fake_storage):
+            response = self.client.post(
+                self.url,
+                {'file': SimpleUploadedFile('zz_read_only.py', script_content, content_type='text/plain')},
+                format='multipart',
+                **self.header,
+            )
+
+        self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(fake_storage.files, {})
+
     def test_upload_script_module(self):
         # ScriptModule is a proxy of core.ManagedFile; both permissions required.
         self.add_permissions('extras.add_scriptmodule', 'core.add_managedfile')
@@ -3558,6 +3599,37 @@ class ScriptModuleTestCase(APITestCase):
 
         self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
         self.assertEqual(fake_storage.files['zz_forbidden.py'], script_content)
+
+    @tag('regression')  # Ref: #23828
+    def test_update_script_module_with_partial_permissions(self):
+        """Reject updates when either required change permission is missing."""
+        original_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        updated_content = b"from extras.scripts import Script\nclass UpdatedScript(Script):\n    pass\n"
+        with patch.object(ScriptModule, 'sync_classes'):
+            module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='zz_partial.py',
+            )
+        detail_url = reverse('extras-api:scriptmodule-detail', kwargs={'pk': module.pk})
+        for method in ('put', 'patch'):
+            for permission in ('extras.change_scriptmodule', 'core.change_managedfile'):
+                with self.cleanupSubTest(method=method, permission=permission):
+                    self.add_permissions(permission)
+                    fake_storage = _InMemoryScriptStorage()
+                    fake_storage.files['zz_partial.py'] = original_content
+                    with (
+                        self._patched_script_storage(fake_storage),
+                        patch('extras.api.serializers_.scripts.validate_script_content') as validate_script_content,
+                    ):
+                        response = getattr(self.client, method)(
+                            detail_url,
+                            {'file': SimpleUploadedFile('zz_partial.py', updated_content, content_type='text/plain')},
+                            format='multipart',
+                            **self.header,
+                        )
+                    self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+                    validate_script_content.assert_not_called()
+                    self.assertEqual(fake_storage.files, {'zz_partial.py': original_content})
 
     def test_update_script_module_by_file_name(self):
         """A module can be updated by addressing it with its file name instead of its numeric ID."""
