@@ -4,16 +4,39 @@ from pathlib import Path
 from unittest import skipIf
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from core.data_backends import S3Backend, url_has_embedded_credentials
 from core.exceptions import SyncError
+from netbox.data_backends import data_backend_is_allowed, get_allowed_data_backend_choices, get_data_backend_choices
 
 try:
     import dulwich  # noqa: F401
     DULWICH_AVAILABLE = True
 except ImportError:
     DULWICH_AVAILABLE = False
+
+
+class AllowedDataBackendsTestCase(TestCase):
+
+    def test_all_backends_allowed_by_default(self):
+        for name in ('local', 'git', 'amazon-s3'):
+            self.assertTrue(data_backend_is_allowed(name))
+        self.assertEqual(get_allowed_data_backend_choices(), get_data_backend_choices())
+
+    @override_settings(ALLOWED_DATA_BACKENDS=['local'])
+    def test_only_listed_backends_allowed(self):
+        self.assertTrue(data_backend_is_allowed('local'))
+        self.assertFalse(data_backend_is_allowed('git'))
+        self.assertEqual([choice[0] for choice in get_allowed_data_backend_choices()], [None, 'local'])
+
+        # Unfiltered choices still include every registered backend
+        self.assertIn('git', [choice[0] for choice in get_data_backend_choices()])
+
+    @override_settings(ALLOWED_DATA_BACKENDS=[])
+    def test_empty_list_allows_no_backends(self):
+        self.assertFalse(data_backend_is_allowed('local'))
+        self.assertEqual([choice[0] for choice in get_allowed_data_backend_choices()], [None])
 
 
 class URLEmbeddedCredentialsTestCase(TestCase):

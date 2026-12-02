@@ -132,6 +132,15 @@ class DataSourceSyncView(GetReturnURLMixin, BaseObjectView):
 
     def post(self, request, pk):
         datasource = get_object_or_404(self.queryset, pk=pk)
+        if not datasource.backend_allowed:
+            messages.error(
+                request,
+                _("Cannot sync {datasource}; the {type} backend is not enabled.").format(
+                    datasource=datasource, type=datasource.type
+                )
+            )
+            return redirect(self.get_return_url(request, datasource))
+
         # Enqueue the sync job
         job = SyncDataSourceJob.enqueue(instance=datasource, user=request.user)
         messages.success(

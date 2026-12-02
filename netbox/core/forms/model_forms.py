@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from core.forms.mixins import SyncedDataMixin
 from core.models import *
 from netbox.config import PARAMS, get_config
-from netbox.data_backends import get_data_backend_choices
+from netbox.data_backends import get_allowed_data_backend_choices
 from netbox.forms import NetBoxModelForm, PrimaryModelForm
 from netbox.registry import registry
 from utilities.forms import get_field_value
@@ -28,7 +28,7 @@ EMPTY_VALUES = ('', None, [], ())
 
 class DataSourceForm(PrimaryModelForm):
     type = ChoiceField(
-        choices=get_data_backend_choices,
+        choices=get_allowed_data_backend_choices,
         # No hx_target_id: changing type adds/removes the Backend Parameters fieldset entirely.
         widget=HTMXSelect()
     )
@@ -66,6 +66,12 @@ class DataSourceForm(PrimaryModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        # Keep an existing source's type selectable even if its backend is no longer allowed
+        if self.instance.pk and not self.instance.backend_allowed:
+            if backend := registry['data_backends'].get(self.instance.type):
+                self.fields['type'].choices = [*self.fields['type'].choices, (self.instance.type, backend.label)]
+
         # Determine the selected backend type
         backend_type = get_field_value(self, 'type')
         backend = registry['data_backends'].get(backend_type)

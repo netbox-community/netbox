@@ -1,11 +1,15 @@
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
+from django.conf import settings
+
 from netbox.registry import registry
 from utilities.choices import Choice
 
 __all__ = (
     'DataBackend',
+    'data_backend_is_allowed',
+    'get_allowed_data_backend_choices',
     'get_data_backend_choices',
     'register_data_backend',
 )
@@ -79,6 +83,27 @@ def get_data_backend_choices():
             Choice(name, cls.label) for name, cls in registry['data_backends'].items()
         ]
     ]
+
+
+def get_allowed_data_backend_choices():
+    """
+    Return choices for only those registered backends permitted by ALLOWED_DATA_BACKENDS.
+    """
+    return [
+        (None, '---------'),
+        *[
+            Choice(name, cls.label) for name, cls in registry['data_backends'].items()
+            if data_backend_is_allowed(name)
+        ]
+    ]
+
+
+def data_backend_is_allowed(name):
+    """
+    Return True if the named backend is permitted by ALLOWED_DATA_BACKENDS (all backends are permitted if unset).
+    """
+    allowed = settings.ALLOWED_DATA_BACKENDS
+    return allowed is None or name in allowed
 
 
 def register_data_backend():

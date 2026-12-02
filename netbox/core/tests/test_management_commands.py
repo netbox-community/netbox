@@ -215,6 +215,8 @@ class SyncDataSourceTestCase(TestCase):
         def __init__(self, name):
             self.name = name
             self.pk = name
+            self.type = 'local'
+            self.backend_allowed = True
             self.sync = MagicMock()
 
         def __str__(self):
@@ -258,6 +260,34 @@ class SyncDataSourceTestCase(TestCase):
         datasource.sync.assert_called_once_with()
         self.assertIn('Syncing Test Data Source', out.getvalue())
         self.assertIn('completed', out.getvalue())
+
+    def test_all_skips_disallowed_datasource(self):
+        allowed = MagicMock(backend_allowed=True)
+        allowed.__str__.return_value = 'source-a'
+        allowed.get_status_display.return_value = 'completed'
+        disallowed = MagicMock(backend_allowed=False, type='git')
+        disallowed.__str__.return_value = 'source-b'
+        out = StringIO()
+
+        with patch('core.management.commands.syncdatasource.DataSource') as data_source_model:
+            data_source_model.objects.all.return_value = [allowed, disallowed]
+            call_command('syncdatasource', sync_all=True, stdout=out)
+
+        allowed.sync.assert_called_once_with()
+        disallowed.sync.assert_not_called()
+        self.assertIn('Skipped (git backend is not enabled)', out.getvalue())
+
+    def test_named_disallowed_datasource_raises_error(self):
+        datasource = self.FakeDataSource('source-a')
+        datasource.backend_allowed = False
+
+        with patch('core.management.commands.syncdatasource.DataSource') as data_source_model:
+            data_source_model.objects.filter.return_value = self.FakeQuerySet([datasource])
+            with self.assertRaisesMessage(CommandError, 'the local backend is not enabled'):
+                call_command('syncdatasource', 'source-a', stdout=StringIO())
+
+        datasource.sync.assert_not_called()
+        data_source_model.objects.filter.assert_called_once()  # Name lookup only; no FAILED status update
 
     def test_named_datasource_syncs_matching_datasource(self):
         datasource = self.FakeDataSource('source-a')

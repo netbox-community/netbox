@@ -34,6 +34,11 @@ class Command(BaseCommand):
         for i, datasource in enumerate(datasources, start=1):
             self.stdout.write(f"[{i}] Syncing {datasource}... ", ending='')
             self.stdout.flush()
+            if not datasource.backend_allowed:
+                if not options['sync_all']:
+                    raise CommandError(f"Cannot sync {datasource}; the {datasource.type} backend is not enabled.")
+                self.stdout.write(f"Skipped ({datasource.type} backend is not enabled)")
+                continue
             try:
                 datasource.sync()
                 self.stdout.write(datasource.get_status_display())

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, connection
 from django.db.models.signals import pre_save
@@ -396,6 +396,35 @@ class DataSourceTestCase(TestCase):
             dict(self.datasource.datafiles.values_list('path', 'data')),
             {'a.txt': b'new\n', 'b.txt': b'new\n', 'legacy.py': b'root\n', nested_path: b'nested\n'},
         )
+
+    @override_settings(ALLOWED_DATA_BACKENDS=['local'])
+    def test_clean_rejects_disallowed_backend(self):
+        """A data source can't be created with, or changed to, a backend excluded by ALLOWED_DATA_BACKENDS."""
+        new_datasource = DataSource(name='Data Source 3', type='git', source_url='https://example.invalid/repo.git')
+        with self.assertRaises(ValidationError) as cm:
+            new_datasource.full_clean()
+        self.assertIn('type', cm.exception.message_dict)
+
+        self.datasource.type = 'git'
+        self.datasource.source_url = 'https://example.invalid/repo.git'
+        with self.assertRaises(ValidationError) as cm:
+            self.datasource.full_clean()
+        self.assertIn('type', cm.exception.message_dict)
+
+    @override_settings(ALLOWED_DATA_BACKENDS=[])
+    def test_clean_permits_editing_source_with_disallowed_backend(self):
+        """An existing data source can still be edited after its backend is excluded by ALLOWED_DATA_BACKENDS."""
+        self.datasource.enabled = False
+        self.datasource.full_clean()
+
+    @override_settings(ALLOWED_DATA_BACKENDS=[])
+    def test_sync_rejects_disallowed_backend(self):
+        """A data source with a backend excluded by ALLOWED_DATA_BACKENDS can't be synced."""
+        self.assertFalse(self.datasource.ready_for_sync)
+        with self.assertRaisesMessage(SyncError, 'backend is not enabled'):
+            self.datasource.sync()
+        self.assert_files_unchanged()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.COMPLETED)
 
 
 class ObjectTypeTestCase(TestCase):

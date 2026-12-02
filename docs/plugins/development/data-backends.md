@@ -1,6 +1,6 @@
 # Data Backends
 
-[Data sources](../../models/core/datasource.md) can be defined to reference data which exists on systems of record outside NetBox, such as a git repository or Amazon S3 bucket. Plugins can register their own backend classes to introduce support for additional resource types. This is done by subclassing NetBox's `DataBackend` class.
+[Data sources](../../models/core/datasource.md) can be defined to reference data which exists on systems of record outside NetBox, such as a git repository or Amazon S3 bucket. Plugins can register their own backend classes to introduce support for additional resource types. This is done by subclassing NetBox's `DataBackend` class. Administrators can restrict which backends are available using the [`ALLOWED_DATA_BACKENDS`](../../configuration/security.md#allowed_data_backends) configuration parameter, which references backends by their `name`.
 
 ```python title="data_backends.py"
 from netbox.data_backends import DataBackend

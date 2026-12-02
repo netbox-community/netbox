@@ -89,6 +89,7 @@ elif hasattr(configuration, 'DATABASE') and hasattr(configuration, 'DATABASES'):
 # Set static config parameters
 param = partial(get_param, configuration)
 ADMINS = param('ADMINS', [], types=(list, tuple))
+ALLOWED_DATA_BACKENDS = param('ALLOWED_DATA_BACKENDS', None, types=(list, tuple), allow_none=True)
 ALLOWED_HOSTS = param('ALLOWED_HOSTS', types=(list, tuple))  # Required
 API_TOKEN_PEPPERS = param('API_TOKEN_PEPPERS', {}, types=dict)
 AUTH_PASSWORD_VALIDATORS = param('AUTH_PASSWORD_VALIDATORS', [

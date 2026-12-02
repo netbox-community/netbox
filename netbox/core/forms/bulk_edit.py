@@ -3,7 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core.choices import JobIntervalChoices
 from core.models import *
-from netbox.data_backends import get_data_backend_choices
+from netbox.data_backends import get_allowed_data_backend_choices
 from netbox.forms import PrimaryModelBulkEditForm
 from utilities.forms.fields import ChoiceField
 from utilities.forms.rendering import FieldSet
@@ -17,7 +17,7 @@ __all__ = (
 class DataSourceBulkEditForm(PrimaryModelBulkEditForm):
     type = ChoiceField(
         label=_('Type'),
-        choices=get_data_backend_choices,
+        choices=get_allowed_data_backend_choices,
         required=False
     )
     enabled = forms.NullBooleanField(
