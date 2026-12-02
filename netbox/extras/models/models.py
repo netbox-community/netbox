@@ -669,7 +669,6 @@ class ExportTemplate(
         # Fetch each related object the template reads for the whole queryset at once
         if queryset is not None:
             queryset = queryset.fetch_mode(FETCH_PEERS)
-        # TODO: Remove in NetBox v5.0
         _context['queryset'] = queryset
         return _context
 
