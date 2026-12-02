@@ -34,8 +34,8 @@ PyYAML==6.0.4
 redis==8.2.0
 requests==2.34.2
 rq==3.0.1
-social-auth-app-django==6.1.0
-social-auth-core==5.2.0
+social-auth-app-django==8.2.0
+social-auth-core==7.3.0
 sorl-thumbnail==13.5.0
 strawberry-graphql==0.341.2
 strawberry-graphql-django==0.96.3
