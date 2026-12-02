@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
 from core.choices import ObjectChangeActionChoices
-from core.models import ObjectChange
+from core.models import ObjectChange, ObjectType
 from core.signals import _signals_received
 from dcim.choices import SubdeviceRoleChoices
 from dcim.models import (
@@ -22,7 +22,8 @@ from dcim.models import (
     VirtualChassis,
     VirtualDeviceContext,
 )
-from extras.models import Tag
+from extras.choices import CustomFieldTypeChoices
+from extras.models import CustomField, Tag
 from extras.validators import CustomValidator
 from ipam.models import IPAddress
 from netbox.context import events_queue
@@ -611,3 +612,24 @@ class ChangeLogReplayTestCase(TestCase):
         self.assertEqual(interface_changes[-1], DELETE)
         self.assertEqual(interface_changes.count(DELETE), 1)
         self.assertNotIn(UPDATE, interface_changes)
+
+    def test_released_references_save_custom_field_defaults(self):
+        """A custom field default populated by a release save is written, as its recorded change says."""
+        cf = CustomField.objects.create(name='cf1', type=CustomFieldTypeChoices.TYPE_TEXT, default='foo')
+        cf.object_types.set([ObjectType.objects.get_for_model(Interface)])
+
+        def check(model, pk, change):
+            obj = model.objects.get(pk=pk)
+            self.assertEqual(obj.custom_field_data, {'cf1': 'foo'})
+            self.assertEqual(change.postchange_data['custom_fields'], {'cf1': 'foo'})
+
+        for delete in (
+            lambda mac: MACAddress.objects.get(pk=mac.pk).delete(),
+            lambda mac: MACAddress.objects.filter(pk=mac.pk).delete(),
+        ):
+            with self.subTest(delete=delete), transaction.atomic():
+                interface, mac = self._create_primary_mac()
+                Interface.objects.filter(pk=interface.pk).update(custom_field_data={})
+                changes = self._record(lambda: delete(mac))
+                check(Interface, interface.pk, next(c for c in changes if c.changed_object_type.model == 'interface'))
+                transaction.set_rollback(True)

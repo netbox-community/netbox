@@ -4,7 +4,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.indexes import GistIndex
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Q
 from django.db.models.functions import Cast
 from django.utils.functional import cached_property
@@ -20,6 +20,7 @@ from ipam.querysets import IPRangeQuerySet, PrefixQuerySet
 from ipam.validators import DNSValidator
 from netbox.config import get_config
 from netbox.models import OrganizationalModel, PrimaryModel
+from netbox.models.deletion import release_update_fields
 from netbox.models.features import ContactsMixin
 
 __all__ = (
@@ -1188,8 +1189,6 @@ class IPAddress(ContactsMixin, PrimaryModel):
     @classmethod
     def clear_cached_references(cls, instances, collector):
         # Called by CustomCollector ahead of the DELETE, so each primary/OOB IP is released before it is deleted
-        from extras.models import CustomField
-
         pks = {instance.pk for instance in instances}
         for model, field_names in (
             (apps.get_model('dcim', 'Device'), ('primary_ip4', 'primary_ip6', 'oob_ip')),
@@ -1204,11 +1203,14 @@ class IPAddress(ContactsMixin, PrimaryModel):
                 for field_name in field_names:
                     if getattr(parent, f'{field_name}_id') in pks:
                         setattr(parent, field_name, None)
-                # Write custom_field_data only if save() will populate a default, which the change log serializes
-                update_fields = [*field_names, 'last_updated']
-                if CustomField.objects.get_defaults_for_model(parent).keys() - parent.custom_field_data.keys():
-                    update_fields.append('custom_field_data')
-                parent.save(using=collector.using, update_fields=update_fields)
+                # Prevent recreation of concurrently deleted objects without aborting the deletion transaction
+                try:
+                    with transaction.atomic(using=collector.using):
+                        parent.save(
+                            using=collector.using, update_fields=release_update_fields(parent, field_names)
+                        )
+                except model.NotUpdated:
+                    continue
                 collector.update_collected(parent, field_names)
 
     def clone(self):

@@ -32,6 +32,19 @@ def run_protection_rules(instance):
         )
 
 
+def release_update_fields(instance, field_names):
+    """
+    Return the update_fields for saving an object whose references were released. custom_field_data is included
+    when save() will populate a default, which the change log records.
+    """
+    from extras.models import CustomField
+
+    update_fields = [*field_names, 'last_updated']
+    if CustomField.objects.get_defaults_for_model(instance).keys() - instance.custom_field_data.keys():
+        update_fields.append('custom_field_data')
+    return update_fields
+
+
 class CountOnly:
     """
     A stand-in for a list of dependent instances that reports a count without holding any
