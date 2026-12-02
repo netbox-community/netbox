@@ -2046,3 +2046,16 @@ class WebhookRenderHeadersTest(TestCase):
         self.assertEqual(list(headers.keys()), ['X-Object'])
         self.assertNotIn('X-Injected', headers)
         self.assertEqual(headers['X-Object'], 'legitX-Injected: evil')
+
+    @tag('regression')  # Ref: #23827
+    def test_render_headers_with_unicode_line_separators(self):
+        """Unicode line separators in a `header_safe` value must not split the rendered headers."""
+        webhook = Webhook(
+            name='Webhook 1',
+            payload_url='http://localhost:9000/',
+            additional_headers='X-Object: {{ data.name | header_safe }}\nX-Static: enabled',
+        )
+        for separator in ('\x85', '\N{LINE SEPARATOR}', '\N{PARAGRAPH SEPARATOR}'):
+            with self.subTest(separator=separator):
+                headers = webhook.render_headers({'data': {'name': f'foo{separator}bar'}})
+                self.assertEqual(headers, {'X-Object': 'foobar', 'X-Static': 'enabled'})

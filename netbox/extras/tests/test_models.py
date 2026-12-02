@@ -1335,10 +1335,20 @@ class SanitizeHTTPHeaderFilterTestCase(TestCase):
         self.assertEqual(sanitize_http_header('legit\r\nX-Injected: evil'), 'legitX-Injected: evil')
 
     def test_strips_control_characters(self):
-        self.assertEqual(sanitize_http_header('foo\x00\x1f\x7fbar'), 'foobar')
+        self.assertEqual(sanitize_http_header('foo\x00\x0b\x0c\x1c\x1d\x1e\x1f\x7f\x80\x85\x9fbar'), 'foobar')
+
+    def test_strips_non_latin1_characters(self):
+        value = 'foo\N{LATIN CAPITAL LIGATURE OE}\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}\N{EURO SIGN}\U0001f600bar'
+        self.assertEqual(sanitize_http_header(value), 'foobar')
 
     def test_preserves_normal_value(self):
         self.assertEqual(sanitize_http_header('application/json'), 'application/json')
+        self.assertEqual(sanitize_http_header('München'), 'München')
+
+    def test_preserves_allowed_characters(self):
+        value = ''.join(chr(i) for i in range(0x20, 0x7f))
+        value += ''.join(chr(i) for i in range(0xa0, 0x100))
+        self.assertEqual(sanitize_http_header(value), value)
 
     def test_coerces_non_string(self):
         self.assertEqual(sanitize_http_header(42), '42')
