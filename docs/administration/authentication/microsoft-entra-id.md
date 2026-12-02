@@ -53,6 +53,8 @@ SOCIAL_AUTH_AZUREAD_OAUTH2_KEY = '{APPLICATION_ID}'
 SOCIAL_AUTH_AZUREAD_OAUTH2_SECRET = '{SECRET_VALUE}'
 ```
 
+The Entra ID backends use [PKCE](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) by default. To disable it, set `SOCIAL_AUTH_AZUREAD_OAUTH2_USE_PKCE = False` (or the equivalent setting for the backend in use, such as `SOCIAL_AUTH_AZUREAD_TENANT_OAUTH2_USE_PKCE`).
+
 ### 2. Restart NetBox
 
 Restart the NetBox services so that the new configuration takes effect. This is typically done with the command below:
