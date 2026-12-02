@@ -144,6 +144,7 @@ class RenderTemplateMixin(models.Model):
         _context = defaultdict(dict)
 
         # Populate all public models for reference within the template
+        # TODO: Remove in NetBox v5.0 for export templates only (config templates keep them)
         for object_type in ObjectType.objects.public():
             if model := object_type.model_class():
                 _context[object_type.app_label][model.__name__] = model
