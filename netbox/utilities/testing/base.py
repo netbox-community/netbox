@@ -58,6 +58,13 @@ class TestCase(_TestCase):
         finally:
             transaction.savepoint_rollback(sid)
 
+    def assertSnapshotsTaken(self):
+        """
+        Context manager asserting that every object updated within a request had snapshot() called on it first,
+        rather than having its pre-change data read back from the database.
+        """
+        return self.assertNoLogs('netbox.models.features', level='WARNING')
+
     #
     # Permissions management
     #
@@ -148,6 +155,10 @@ class ModelTestCase(TestCase):
     Parent class for TestCases which deal with models.
     """
     model = None
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(self.assertSnapshotsTaken())
 
     def _get_queryset(self):
         """
