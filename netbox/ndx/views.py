@@ -128,6 +128,8 @@ class CatalogImportView(GetReturnURLMixin, NDXView):
     Import one or more catalog entries. A single entry is imported immediately; multiple entries are imported by a
     background job.
     """
+    default_return_url = 'ndx:catalog'
+
     def post(self, request):
         if not can_import(request.user):
             raise PermissionDenied(_("You do not have permission to import catalog entries."))

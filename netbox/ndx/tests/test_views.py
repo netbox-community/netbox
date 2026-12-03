@@ -291,6 +291,12 @@ class CatalogViewsTestCase(TestCase):
         self.assertRedirects(response, device_type.get_absolute_url(), fetch_redirect_response=False)
         self.assertTrue(ImportRecord.objects.filter(ndx_id='cisco/catalyst-9300').exists())
 
+    def test_import_none_selected(self):
+        self.add_permissions('dcim.add_devicetype')
+        # Without a return URL, the user is returned to the catalog
+        response = self.client.post(reverse('ndx:catalog_import'), {})
+        self.assertRedirects(response, reverse('ndx:catalog'), fetch_redirect_response=False)
+
     @patch('ndx.views.ImportJob.enqueue')
     def test_import_multiple(self, enqueue):
         self.add_permissions('dcim.add_devicetype')
