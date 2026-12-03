@@ -22,6 +22,7 @@ from rest_framework.utils.serializer_helpers import ReturnDict, ReturnList
 from netbox.config import get_config
 from netbox.constants import TEMPLATE_RENDERING_DEFAULT, TEMPLATE_RENDERING_FEATURES
 from netbox.registry import registry
+from utilities.template_objects import TemplateObject, TemplateObjectList, template_json_default
 
 __all__ = (
     'DEFAULT_JINJA2_FILTERS',
@@ -115,6 +116,7 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         dict, list, tuple, str, int, float, Decimal, bool, type(None), range,
         ReturnDict, ReturnList,  # Serializer output
         Markup, _GroupTuple,  # Escaped strings and groupby() results
+        TemplateObject, TemplateObjectList,
     )
     # Jinja's own template objects, matched including subclasses (e.g. StrictUndefined)
     allowed_template_types = (
@@ -125,6 +127,7 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         super().__init__(*args, **kwargs)
         # Jinja's built-in globals (range, dict, namespace, etc.) are the only functions and classes which may be called
         self.allowed_callables = tuple(self.globals.values())
+        self.policies['json.dumps_kwargs'] = {'sort_keys': True, 'default': template_json_default}
 
     def is_allowed(self, obj):
         return type(obj) in self.allowed_types or isinstance(obj, self.allowed_template_types)
