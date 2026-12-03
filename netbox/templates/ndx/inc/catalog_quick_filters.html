@@ -1,29 +1,36 @@
 {% load i18n %}
 {# Quick selection of an entry type and vendor, retaining any other filters #}
+{# The partials depend on the current query, and are replaced whenever the table is updated (e.g. by a quick search) #}
 <div class="row g-2 mb-3 align-items-center d-print-none" id="catalog-quick-filters">
   <div class="col-auto">
-    <div class="btn-group" role="group" aria-label="{% trans "Entry type" %}">
-      {% with selected_type=filter_form.cleaned_data.type %}
-        <a href="{{ request.path }}{% querystring type=None page=None %}" class="btn {% if selected_type %}btn-outline-primary{% else %}btn-primary{% endif %}"{% if not selected_type %} aria-current="true"{% endif %}>
-          {% trans "All types" %}
-        </a>
-        {% for value, label in filter_form.fields.type.choices %}
-          {% if value %}
-            <a href="{{ request.path }}{% querystring type=value page=None %}" class="btn {% if value == selected_type %}btn-primary{% else %}btn-outline-primary{% endif %}"{% if value == selected_type %} aria-current="true"{% endif %}>
-              {{ label }}
-            </a>
-          {% endif %}
-        {% endfor %}
-      {% endwith %}
-    </div>
+    {% partialdef type_filters inline %}
+      <div class="btn-group" role="group" aria-label="{% trans "Entry type" %}" id="catalog-type-filters"{% if swap_oob %} hx-swap-oob="true"{% endif %}>
+        {% with selected_type=filter_form.cleaned_data.type %}
+          <a href="{{ request.path }}{% querystring type=None page=None %}" class="btn {% if selected_type %}btn-outline-primary{% else %}btn-primary{% endif %}"{% if not selected_type %} aria-current="true"{% endif %}>
+            {% trans "All types" %}
+          </a>
+          {% for value, label in filter_form.fields.type.choices %}
+            {% if value %}
+              <a href="{{ request.path }}{% querystring type=value page=None %}" class="btn {% if value == selected_type %}btn-primary{% else %}btn-outline-primary{% endif %}"{% if value == selected_type %} aria-current="true"{% endif %}>
+                {{ label }}
+              </a>
+            {% endif %}
+          {% endfor %}
+        {% endwith %}
+      </div>
+    {% endpartialdef %}
   </div>
   <div class="col-auto">
     <form method="get" action="{{ request.path }}" class="d-flex gap-2">
-      {% for name, value in request.GET.items %}
-        {% if name != 'vendor' and name != 'page' %}
-          <input type="hidden" name="{{ name }}" value="{{ value }}" />
-        {% endif %}
-      {% endfor %}
+      {% partialdef vendor_filter_params inline %}
+        <div id="catalog-vendor-filter-params" hidden{% if swap_oob %} hx-swap-oob="true"{% endif %}>
+          {% for name, value in request.GET.items %}
+            {% if name != 'vendor' and name != 'page' %}
+              <input type="hidden" name="{{ name }}" value="{{ value }}" />
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endpartialdef %}
       <div style="min-width: 16rem;">
         <select name="vendor" id="catalog-quick-vendor" class="form-select" aria-label="{% trans "Vendor" %}">
           {% with selected_vendor=filter_form.cleaned_data.vendor %}
@@ -40,11 +47,13 @@
       </button>
     </form>
   </div>
-  {% if filter_form.changed_data %}
-    <div class="col-auto">
-      <a href="{{ request.path }}" class="btn btn-outline-danger">
-        <i class="mdi mdi-filter-remove" aria-hidden="true"></i> {% trans "Clear filters" %}
-      </a>
+  {% partialdef clear_filters inline %}
+    <div class="col-auto" id="catalog-clear-filters"{% if swap_oob %} hx-swap-oob="true"{% endif %}>
+      {% if filter_form.changed_data %}
+        <a href="{{ request.path }}" class="btn btn-outline-danger">
+          <i class="mdi mdi-filter-remove" aria-hidden="true"></i> {% trans "Clear filters" %}
+        </a>
+      {% endif %}
     </div>
-  {% endif %}
+  {% endpartialdef %}
 </div>

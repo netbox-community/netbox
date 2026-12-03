@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
 from core.choices import JobStatusChoices
+from netbox.config import get_config
 from netbox.object_actions import BulkDelete, BulkExport, DeleteObject
 from netbox.ui import layout
 from netbox.ui.panels import ContextTablePanel
@@ -74,7 +75,10 @@ class CatalogView(NDXView):
 
         # Retrieve only the requested page of results (along with the total count), limiting the page size to what
         # the NDX API returns in a single request
-        per_page = min(get_paginate_count(request), CATALOG_MAX_PAGE_SIZE)
+        per_page = get_paginate_count(request)
+        if per_page < 1:
+            per_page = get_config().PAGINATE_COUNT
+        per_page = min(per_page, CATALOG_MAX_PAGE_SIZE)
         try:
             page = max(int(request.GET.get('page', 1)), 1)
         except ValueError:
@@ -94,6 +98,7 @@ class CatalogView(NDXView):
         if htmx_partial(request):
             return render(request, 'ndx/htmx/catalog_table.html', {
                 'table': table,
+                'filter_form': filter_form,
                 'catalog_error': error,
             })
 

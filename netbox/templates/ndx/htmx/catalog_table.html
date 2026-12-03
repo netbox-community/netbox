@@ -4,4 +4,8 @@
 {# The table holds a single page of results, so replace the count of its rows with the total number of results #}
 {% if request.htmx %}
   <div hx-swap-oob="innerHTML:.total-object-count">{{ table.page.paginator.count }}</div>
+  {# Update the quick filters to retain the current query (e.g. after a quick search) #}
+  {% include 'ndx/inc/catalog_quick_filters.html#type_filters' with swap_oob=True %}
+  {% include 'ndx/inc/catalog_quick_filters.html#vendor_filter_params' with swap_oob=True %}
+  {% include 'ndx/inc/catalog_quick_filters.html#clear_filters' with swap_oob=True %}
 {% endif %}

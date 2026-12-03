@@ -7,6 +7,7 @@ from core.models import Job
 from dcim.models import DeviceType, Manufacturer
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, UPGRADE_URL
 from ndx.models import Enrichment, ImportRecord, Provenance
+from netbox.config import get_config
 from utilities.testing import TestCase, ViewTestCases
 
 from .utils import (
@@ -183,6 +184,16 @@ class CatalogViewsTestCase(TestCase):
         self.assertEqual(response.context['table'].paginator.num_pages, 500)
         self.assertNotIn(1000, response.context['table'].paginator.get_page_lengths())
 
+    def test_catalog_invalid_page_size(self):
+        self.mock_client.search.return_value = mock_search_response([dict(mock_entry())], total=100)
+        for per_page in (0, -10):
+            with self.subTest(per_page=per_page):
+                response = self.client.get(f"{reverse('ndx:catalog')}?per_page={per_page}")
+                self.assertHttpStatus(response, 200)
+                # The default page size is used
+                self.assertEqual(self.mock_client.search.call_args.kwargs['limit'], get_config().PAGINATE_COUNT)
+                self.assertEqual(response.context['table'].paginator.per_page, get_config().PAGINATE_COUNT)
+
     def test_catalog_ordering_ignored(self):
         self.mock_client.search.return_value = mock_search_response([dict(mock_entry())])
         # Ordering is not supported, including once saved as a preference
@@ -210,6 +221,14 @@ class CatalogViewsTestCase(TestCase):
         # The vendor list is needed only for a full page
         self.mock_client.get_all_vendors.assert_not_called()
 
+        # The quick filters are updated to retain the current query, leaving the vendor list unchanged
+        response = self.client.get(f"{reverse('ndx:catalog')}?q=model&type=module-type", HTTP_HX_REQUEST='true')
+        self.assertContains(response, 'id="catalog-type-filters" hx-swap-oob="true"')
+        self.assertContains(response, 'href="/ndx/catalog/?q=model&amp;type=device-type"')
+        self.assertContains(response, '<input type="hidden" name="q" value="model" />')
+        self.assertContains(response, 'Clear filters')
+        self.assertNotContains(response, 'catalog-quick-vendor')
+
     def test_catalog_quick_filters(self):
         self.mock_client.search.return_value = mock_search_response([dict(mock_entry())])
         response = self.client.get(f"{reverse('ndx:catalog')}?q=model&type=module-type&page=2")
@@ -220,6 +239,8 @@ class CatalogViewsTestCase(TestCase):
         self.assertContains(response, '<option value="cisco">')
         self.assertContains(response, '<input type="hidden" name="type" value="module-type" />')
         self.assertContains(response, 'Clear filters')
+
+        self.assertContains(response, 'id="catalog-type-filters">')
 
         response = self.client.get(reverse('ndx:catalog'))
         self.assertNotContains(response, 'Clear filters')
