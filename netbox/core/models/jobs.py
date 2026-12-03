@@ -254,7 +254,8 @@ class Job(models.Model):
     def terminate(self, status=JobStatusChoices.STATUS_COMPLETED, error=None, *, dispatch=True):
         """
         Mark the job as completed, optionally specifying a particular termination status. With dispatch=False, the
-        owner's notification and job_end are left to a later _dispatch_termination() call.
+        owner's notification and job_end are left to a later _dispatch_termination() call. A deleted job raises
+        NotUpdated rather than being re-created.
         """
         if status not in JobStatusChoices.TERMINAL_STATE_CHOICES:
             raise ValueError(
@@ -270,7 +271,7 @@ class Job(models.Model):
         self.completed = timezone.now()
         if self.started:
             self.execution_time = self.completed - self.started
-        self.save()
+        self.save(force_update=True)
 
         if dispatch:
             self._dispatch_termination()
