@@ -11,7 +11,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
-from django.db import router, transaction
+from django.db import DatabaseError, router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404, QueryDict
 from django.utils import timezone
@@ -128,13 +128,12 @@ class JobRunner(ABC):
         job's metadata and handle errors. For periodic jobs, a new job is automatically scheduled using its `interval`.
         """
         logger = logging.getLogger('netbox.jobs')
-        skipped = False
         status = None
         error = None
+        interrupt = None
 
         try:
             if not job.start():
-                skipped = True
                 logger.warning(f"Skipping job {job} (PK: {job.pk}): it could not be claimed for execution")
                 return
             cls(job).run(*args, **kwargs)
@@ -157,32 +156,77 @@ class JobRunner(ABC):
             if type(e) is JobTimeoutException:
                 logger.error(e)
 
-        # Keep the current job running until the rescheduling attempt finishes (see #23535)
+        except BaseException as e:
+            # An interrupted run ends errored and keeps its schedule, leaving nothing for the worker to recover
+            status = JobStatusChoices.STATUS_ERRORED
+            error = repr(e)
+            interrupt = e
+
         finally:
-            terminated = False
-            try:
-                with ExitStack() as stack:
+            if status is not None:
+                try:
+                    cls._finish(job, status, error, **kwargs)
+                except Exception:
+                    if interrupt is None:
+                        raise
+                    logger.exception(f"Failed to finish interrupted job {job} (PK: {job.pk})")
+        if interrupt is not None:
+            raise interrupt
+
+    @classmethod
+    def _finish(cls, job, status, error=None, /, **kwargs):
+        """
+        Save a run's outcome together with the next occurrence of a periodic job, then notify. A rescheduling error is
+        raised once the outcome is saved. A run that the worker's recovery or a retry took over is left alone.
+        """
+        logger = logging.getLogger('netbox.jobs')
+        using = router.db_for_write(job.__class__, instance=job)
+        reschedule_error = None
+        terminated = False
+        try:
+            with ExitStack() as stack:
+                if job.interval and job.started and cls in registry['system_jobs']:
                     try:
-                        if job.interval and job.started and not skipped:
-                            if cls in registry['system_jobs']:
-                                # Held through the terminal save, so overlapping runs cannot both skip rescheduling
-                                stack.enter_context(advisory_lock(ADVISORY_LOCK_KEYS['job-schedules']))
-                            cls._reschedule(job, **kwargs)
-                    finally:
-                        if status is not None:
-                            # Prevent recreation of a job deleted while running without aborting an outer transaction
-                            using = router.db_for_write(job.__class__, instance=job)
-                            try:
-                                with transaction.atomic(using=using):
-                                    job.terminate(status=status, error=error, dispatch=False)
-                            except Job.NotUpdated:
-                                logger.warning(f"Not saving job {job} (PK: {job.pk}): it was deleted while running")
-                            else:
-                                terminated = True
-            finally:
-                # Outside the schedule lock, so slow job_end receivers cannot delay enqueue_once() callers
-                if terminated:
-                    job._dispatch_termination()
+                        # Held through the commit, so overlapping runs cannot both skip rescheduling
+                        stack.enter_context(advisory_lock(ADVISORY_LOCK_KEYS['job-schedules']))
+                    except Exception as e:
+                        reschedule_error = e
+                # Successor and outcome commit together, so the worker's recovery cannot add a second successor
+                with transaction.atomic(using=using):
+                    row = Job.objects.using(using).select_for_update().filter(pk=job.pk).values_list(
+                        'status', 'started', 'interval',
+                    ).first()
+                    if job.started and row and row[:2] != (JobStatusChoices.STATUS_RUNNING, job.started):
+                        logger.warning(f"Not saving job {job} (PK: {job.pk}): it was taken over while running")
+                        return
+                    if row:
+                        # A retry may have cleared the interval since the task was enqueued
+                        job.interval = row[2]
+                    if job.interval and job.started and reschedule_error is None:
+                        try:
+                            with transaction.atomic(using=using):
+                                cls._reschedule(job, **kwargs)
+                        except Exception as e:
+                            reschedule_error = e
+                    try:
+                        # A job deleted while running keeps its successor and is not recreated
+                        with transaction.atomic(using=using):
+                            job.terminate(status=status, error=error, dispatch=False)
+                    except Job.NotUpdated:
+                        logger.warning(f"Not saving job {job} (PK: {job.pk}): it was deleted while running")
+                    else:
+                        terminated = True
+        except BaseException as e:
+            # Only a commit ends the job, and an enqueue error raised after it does not undo it
+            if isinstance(e, DatabaseError) or not isinstance(e, Exception):
+                terminated = False
+            raise
+        finally:
+            # Outside the schedule lock, so slow job_end receivers cannot delay enqueue_once() callers
+            if terminated:
+                job._dispatch_termination()
+        if reschedule_error is not None:
+            raise reschedule_error
 
     @classmethod
     def _reschedule(cls, job, **kwargs):
@@ -230,13 +274,6 @@ class JobRunner(ABC):
                 'levelname': 'ERROR',
                 'msg': message,
             }))
-            # An interruption can skip termination, so save the error now without re-creating a deleted job
-            using = router.db_for_write(job.__class__, instance=job)
-            try:
-                with transaction.atomic(using=using):
-                    job.save(using=using, force_update=True)
-            except Job.NotUpdated:
-                pass
 
     @classmethod
     def get_jobs(cls, instance=None):

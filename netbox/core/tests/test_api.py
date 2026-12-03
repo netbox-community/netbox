@@ -577,7 +577,8 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
         self.user.save()
         response = self.client.post(url, **self.header)
         self.assertEqual(response.status_code, 200)
-        with disable_logging():
+        # A real recovery child would share this test's database connection
+        with disable_logging(), patch('utilities.rqworker.NetBoxRQWorker.run_recovery'):
             worker.monitor_work_horse(job, queue)  # Sets the job as Failed and removes from Started
         started_job_registry = StartedJobRegistry(queue.name, connection=queue.connection)
         self.assertEqual(len(started_job_registry), 0)

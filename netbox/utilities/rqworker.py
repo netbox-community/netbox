@@ -1,8 +1,18 @@
 import logging
 import os
+import time
+import uuid
+from contextlib import ExitStack, suppress
+from datetime import timedelta
 from functools import cache
+from signal import SIGKILL
 
+from django.db import DatabaseError, router, transaction
+from django.db.models import Q
 from django.urls import get_resolver
+from django.utils import timezone
+from django.utils.translation import gettext as _
+from django_pg_utils import advisory_lock
 from django_rq.queues import get_connection
 from django_rq.utils import reset_db_connections
 from redis.backoff import NoBackoff
@@ -11,11 +21,18 @@ from redis.exceptions import ReadOnlyError
 from redis.retry import Retry as RedisRetry
 from redis.sentinel import SentinelConnectionPool, SentinelManagedConnection
 from rq import Retry, Worker
+from rq.exceptions import DeserializationError
+from rq.executions import Execution
+from rq.job import JobStatus as RQJobStatus
+from rq.results import Result
+from rq.timeouts import HorseMonitorTimeoutException
 from rq.worker_registration import REDIS_WORKER_KEYS
 from rq.worker_registration import register as register_worker
 
+from core.choices import JobStatusChoices
 from netbox.config import get_config
-from netbox.constants import RQ_QUEUE_DEFAULT
+from netbox.constants import ADVISORY_LOCK_KEYS, RQ_QUEUE_DEFAULT
+from netbox.registry import registry
 
 __all__ = (
     'NetBoxRQWorker',
@@ -40,7 +57,197 @@ class NetBoxRQWorker(Worker):
 
     The URLconf (and with it the GraphQL schema) is loaded once on startup, so
     that forked work horses inherit it rather than each rebuilding it.
+
+    A running job whose work horse died ends as errored, and a recurring one
+    keeps its schedule, once RQ has recorded the failure: right away in a
+    surviving worker, otherwise after RQ's registry cleanup at the next
+    maintenance run. Recovery runs in a child process, like a job.
     """
+    # Seconds a recovery child may run before it is killed
+    recovery_timeout = 300
+
+    def handle_job_failure(self, job, queue, *args, **kwargs):
+        super().handle_job_failure(job, queue, *args, **kwargs)
+        # A work horse exits right after this, so the next sweep covers a job its own handler failed to end
+        if not self.is_horse:
+            self.run_recovery(job_id=job.id)
+
+    def run_maintenance_tasks(self, *args, **kwargs):
+        super().run_maintenance_tasks(*args, **kwargs)
+        self.run_recovery()
+
+    def run_recovery(self, job_id=None):
+        """
+        Run recover_dead_jobs() in a forked child, as RQ runs a job in a work horse, so that this process never loads
+        job code or opens a database connection. The worker heartbeats while it waits, and kills a child that outlives
+        recovery_timeout.
+        """
+        try:
+            pid = os.fork()
+        except OSError:
+            logger.exception("Failed to start job recovery")
+            return
+        if pid == 0:
+            exit_code = 1
+            try:
+                self.setup_work_horse_signals()
+                self.recover_dead_jobs(job_id=job_id)
+                exit_code = 0
+            except BaseException:
+                logger.exception("Failed to recover dead jobs")
+            finally:
+                # Never return to the worker loop
+                os._exit(exit_code)
+
+        deadline = time.monotonic() + self.recovery_timeout
+        status = None
+        try:
+            while True:
+                try:
+                    with self.death_penalty_class(self.job_monitoring_interval, HorseMonitorTimeoutException):
+                        status = os.waitpid(pid, 0)[1]
+                    break
+                except HorseMonitorTimeoutException:
+                    self.heartbeat()
+                    if time.monotonic() > deadline:
+                        logger.error(f"Killing job recovery process {pid} after {self.recovery_timeout} seconds")
+                        status = _kill_child(pid)
+                        break
+                except ChildProcessError:
+                    # An alarm can fire just after the child was reaped, as RQ's wait_for_horse() allows for
+                    break
+        except BaseException:
+            # A shutdown request ends the recovery along with this worker
+            _kill_child(pid)
+            raise
+        if status and (code := os.waitstatus_to_exitcode(status)):
+            logger.error(f"Job recovery process {pid} exited with code {code}")
+
+    def recover_dead_jobs(self, job_id=None):
+        """
+        End each running job on this worker's queues whose RQ task failed or was stopped as errored, and reschedule it
+        if it recurs. With a job_id, only the job of that task is checked. Runs in run_recovery()'s child.
+        """
+        # Imported here to avoid a circular import (core.models imports from this module)
+        from core.models import Job
+        from netbox.jobs import JobRunner
+
+        using = router.db_for_write(Job)
+        queues = {queue.name: queue for queue in self.queues}
+        jobs = Job.objects.using(using).filter(
+            Q(queue_name__in=queues) | Q(queue_name=''),
+            status=JobStatusChoices.STATUS_RUNNING,
+        )
+        if job_id is not None:
+            try:
+                jobs = jobs.filter(job_id=uuid.UUID(str(job_id)))
+            except ValueError:
+                # Job.job_id is a UUID, other task IDs cannot match
+                return
+        dead_statuses = (RQJobStatus.FAILED, RQJobStatus.STOPPED)
+
+        for candidate in jobs:
+            try:
+                queue = queues.get(candidate.queue_name or get_queue_for_model(
+                    candidate.object_type.model if candidate.object_type else None
+                ))
+                # A missing task can mean a Redis reset while the work horse still runs
+                rq_job = queue.fetch_job(str(candidate.job_id)) if queue else None
+                if rq_job is None or rq_job.get_status() not in dead_statuses:
+                    continue
+
+                # Read the task before changing anything, so an RQ error leaves the job running
+                result = rq_job.latest_result()
+                failure = result if result and result.type in (Result.Type.FAILED, Result.Type.STOPPED) else None
+                error = (failure.exc_string if failure else None) or _(
+                    "Job terminated unexpectedly (RQ status: {status})"
+                ).format(status=rq_job.get_status(refresh=False).value)
+                runner, kwargs = None, {}
+                if candidate.interval:
+                    try:
+                        if rq_job.func_name == 'handle' and isinstance(rq_job.instance, type) and issubclass(
+                            rq_job.instance, JobRunner
+                        ):
+                            runner = rq_job.instance
+                            kwargs = {key: value for key, value in rq_job.kwargs.items() if key != 'job'}
+                    except DeserializationError:
+                        pass
+                message = self._skip_reschedule_message(candidate, runner, failure)
+
+                terminated = False
+                try:
+                    with ExitStack() as stack:
+                        # A busy schedule lock leaves a system job to the next sweep rather than stall this worker
+                        if runner in registry['system_jobs'] and not stack.enter_context(
+                            advisory_lock(ADVISORY_LOCK_KEYS['job-schedules'], wait=False)
+                        ):
+                            continue
+                        with transaction.atomic(using=using):
+                            job = Job.objects.using(using).select_for_update(skip_locked=True).filter(
+                                pk=candidate.pk,
+                                job_id=candidate.job_id,
+                                started=candidate.started,
+                                status=JobStatusChoices.STATUS_RUNNING,
+                            ).first()
+                            if job is None:
+                                continue
+                            # A retry may have pushed the task again or started another execution
+                            rq_job = queue.fetch_job(str(job.job_id))
+                            if (
+                                rq_job is None or
+                                rq_job.get_status() not in dead_statuses or
+                                _has_live_execution(rq_job)
+                            ):
+                                continue
+
+                            if job.interval and message is None:
+                                try:
+                                    with transaction.atomic(using=using):
+                                        runner._reschedule(job, **kwargs)
+                                except Exception as e:
+                                    message = _("Recurring job not rescheduled: {error}").format(error=repr(e))
+                            if message:
+                                logger.error(f"Job {job}: {message}")
+                                job.log(logging.makeLogRecord({
+                                    'levelno': logging.ERROR,
+                                    'levelname': 'ERROR',
+                                    'msg': message,
+                                }))
+                            job.terminate(status=JobStatusChoices.STATUS_ERRORED, error=error, dispatch=False)
+                            terminated = True
+                except BaseException as e:
+                    # Only a commit ends the job, and an enqueue error raised after it does not undo it
+                    if isinstance(e, DatabaseError) or not isinstance(e, Exception):
+                        terminated = False
+                    raise
+                finally:
+                    # After the commit and outside the schedule lock, as in JobRunner._finish()
+                    if terminated:
+                        job._dispatch_termination()
+            except Exception:
+                logger.exception(f"Failed to recover job {candidate} (PK: {candidate.pk})")
+
+    @staticmethod
+    def _skip_reschedule_message(job, runner, failure):
+        """
+        Return why a recurring job's schedule is not restored, or None. A user's schedule is restored only if RQ
+        recorded the failure within one interval or one day, whichever is longer. A system job's always is.
+        """
+        if not job.interval:
+            return None
+        if runner is None:
+            return _("Recurring job not rescheduled: its JobRunner could not be found")
+        if runner in registry['system_jobs']:
+            return None
+        if failure is None:
+            return _("Recurring job not rescheduled: RQ has no record of when it failed")
+        window = max(timedelta(minutes=job.interval), timedelta(days=1))
+        if failure.created_at < timezone.now() - window:
+            return _("Recurring job not rescheduled: RQ recorded its failure at {time}, over {hours} hours ago").format(
+                time=failure.created_at.isoformat(timespec='seconds'),
+                hours=int(window.total_seconds() // 3600),
+            )
+        return None
 
     def bootstrap(self, *args, **kwargs):
         # Load the URLconf before registering the worker, so that a broken URLconf or GraphQL schema prevents the
@@ -149,6 +356,27 @@ def get_rq_connection(queue_name):
 
 # Forked children build their own clients, since a held single_connection_client socket skips redis-py's fork check
 os.register_at_fork(after_in_child=get_rq_connection.cache_clear)
+
+
+def _kill_child(pid):
+    """
+    Kill and reap a child process that may already have been reaped, and return its wait status if it had one.
+    """
+    with suppress(ProcessLookupError, ChildProcessError):
+        os.kill(pid, SIGKILL)
+        return os.waitpid(pid, 0)[1]
+    return None
+
+
+def _has_live_execution(rq_job):
+    """
+    Return True if an execution of the given RQ task still heartbeats. A registry entry outlives its execution's
+    heartbeat by a minute, so only executions whose hash still exists count.
+    """
+    return any(
+        rq_job.connection.exists(Execution(execution_id, rq_job.id, rq_job.connection).key)
+        for execution_id in rq_job.execution_registry.get_execution_ids()
+    )
 
 
 def _is_live_worker(worker, queue_name):

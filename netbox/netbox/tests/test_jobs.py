@@ -4,7 +4,15 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import DEFAULT_DB_ALIAS, DatabaseError, OperationalError, connection, connections, transaction
+from django.db import (
+    DEFAULT_DB_ALIAS,
+    DatabaseError,
+    IntegrityError,
+    OperationalError,
+    connection,
+    connections,
+    transaction,
+)
 from django.db.models.signals import post_save, pre_delete
 from django.test import RequestFactory, TestCase, tag
 from django.urls import reverse
@@ -414,6 +422,80 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         send_end.assert_called_once_with(job)
         self.assertEqual(Notification.objects.filter(user=user, object_id=job.pk).count(), 1)
 
+    def test_handle_keeps_outcome_when_reschedule_write_fails(self):
+        """A database error while rescheduling rolls back only the successor, and the outcome is saved."""
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
+
+        def duplicate_job_id(**kwargs):
+            Job.objects.create(name=job.name, job_id=job.job_id)
+
+        with (
+            patch.object(TestJobRunner, 'run'),
+            patch.object(TestJobRunner, 'enqueue', side_effect=duplicate_job_id),
+            patch.object(job_end, 'send', wraps=job_end.send) as send_end,
+            self.assertRaises(IntegrityError),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        self.assertIsNotNone(job.completed)
+        self.assertFalse(Job.objects.exclude(pk=job.pk).exists())
+        send_end.assert_called_once_with(job)
+
+    @tag('regression')  # Ref: #23581
+    def test_handle_leaves_run_taken_over_while_running(self):
+        """A run that recovery or a retry took over saves no outcome, schedules nothing and sends nothing."""
+        for changes in (
+            {'status': JobStatusChoices.STATUS_ERRORED, 'completed': timezone.now()},
+            {'status': JobStatusChoices.STATUS_PENDING, 'started': None},
+        ):
+            status = changes['status']
+            with self.subTest(status=status):
+                job = Job.objects.create(name=f'Taken over {status}', job_id=uuid.uuid4(), interval=60)
+                taken_over = {}
+
+                def take_over():
+                    Job.objects.filter(pk=job.pk).update(**changes)
+                    taken_over.update(Job.objects.filter(pk=job.pk).values().get())
+
+                with (
+                    patch.object(TestJobRunner, 'run', side_effect=take_over),
+                    patch.object(job, '_dispatch_termination') as dispatch,
+                    self.assertLogs('netbox.jobs', 'WARNING'),
+                ):
+                    TestJobRunner.handle(job)
+
+                self.assertEqual(Job.objects.filter(pk=job.pk).values().get(), taken_over)
+                self.assertFalse(Job.objects.filter(name=job.name).exclude(pk=job.pk).exists())
+                dispatch.assert_not_called()
+
+    def test_handle_interrupt_outranks_reschedule_error(self):
+        """An interrupted run whose reschedule fails ends errored, logs the failure and propagates the interrupt."""
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
+
+        with (
+            patch.object(TestJobRunner, 'run', side_effect=SystemExit),
+            patch.object(TestJobRunner, 'enqueue', side_effect=RuntimeError('Simulated queue error')),
+            self.assertLogs('netbox.jobs', 'ERROR'),
+            self.assertRaises(SystemExit),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_ERRORED)
+
+    def test_handle_passes_kwargs_named_like_the_outcome(self):
+        """Job keywords named status or error reach run() and do not collide with the outcome."""
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4())
+
+        with patch.object(TestJobRunner, 'run') as run:
+            TestJobRunner.handle(job, status='Simulated status', error='Simulated error')
+
+        run.assert_called_once_with(status='Simulated status', error='Simulated error')
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.error), (JobStatusChoices.STATUS_COMPLETED, ''))
+
     def test_handle_deleted_job_with_reschedule_error(self):
         """An unexpected reschedule failure still propagates for a Job deleted while running."""
         job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
@@ -450,22 +532,28 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         send_end.assert_called_once_with(job)
         self.assertEqual(Notification.objects.filter(user=user, object_id=job.pk).count(), 1)
 
+    @tag('regression')  # Ref: #23581
     def test_handle_propagates_interrupt_and_reschedules(self):
-        """An interrupted run propagates the interrupt, records no outcome and still schedules the successor."""
+        """An interrupted run ends errored, keeps its schedule and then propagates the interrupt."""
         instance = DataSource.objects.create(name='Interrupted Source', type='local')
         job = TestJobRunner.enqueue(instance, interval=60, schedule_at=self.get_schedule_at())
 
-        with patch.object(TestJobRunner, 'run', side_effect=SystemExit), self.assertRaises(SystemExit):
+        with (
+            patch.object(TestJobRunner, 'run', side_effect=SystemExit),
+            patch.object(job_end, 'send', wraps=job_end.send) as send_end,
+            self.assertRaises(SystemExit),
+        ):
             TestJobRunner.handle(job)
 
         job.refresh_from_db()
-        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
-        self.assertIsNone(job.completed)
+        self.assertEqual((job.status, job.error), (JobStatusChoices.STATUS_ERRORED, 'SystemExit()'))
+        self.assertIsNotNone(job.completed)
         successor = TestJobRunner.get_jobs(instance).exclude(pk=job.pk).get()
         self.assertEqual((successor.status, successor.interval), (JobStatusChoices.STATUS_SCHEDULED, 60))
+        send_end.assert_called_once_with(job)
 
     def test_handle_keeps_reschedule_error_after_interrupt(self):
-        """An interrupted Job keeps the error of a rejected reschedule without recording an outcome."""
+        """An interrupted Job ends errored and keeps the error of a rejected reschedule."""
         job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
 
         with (
@@ -477,16 +565,71 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
             TestJobRunner.handle(job)
 
         job.refresh_from_db()
-        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
-        self.assertIsNone(job.completed)
+        self.assertEqual(job.status, JobStatusChoices.STATUS_ERRORED)
+        self.assertIsNotNone(job.completed)
         self.assertIn('Simulated validation error', job.log_entries[-1]['message'])
 
-    def test_handle_terminal_save_error(self):
-        """A failed terminal save propagates and sends no notification or job_end."""
-        user = User.objects.create_user(username='job-owner')
-        job = TestJobRunner.enqueue(user=user)
+    def test_handle_interrupt_during_termination_rolls_back_successor(self):
+        """An interruption while the outcome is saved rolls back the outcome and the successor."""
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
+        save = job.save
+
+        def save_then_interrupt(*args, **kwargs):
+            save(*args, **kwargs)
+            raise SystemExit
 
         with (
+            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            patch.object(TestJobRunner, 'run'),
+            patch.object(job, 'save', side_effect=save_then_interrupt),
+            patch.object(job, '_dispatch_termination') as dispatch,
+            self.assertRaises(SystemExit),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.completed), (JobStatusChoices.STATUS_RUNNING, None))
+        self.assertFalse(Job.objects.exclude(pk=job.pk).exists())
+        self.assertEqual(callbacks, [])
+        dispatch.assert_not_called()
+
+    def test_handle_interrupt_before_commit_does_not_dispatch(self):
+        """An interruption after the outcome is saved but before it commits sends nothing."""
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), interval=60)
+        atomic = transaction.atomic
+        outer = True
+
+        @contextmanager
+        def interrupt_before_commit(*args, **kwargs):
+            nonlocal outer
+            interrupt, outer = outer, False
+            with atomic(*args, **kwargs):
+                yield
+                if interrupt:
+                    raise SystemExit
+
+        with (
+            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            patch.object(TestJobRunner, 'run'),
+            patch('netbox.jobs.transaction.atomic', side_effect=interrupt_before_commit),
+            patch.object(job, '_dispatch_termination') as dispatch,
+            self.assertRaises(SystemExit),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.completed), (JobStatusChoices.STATUS_RUNNING, None))
+        self.assertFalse(Job.objects.exclude(pk=job.pk).exists())
+        self.assertEqual(callbacks, [])
+        dispatch.assert_not_called()
+
+    def test_handle_terminal_save_error(self):
+        """A failed terminal save propagates, rolls back the successor and sends no notification or job_end."""
+        user = User.objects.create_user(username='job-owner')
+        job = TestJobRunner.enqueue(interval=60, user=user)
+
+        with (
+            self.captureOnCommitCallbacks(execute=True) as callbacks,
             patch.object(TestJobRunner, 'run'),
             patch.object(job, 'save', side_effect=DatabaseError('Simulated database error')),
             patch.object(job_end, 'send', wraps=job_end.send) as send_end,
@@ -496,6 +639,8 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
 
         job.refresh_from_db()
         self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+        self.assertFalse(Job.objects.exclude(pk=job.pk).exists())
+        self.assertEqual(callbacks, [])
         send_end.assert_not_called()
         self.assertFalse(Notification.objects.filter(user=user, object_id=job.pk).exists())
 

@@ -100,6 +100,23 @@ def delete_rq_job(job_id):
     job.delete()
 
 
+def _schedule_continues(job, using):
+    """
+    Return True if another Job of the same recurring series is running, or waiting with its RQ task present.
+    """
+    siblings = Job.objects.using(using).filter(
+        name=job.name,
+        object_type=job.object_type_id,
+        object_id=job.object_id,
+        user=job.user_id,
+        interval=job.interval,
+        status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES,
+    ).exclude(pk=job.pk)
+    return any(
+        sibling.status == JobStatusChoices.STATUS_RUNNING or sibling._is_rq_job_present() for sibling in siblings
+    )
+
+
 def _retry_rq_job(job, queue, ended, push):
     """
     Reset the matching NetBox Job so an explicitly retried RQ task can start it, then push the task.
@@ -112,8 +129,12 @@ def _retry_rq_job(job, queue, ended, push):
             # Job.job_id is a UUID, other task IDs cannot match
             jobs = Job.objects.none()
         # Lock the Job before checking the task, so no worker claims it in between
-        if jobs.select_for_update().exists() and ended() and job.id not in queue.started_job_registry:
+        locked = jobs.select_for_update().only('name', 'object_type', 'object_id', 'user', 'interval').first()
+        if locked and ended() and job.id not in queue.started_job_registry:
+            continued = locked.interval and _schedule_continues(locked, using)
             jobs.update(
+                # A recurring Job whose schedule another Job continues runs once, so the retry cannot duplicate it
+                interval=None if continued else locked.interval,
                 status=JobStatusChoices.STATUS_PENDING,
                 started=None,
                 completed=None,

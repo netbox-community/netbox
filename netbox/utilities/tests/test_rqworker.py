@@ -1,12 +1,21 @@
+import importlib
 import logging
 import os
 import socketserver
+import sys
+import tempfile
 import threading
+import time
+import uuid
 from contextlib import contextmanager
+from datetime import timedelta
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
-from django.test import TestCase
+from django.db import DatabaseError, connection, transaction
+from django.test import TestCase, tag
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from django_rq import get_queue
 from redis import Redis
 from redis.backoff import NoBackoff
@@ -15,7 +24,19 @@ from redis.exceptions import ReadOnlyError, WatchError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 from redis.retry import Retry
 from redis.sentinel import Sentinel
+from rq.exceptions import StopRequested
+from rq.executions import Execution
+from rq.job import JobStatus as RQJobStatus
+from rq.registry import StartedJobRegistry
+from rq.results import Result
+from rq.timeouts import HorseMonitorTimeoutException
 
+from core.choices import JobNotificationChoices, JobStatusChoices
+from core.models import Job
+from core.signals import job_end
+from netbox.jobs import JobRunner
+from netbox.registry import registry
+from users.models import User
 from utilities.rqworker import (
     NetBoxRQWorker,
     any_workers_for_queue,
@@ -23,7 +44,14 @@ from utilities.rqworker import (
     get_rq_connection,
     get_workers_for_queue,
 )
+from utilities.testing import disable_logging
 from utilities.testing.mixins import RQQueueTestMixin
+
+
+class TestJobRunner(JobRunner):
+
+    def run(self, *args, **kwargs):
+        pass
 
 
 def _make_worker(name='worker-1', queues=('default',)):
@@ -172,6 +200,518 @@ class NetBoxRQWorkerBootstrapTestCase(TestCase):
             with self.assertRaises(ImproperlyConfigured):
                 NetBoxRQWorker.bootstrap(worker)
         super_bootstrap.assert_not_called()
+
+
+class NetBoxRQWorkerRecoveryTestCase(RQQueueTestMixin, TestCase):
+    """
+    recover_dead_jobs() must end a running job whose RQ task failed or was stopped as errored, restore a recurring
+    schedule once, and leave every other job alone. Both worker hooks must run it in a child after RQ's record.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.queue = get_queue('default')
+        self.worker = NetBoxRQWorker([self.queue], connection=self.queue.connection)
+
+    def _running_job(self, interval=None, rq_status=RQJobStatus.FAILED, result=True, queue_name='default', **kwargs):
+        # A claimed job whose task a dead work horse left with the given status and RQ's failure record
+        with self.captureOnCommitCallbacks(execute=True):
+            job = TestJobRunner.enqueue(interval=interval, queue_name=queue_name, **kwargs)
+        self.assertTrue(job.start())
+        task = self._task(job)
+        get_queue(queue_name).remove(task)
+        task.set_status(rq_status)
+        if result:
+            Result.create_failure(task, ttl=3600, exc_string='Simulated work horse error')
+        return job
+
+    def _task(self, job):
+        return get_queue(job.queue_name).fetch_job(str(job.job_id))
+
+    @tag('regression')  # Ref: #23581
+    def test_recover_dead_jobs(self):
+        """A job whose task failed or was stopped ends errored with RQ's reason and gets one successor."""
+        user = User.objects.create_user(username='job-owner')
+        for rq_status in (RQJobStatus.FAILED, RQJobStatus.STOPPED):
+            with self.subTest(rq_status=rq_status):
+                job = self._running_job(
+                    interval=5, rq_status=rq_status, name=f'Dead job {rq_status.value}', user=user,
+                    notifications=JobNotificationChoices.NOTIFICATION_ON_FAILURE, data={'site': 1}, commit=True,
+                )
+
+                with (
+                    self.captureOnCommitCallbacks(execute=True),
+                    patch.object(job_end, 'send', wraps=job_end.send) as send_end,
+                ):
+                    self.worker.recover_dead_jobs()
+                    self.worker.recover_dead_jobs()
+
+                job.refresh_from_db()
+                self.assertEqual(
+                    (job.status, job.error), (JobStatusChoices.STATUS_ERRORED, 'Simulated work horse error')
+                )
+                self.assertIsNotNone(job.completed)
+                self.assertIsNotNone(job.execution_time)
+                send_end.assert_called_once()
+                successor = Job.objects.filter(name=job.name).exclude(pk=job.pk).get()
+                self.assertEqual(
+                    (successor.status, successor.interval, successor.user, successor.notifications),
+                    (JobStatusChoices.STATUS_SCHEDULED, 5, user, JobNotificationChoices.NOTIFICATION_ON_FAILURE),
+                )
+                self.assertEqual(successor.scheduled, job.started + timedelta(minutes=5))
+                task = self._task(successor)
+                self.assertEqual(
+                    (task.kwargs['job'].pk, task.kwargs['data'], task.kwargs['commit']),
+                    (successor.pk, {'site': 1}, True),
+                )
+
+    def test_recover_dead_jobs_leaves_other_tasks(self):
+        """A job whose task has another status, or is missing from Redis, keeps running."""
+        for rq_status in (
+            RQJobStatus.STARTED, RQJobStatus.QUEUED, RQJobStatus.SCHEDULED, RQJobStatus.DEFERRED,
+            RQJobStatus.FINISHED, RQJobStatus.CANCELED, None,
+        ):
+            with self.subTest(rq_status=rq_status):
+                job = self._running_job(interval=5, rq_status=rq_status or RQJobStatus.FAILED)
+                if rq_status is None:
+                    self._task(job).delete()
+
+                with patch.object(TestJobRunner, '_reschedule') as reschedule:
+                    self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                self.assertEqual((job.status, job.completed), (JobStatusChoices.STATUS_RUNNING, None))
+                reschedule.assert_not_called()
+
+    def test_recover_dead_jobs_keeps_job_with_live_execution(self):
+        """A failed task keeps its job running while an execution heartbeats, and not once that expired."""
+        for expired in (False, True):
+            with self.subTest(expired=expired):
+                job = self._running_job(interval=5, name=f'Executing job {expired}')
+                with self.queue.connection.pipeline() as pipeline:
+                    execution = Execution.create(self._task(job), ttl=60, pipeline=pipeline)
+                    pipeline.execute()
+                if expired:
+                    # Abandoned-job cleanup leaves the registry entry, which outlives the execution's hash
+                    self.queue.connection.delete(execution.key)
+
+                self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                expected = JobStatusChoices.STATUS_ERRORED if expired else JobStatusChoices.STATUS_RUNNING
+                self.assertEqual(job.status, expected)
+
+    def test_recover_dead_jobs_on_own_queues_only(self):
+        """Only jobs on the worker's queues are recovered, a legacy job through its model's queue."""
+        for mapped_queue in ('default', 'high'):
+            with self.subTest(mapped_queue=mapped_queue):
+                legacy = self._running_job(name=f'Legacy job {mapped_queue}')
+                other = self._running_job(queue_name='high', name=f'Other job {mapped_queue}')
+                Job.objects.filter(pk=legacy.pk).update(queue_name='')
+
+                with patch('utilities.rqworker.get_queue_for_model', return_value=mapped_queue):
+                    self.worker.recover_dead_jobs()
+
+                legacy.refresh_from_db()
+                other.refresh_from_db()
+                served = mapped_queue == 'default'
+                expected = JobStatusChoices.STATUS_ERRORED if served else JobStatusChoices.STATUS_RUNNING
+                self.assertEqual(legacy.status, expected)
+                self.assertEqual(other.status, JobStatusChoices.STATUS_RUNNING)
+
+    def test_recover_dead_jobs_keeps_parallel_schedules(self):
+        """Two recurring jobs of the same runner each get their own successor."""
+        first = self._running_job(interval=5, data={'site': 1})
+        second = self._running_job(interval=5, data={'site': 2})
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.worker.recover_dead_jobs()
+            self.worker.recover_dead_jobs()
+
+        successors = Job.objects.exclude(pk__in=(first.pk, second.pk))
+        self.assertEqual(sorted(self._task(job).kwargs['data']['site'] for job in successors), [1, 2])
+
+    def test_recover_dead_jobs_skips_changed_job(self):
+        """A job retried or restarted after the query is not recovered."""
+        for changes in (
+            {'status': JobStatusChoices.STATUS_PENDING, 'started': None},
+            {'started': timezone.now() + timedelta(minutes=1)},
+        ):
+            with self.subTest(changes=changes):
+                job = self._running_job(interval=5)
+                fetch_job = self.queue.fetch_job
+
+                def change_before_lock(job_id):
+                    Job.objects.filter(pk=job.pk).update(**changes)
+                    return fetch_job(job_id)
+
+                with patch.object(self.queue, 'fetch_job', side_effect=change_before_lock):
+                    self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                self.assertIsNone(job.completed)
+                self.assertFalse(Job.objects.filter(status=JobStatusChoices.STATUS_SCHEDULED).exists())
+
+    def test_recover_dead_jobs_rechecks_task_under_lock(self):
+        """The task is fetched again under the row lock, so a retry pushed meanwhile keeps the job running."""
+        job = self._running_job(interval=5)
+        task = self._task(job)
+        fetch_job = self.queue.fetch_job
+        checks = []
+
+        def retry_after_first_check(job_id):
+            checks.append(len(queries))
+            if len(checks) == 2:
+                task.set_status(RQJobStatus.QUEUED)
+            return fetch_job(job_id)
+
+        with (
+            CaptureQueriesContext(connection) as queries,
+            patch.object(self.queue, 'fetch_job', side_effect=retry_after_first_check),
+        ):
+            self.worker.recover_dead_jobs()
+
+        locks = [i for i, query in enumerate(queries.captured_queries) if 'FOR UPDATE SKIP LOCKED' in query['sql']]
+        self.assertEqual((len(locks), len(checks)), (1, 2))
+        self.assertLess(checks[0], locks[0])
+        self.assertLess(locks[0], checks[1])
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+
+    def test_recover_dead_jobs_rolls_back_failed_termination(self):
+        """A failed terminal save rolls back the successor, sends nothing and leaves the job to the next run."""
+        job = self._running_job(interval=5)
+
+        with (
+            patch.object(Job, 'terminate', side_effect=DatabaseError('Simulated database error')),
+            patch.object(job_end, 'send') as send_end,
+            self.captureOnCommitCallbacks() as callbacks,
+            disable_logging(),
+        ):
+            self.worker.recover_dead_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertEqual(callbacks, [])
+        send_end.assert_not_called()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.worker.recover_dead_jobs()
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_ERRORED)
+        self.assertEqual(Job.objects.count(), 2)
+
+    def test_recover_dead_jobs_interrupted_before_commit(self):
+        """An interruption before the commit rolls the recovery back and sends nothing."""
+        job = self._running_job(interval=5)
+        atomic = transaction.atomic
+        outer = True
+
+        @contextmanager
+        def interrupt_before_commit(*args, **kwargs):
+            nonlocal outer
+            interrupt, outer = outer, False
+            with atomic(*args, **kwargs):
+                yield
+                if interrupt:
+                    raise SystemExit
+
+        with (
+            patch('utilities.rqworker.transaction.atomic', side_effect=interrupt_before_commit),
+            patch.object(job_end, 'send') as send_end,
+            self.captureOnCommitCallbacks() as callbacks,
+            self.assertRaises(SystemExit),
+        ):
+            self.worker.recover_dead_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.completed), (JobStatusChoices.STATUS_RUNNING, None))
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertEqual(callbacks, [])
+        send_end.assert_not_called()
+
+    def test_recover_dead_jobs_ends_job_when_reschedule_fails(self):
+        """A failed reschedule is logged on the job, which still ends errored and sends job_end once."""
+        def duplicate_job_id(job, **kwargs):
+            Job.objects.create(name=job.name, job_id=job.job_id)
+
+        for index, error in enumerate((RuntimeError('Simulated enqueue error'), duplicate_job_id)):
+            with self.subTest(error=error):
+                job = self._running_job(interval=5, name=f'Unrescheduled job {index}')
+
+                with (
+                    patch.object(TestJobRunner, '_reschedule', side_effect=error),
+                    patch.object(job_end, 'send', wraps=job_end.send) as send_end,
+                    disable_logging(),
+                ):
+                    self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                self.assertEqual(job.status, JobStatusChoices.STATUS_ERRORED)
+                self.assertIn('Recurring job not rescheduled', job.log_entries[-1]['message'])
+                self.assertFalse(Job.objects.filter(name=job.name).exclude(pk=job.pk).exists())
+                send_end.assert_called_once()
+
+    def test_recover_dead_jobs_without_runner(self):
+        """A task whose data cannot be loaded ends its job errored, without a successor for a recurring one."""
+        for interval in (None, 5):
+            with self.subTest(interval=interval):
+                job = self._running_job(interval=interval, name=f'Undecodable job {interval}')
+                self.queue.connection.hset(self._task(job).key, 'data', b'Simulated corrupt task data')
+
+                with disable_logging():
+                    self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                self.assertEqual(
+                    (job.status, job.error), (JobStatusChoices.STATUS_ERRORED, 'Simulated work horse error')
+                )
+                self.assertFalse(Job.objects.filter(name=job.name).exclude(pk=job.pk).exists())
+                if interval:
+                    self.assertIn('could not be found', job.log_entries[-1]['message'])
+
+    def test_recover_dead_jobs_locks_schedule_before_row(self):
+        """A system job is recovered under the schedule lock, taken before the row lock and freed after the save."""
+        self._running_job(interval=5)
+        with (
+            patch.dict(registry['system_jobs'], {TestJobRunner: {'interval': 5}}),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            self.worker.recover_dead_jobs()
+
+        sql = [query['sql'] for query in queries.captured_queries]
+        lock = next(i for i, query in enumerate(sql) if 'pg_try_advisory_lock(' in query)
+        row = next(i for i, query in enumerate(sql) if 'FOR UPDATE SKIP LOCKED' in query)
+        saved = next(i for i, query in enumerate(sql) if query.startswith('UPDATE "core_job"'))
+        unlock = next(i for i, query in enumerate(sql) if 'pg_advisory_unlock(' in query)
+        self.assertLess(lock, row)
+        self.assertLess(row, saved)
+        self.assertLess(saved, unlock)
+
+    def test_recover_dead_jobs_sends_job_end_after_commit(self):
+        """job_end is sent after the outcome and the successor commit."""
+        job = self._running_job(interval=5)
+        depth = len(connection.savepoint_ids)
+        events = []
+
+        def record_end(sender, **kwargs):
+            events.append((
+                len(connection.savepoint_ids),
+                Job.objects.get(pk=job.pk).status,
+                Job.objects.filter(status=JobStatusChoices.STATUS_SCHEDULED).count(),
+            ))
+
+        with patch.object(job_end, 'send', side_effect=record_end):
+            self.worker.recover_dead_jobs()
+
+        self.assertEqual(events, [(depth, JobStatusChoices.STATUS_ERRORED, 1)])
+
+    @tag('regression')  # Ref: #23581
+    def test_handle_job_failure_recovers_job(self):
+        """A work horse failure recorded by a surviving worker ends its job at once, from RQ's own record."""
+        job = self._running_job(interval=5, rq_status=RQJobStatus.STARTED, result=False)
+
+        with (
+            patch.object(self.worker, 'run_recovery', side_effect=self.worker.recover_dead_jobs) as run_recovery,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.worker.handle_job_failure(self._task(job), self.queue, exc_string='Simulated work horse error')
+
+        run_recovery.assert_called_once_with(job_id=str(job.job_id))
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.error), (JobStatusChoices.STATUS_ERRORED, 'Simulated work horse error'))
+        self.assertEqual(Job.objects.count(), 2)
+
+    @tag('regression')  # Ref: #23581
+    def test_run_maintenance_tasks_recovers_after_cleanup(self):
+        """Recovery runs after RQ's registry cleanup, which marks the tasks of lost workers failed."""
+        calls = []
+        with (
+            patch('rq.Worker.run_maintenance_tasks', side_effect=lambda: calls.append('cleanup')),
+            patch.object(self.worker, 'run_recovery', side_effect=lambda: calls.append('recovery')),
+        ):
+            self.worker.run_maintenance_tasks()
+
+        self.assertEqual(calls, ['cleanup', 'recovery'])
+
+    def test_recover_dead_jobs_ignores_other_task_ids(self):
+        """A task ID that is not a UUID cannot belong to a job and costs no query."""
+        with self.assertNumQueries(0):
+            self.worker.recover_dead_jobs(job_id='custom-task-id')
+
+    def test_recover_dead_jobs_defers_system_job_while_schedule_is_locked(self):
+        """A system job is left to the next sweep while another process holds the schedule lock."""
+        job = self._running_job(interval=5)
+
+        @contextmanager
+        def busy_lock(*args, **kwargs):
+            yield False
+
+        with (
+            patch.dict(registry['system_jobs'], {TestJobRunner: {'interval': 5}}),
+            patch('utilities.rqworker.advisory_lock', side_effect=busy_lock),
+        ):
+            self.worker.recover_dead_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+        self.assertEqual(Job.objects.count(), 1)
+
+    @tag('regression')  # Ref: #23581
+    def test_recover_dead_jobs_restores_only_recent_schedules(self):
+        """A user's schedule is restored after a failure within its interval or a day, a system job's always."""
+        cases = (
+            # Interval, system job, RQ failure record, days since the failure, schedule restored
+            (5, False, True, 0, True),
+            (5, False, True, 2, False),
+            (5, False, False, 0, False),
+            (10080, False, True, 2, True),
+            (5, True, True, 2, True),
+        )
+        for interval, system, result, days, restored in cases:
+            with self.subTest(interval=interval, system=system, result=result, days=days):
+                job = self._running_job(
+                    interval=interval, result=result, name=f'Schedule {interval} {system} {result} {days}'
+                )
+                with (
+                    patch.dict(registry['system_jobs'], {TestJobRunner: {'interval': interval}} if system else {}),
+                    patch('django.utils.timezone.now', return_value=timezone.now() + timedelta(days=days)),
+                    disable_logging(),
+                ):
+                    self.worker.recover_dead_jobs(job_id=job.job_id)
+
+                job.refresh_from_db()
+                self.assertEqual((job.status, job.interval), (JobStatusChoices.STATUS_ERRORED, interval))
+                self.assertEqual(Job.objects.filter(name=job.name).exclude(pk=job.pk).exists(), restored)
+                if not restored:
+                    self.assertIn('Recurring job not rescheduled', job.log_entries[-1]['message'])
+
+    def test_run_recovery_keeps_job_code_out_of_the_worker(self):
+        """Recovery runs in a child process, so a module it imports never stays loaded in the worker."""
+        name = f'recovery_probe_{uuid.uuid4().hex}'
+        with tempfile.TemporaryDirectory() as path:
+            module = os.path.join(path, f'{name}.py')
+            seen = os.path.join(path, 'seen')
+
+            def recover(job_id=None):
+                # Stands in for loading a script, without touching the database this test holds
+                with open(seen, 'a') as f:
+                    f.write(f'{importlib.import_module(name).VERSION}\n')
+
+            sys.path.insert(0, path)
+            self.addCleanup(sys.path.remove, path)
+            with patch.object(self.worker, 'recover_dead_jobs', side_effect=recover):
+                for version in ('first', 'edited'):
+                    with open(module, 'w') as f:
+                        f.write(f'VERSION = {version!r}\n')
+                    importlib.invalidate_caches()
+                    self.worker.run_recovery()
+
+            with open(seen) as f:
+                self.assertEqual(f.read().split(), ['first', 'edited'])
+        self.assertNotIn(name, sys.modules)
+
+    def test_run_recovery_kills_child_after_timeout(self):
+        """A child that outlives the timeout is killed and reaped, and the worker heartbeats while it waits."""
+        self.worker.recovery_timeout = 1
+        self.worker.job_monitoring_interval = 1
+        with (
+            patch.object(self.worker, 'recover_dead_jobs', side_effect=lambda job_id=None: time.sleep(60)),
+            patch.object(self.worker, 'heartbeat') as heartbeat,
+            patch('utilities.rqworker.os.waitpid', wraps=os.waitpid) as waitpid,
+            self.assertLogs('netbox.rqworker', 'ERROR'),
+        ):
+            self.worker.run_recovery()
+
+        heartbeat.assert_called()
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(waitpid.call_args.args[0], os.WNOHANG)
+
+    def test_run_recovery_logs_failures(self):
+        """A failed fork or a failing child is logged, and recovery never falls back to the worker process."""
+        with (
+            patch('utilities.rqworker.os.fork', side_effect=OSError('Simulated fork error')),
+            patch.object(self.worker, 'recover_dead_jobs') as recover_dead_jobs,
+            self.assertLogs('netbox.rqworker', 'ERROR'),
+        ):
+            self.worker.run_recovery()
+        recover_dead_jobs.assert_not_called()
+
+        with (
+            patch.object(self.worker, 'recover_dead_jobs', side_effect=RuntimeError('Simulated recovery error')),
+            self.assertLogs('netbox.rqworker', 'ERROR') as logs,
+        ):
+            self.worker.run_recovery()
+        self.assertIn('exited with code 1', logs.output[-1])
+
+    def test_run_recovery_stops_child_on_shutdown(self):
+        """A stop request while waiting kills and reaps the child, then propagates."""
+        self.worker.job_monitoring_interval = 1
+        with (
+            patch.object(self.worker, 'recover_dead_jobs', side_effect=lambda job_id=None: time.sleep(60)),
+            patch.object(self.worker, 'heartbeat', side_effect=StopRequested()),
+            patch('utilities.rqworker.os.waitpid', wraps=os.waitpid) as waitpid,
+            self.assertRaises(StopRequested),
+        ):
+            self.worker.run_recovery()
+
+        with self.assertRaises(ChildProcessError):
+            os.waitpid(waitpid.call_args.args[0], os.WNOHANG)
+
+    def test_run_recovery_tolerates_child_reaped_before_alarm(self):
+        """An alarm that fires just after the child was reaped neither raises nor signals the stale pid."""
+        alarms = []
+
+        @contextmanager
+        def late_alarm(*args, **kwargs):
+            yield
+            if not alarms:
+                alarms.append(True)
+                raise HorseMonitorTimeoutException()
+
+        with (
+            patch.object(self.worker, 'recover_dead_jobs'),
+            patch.object(self.worker, 'death_penalty_class', side_effect=late_alarm),
+            patch.object(self.worker, 'heartbeat'),
+            patch('utilities.rqworker.os.kill') as kill,
+        ):
+            self.worker.run_recovery()
+
+        kill.assert_not_called()
+
+    def test_handle_job_failure_in_work_horse_leaves_job_to_the_sweep(self):
+        """A failure handled inside a work horse starts no recovery, which the next sweep covers."""
+        job = self._running_job(interval=5, rq_status=RQJobStatus.STARTED, result=False)
+
+        with (
+            patch.object(NetBoxRQWorker, 'is_horse', new_callable=PropertyMock, return_value=True),
+            patch.object(self.worker, 'run_recovery') as run_recovery,
+        ):
+            self.worker.handle_job_failure(self._task(job), self.queue, exc_string='Simulated work horse error')
+
+        run_recovery.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+
+    @tag('regression')  # Ref: #23581
+    def test_recover_dead_jobs_after_abandoned_cleanup(self):
+        """A job whose worker vanished ends errored with RQ's abandoned record once its execution expired."""
+        job = self._running_job(interval=5, rq_status=RQJobStatus.STARTED, result=False)
+        with self.queue.connection.pipeline() as pipeline:
+            execution = Execution.create(self._task(job), ttl=60, pipeline=pipeline)
+            pipeline.execute()
+        # The lost worker stopped heartbeating, so RQ's cleanup marks the task failed and the execution hash expires
+        StartedJobRegistry(queue=self.queue).cleanup(timestamp=time.time() + 3600)
+        self.queue.connection.delete(execution.key)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.worker.recover_dead_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_ERRORED)
+        self.assertIn('AbandonedJobError', job.error)
+        self.assertEqual(Job.objects.exclude(pk=job.pk).get().status, JobStatusChoices.STATUS_SCHEDULED)
 
 
 class GetWorkersForQueueTestCase(TestCase):

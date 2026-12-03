@@ -1,7 +1,7 @@
 import json
 import urllib.parse
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
@@ -731,6 +731,49 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
                 callbacks[0]()
                 self.assertIn(rq_job.id, queue.job_ids)
 
+    def test_background_task_retry_keeps_one_schedule(self):
+        """A retried recurring Job leaves one live schedule, and runs once if another Job continues it."""
+        queue = get_queue('default')
+        schedule_at = timezone.now() + timedelta(weeks=1)
+        for action in ('background_task_enqueue', 'background_task_requeue'):
+            for successor in ('live', 'lost', None):
+                with self.subTest(action=action, successor=successor):
+                    name = f'Recurring job {action} {successor}'
+                    with self.captureOnCommitCallbacks(execute=True):
+                        job = TestJobRunner.enqueue(name=name, interval=60)
+                        if successor:
+                            waiting = TestJobRunner.enqueue(name=name, interval=60, schedule_at=schedule_at)
+                    if successor == 'lost':
+                        # A waiting Job whose task Redis lost does not continue the schedule
+                        queue.fetch_job(str(waiting.job_id)).delete()
+                    rq_job = RQ_Job.fetch(str(job.job_id), connection=queue.connection)
+                    queue.remove(rq_job)
+                    if action == 'background_task_enqueue':
+                        rq_job.set_status(JobStatus.FINISHED)
+                    else:
+                        FailedJobRegistry(queue.name, queue.connection).add(rq_job)
+                        rq_job.set_status(JobStatus.FAILED)
+                    # As the worker's recovery leaves a dead run
+                    Job.objects.filter(pk=job.pk).update(
+                        status=JobStatusChoices.STATUS_ERRORED, started=timezone.now(), completed=timezone.now()
+                    )
+
+                    with self.captureOnCommitCallbacks(execute=True):
+                        response = self.client.get(reverse(f'core:{action}', args=[rq_job.id]))
+                    self.assertEqual(response.status_code, 302)
+                    # Also pushes the task of a successor the rerun schedules
+                    with patch.object(TestJobRunner, 'run') as run, self.captureOnCommitCallbacks(execute=True):
+                        self.run_rq_jobs('default')
+
+                    run.assert_called_once()
+                    job.refresh_from_db()
+                    self.assertEqual(
+                        (job.status, job.interval),
+                        (JobStatusChoices.STATUS_COMPLETED, None if successor == 'live' else 60),
+                    )
+                    waiting_jobs = Job.objects.filter(name=name, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+                    self.assertEqual(sum(other._is_rq_job_present() for other in waiting_jobs), 1)
+
     def test_background_task_requeue_finished_task(self):
         """Requeue of a task outside the failed registry raises and leaves its Job untouched."""
         with self.captureOnCommitCallbacks(execute=True):
@@ -780,7 +823,8 @@ class BackgroundTaskTestCase(RQQueueTestMixin, TestCase):
         self.assertEqual(len(started_job_registry), 1)
         response = self.client.get(reverse('core:background_task_stop', args=[job.id]))
         self.assertEqual(response.status_code, 302)
-        with disable_logging():
+        # A real recovery child would share this test's database connection
+        with disable_logging(), patch('utilities.rqworker.NetBoxRQWorker.run_recovery'):
             worker.monitor_work_horse(job, queue)  # Sets the job as Failed and removes from Started
         self.assertEqual(len(started_job_registry), 0)
 
