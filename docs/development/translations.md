@@ -14,6 +14,8 @@ To update the English `.po` file from which all translations are derived, use th
 ./manage.py makemessages -l en -i "project-static/*"
 ```
 
+NetBox also extracts labels derived from attribute names in installed apps' `ui/panels.py` modules and in `netbox/ui/panels.py`.
+
 Then, commit the change and push to the `main` branch on GitHub. Any new strings will appear for translation on Transifex automatically.
 
 !!! note

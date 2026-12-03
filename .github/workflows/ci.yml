@@ -151,6 +151,12 @@ jobs:
             echo "PSYCOPG_IMPL=binary" >> "$GITHUB_ENV"
           fi
 
+      # The makemessages extraction test runs GNU gettext
+      - name: Install GNU gettext
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
