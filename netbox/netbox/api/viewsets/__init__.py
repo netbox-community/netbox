@@ -173,6 +173,9 @@ class BaseViewSet(GenericViewSet):
     def field_kwargs(self):
         """Return a dictionary of keyword arguments to be passed when instantiating the serializer."""
         serializer_class = self.get_serializer_class()
+        # Only model serializers support field selection
+        if not hasattr(getattr(serializer_class, 'Meta', None), 'model'):
+            return {}
         params = self.request.query_params
         include = [path for path in params.get('include', '').split(',') if path]
         omit = [path for path in params.get('omit', '').split(',') if path]
@@ -202,7 +205,8 @@ class BaseViewSet(GenericViewSet):
         are ignored.)
         """
         params = self.request.query_params
-        if not params.get('include') and '.' not in params.get('omit', ''):
+        # Deletions render no fields
+        if self.request.method == 'DELETE' or (not params.get('include') and '.' not in params.get('omit', '')):
             return
         serializer_class = self.get_serializer_class()
         errors = {}

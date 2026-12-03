@@ -14,6 +14,7 @@ from django.utils.timezone import now
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
+from rest_framework.serializers import Serializer
 from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
 
@@ -970,6 +971,21 @@ class IncludeFieldsTestCase(APITestCase):
         self.add_permissions('dcim.view_device')
         response = self.client.post(url, data, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+
+    def test_paths_ignored_without_rendered_fields(self):
+        # Deletions render no fields, so their paths aren't validated
+        self.add_permissions('dcim.delete_device')
+        response = self.client.delete(f'{self.url}?include=foo&omit=site.foo', **self.header)
+        self.assertHttpStatus(response, status.HTTP_204_NO_CONTENT)
+
+        # Nor are those of a serializer which doesn't support field selection
+        class PlainViewSet(SiteViewSet):
+            serializer_class = Serializer
+
+        request = Request(RequestFactory().get('/?include=foo&omit=site.foo&fields=id'))
+        viewset = PlainViewSet(request=request, format_kwarg=None)
+        self.assertEqual(viewset.field_kwargs, {})
+        viewset.validate_field_paths()
 
     def test_invalid_paths(self):
         self.add_permissions('dcim.view_device')
