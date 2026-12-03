@@ -382,6 +382,11 @@ class ImporterTestCase(TestCase):
         self.assertEqual(record.status, 'current')
         self.assertEqual(record.checksum, 'abc123')
 
+    def test_numeric_part_number(self):
+        result, _ = self.run_import(mock_entry(part_number=12345))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(DeviceType.objects.get().part_number, '12345')
+
     def test_invalid_component_rows_reported(self):
         dtl = {'interfaces': ['eth0', {'type': '1000base-t'}, {'name': 'eth1', 'type': '1000base-t'}]}
         result, _ = self.run_import(mock_entry(dtl=dtl))

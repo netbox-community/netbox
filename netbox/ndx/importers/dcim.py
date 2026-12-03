@@ -243,7 +243,7 @@ class DCIMTypeImporter(Importer):
                 record['slug'] = entry.get('slug')
         if 'part_number' in self.form_class.base_fields and entry.get('part_number') is not None:
             # A whitespace-only part number would be mistaken for a real one
-            record['part_number'] = entry['part_number'].strip()
+            record['part_number'] = str(entry['part_number']).strip()
         return record
 
     def save_object(self, entry, dtl, instance, user, result):
