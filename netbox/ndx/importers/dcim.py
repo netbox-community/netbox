@@ -405,6 +405,7 @@ def import_images(device_type, entry, user, client, result):
 
     # Attach the images to the current row, which may have been modified during the download, saving only the image
     # fields. The write is subject to the same object-level permission as the import.
+    written = []
     try:
         with event_scope(), transaction.atomic(using=router.db_for_write(DeviceType)):
             current = DeviceType.objects.select_for_update().filter(pk=device_type.pk).first()
@@ -416,11 +417,18 @@ def import_images(device_type, entry, user, client, result):
             current.snapshot()
             for name in fields:
                 filename, content = images[name]
-                getattr(current, name).save(filename, ContentFile(content), save=False)
+                field_file = getattr(current, name)
+                field_file.save(filename, ContentFile(content), save=False)
+                written.append((field_file.storage, field_file.name))
             current.full_clean()
             current.save(update_fields=[*fields, 'last_updated'])
             enforce_object_permission(current, user, 'add' if result.created else 'change')
-    except PermissionsViolation:
+    except Exception as e:
+        # Files are written to storage immediately, so remove any which are no longer referenced
+        for storage, name in written:
+            storage.delete(name)
+        if not isinstance(e, PermissionsViolation):
+            raise
         result.image_errors.append(_('Permission denied'))
 
 

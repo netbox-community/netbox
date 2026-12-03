@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 import uuid
@@ -5,7 +6,7 @@ from datetime import date
 from unittest.mock import MagicMock, patch
 
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.files.base import ContentFile
 from django.db.models.signals import pre_delete
 from django.test import override_settings
@@ -594,10 +595,35 @@ class ImporterTestCase(TestCase):
         with override_settings(MEDIA_ROOT=media_root, NDX_IMPORT_IMAGES=True):
             result = import_entries(['cisco/catalyst-9300'], User.objects.get(pk=user.pk), client=client)[0]
 
-        # The type is imported, but the image is not attached
+        # The type is imported, but the image is not attached (or left in storage)
         self.assertTrue(result.success, result.errors)
         self.assertEqual(result.image_errors, ['Permission denied'])
         self.assertFalse(DeviceType.objects.get().front_image)
+        self.assertEqual([files for _root, _dirs, files in os.walk(media_root) if files], [])
+
+    def test_images_removed_on_failure(self):
+        media_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media_root)
+        entry = mock_entry(front_image='images/cisco/front.jpg')
+        client = get_client(entry)
+        client.get_image.return_value = NDXImage(content=b'image', extension='.jpg')
+        full_clean = DeviceType.full_clean
+
+        def reject_images(instance, *args, **kwargs):
+            if instance.front_image:
+                raise ValidationError('Invalid image')
+            return full_clean(instance, *args, **kwargs)
+
+        with (
+            override_settings(MEDIA_ROOT=media_root, NDX_IMPORT_IMAGES=True),
+            patch.object(DeviceType, 'full_clean', autospec=True, side_effect=reject_images),
+            self.assertLogs('netbox.ndx.importers', 'ERROR'),
+        ):
+            result = import_entries(['cisco/catalyst-9300'], self.user, client=client)[0]
+
+        self.assertTrue(result.success, result.errors)
+        self.assertFalse(DeviceType.objects.get().front_image)
+        self.assertEqual([files for _root, _dirs, files in os.walk(media_root) if files], [])
 
     def test_post_import_failure(self):
         entry = mock_entry(front_image='images/cisco/front.jpg')
