@@ -12,6 +12,7 @@ __all__ = (
     'Importer',
     'get_importer',
     'get_importers',
+    'register_core_importers',
     'register_importer',
 )
 
@@ -155,3 +156,10 @@ def get_importers():
     Return all registered Importers, keyed by entry type.
     """
     return dict(registry['ndx_importers'])
+
+
+def register_core_importers():
+    """
+    Register the importers for NetBox's built-in object types.
+    """
+    from . import dcim  # noqa: F401

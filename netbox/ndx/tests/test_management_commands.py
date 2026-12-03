@@ -39,7 +39,7 @@ class NDXSyncCommandTestCase(TestCase):
         self.client.check_sync.return_value = {'total_count': 50000}
         self.client.get_entry.return_value = mock_entry(model='Catalyst 9300')
         self.client.get_image.return_value = None
-        for target in ('ndx.jobs.get_client', 'ndx.importers.get_client'):
+        for target in ('ndx.jobs.get_client', 'ndx.importers.workflow.get_client'):
             patcher = patch(target, return_value=self.client)
             patcher.start()
             self.addCleanup(patcher.stop)

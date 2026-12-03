@@ -463,7 +463,10 @@ class ImporterTestCase(TestCase):
         self.run_import(mock_entry())
         record = ImportRecord.objects.get()
         # Simulate another catalog entry tracking the object after it was checked
-        with patch('ndx.importers.get_other_record', side_effect=[None, record]):
+        with (
+            patch('ndx.importers.workflow.get_other_record', return_value=None),
+            patch('ndx.importers.metadata.get_other_record', return_value=record),
+        ):
             result, _ = self.run_import(mock_entry(slug='catalyst-9300-alt'))
         self.assertTrue(result.skipped)
         self.assertIn('already tracked by catalog entry cisco/catalyst-9300', result.message)

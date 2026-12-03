@@ -123,7 +123,7 @@ class CatalogViewsTestCase(TestCase):
         self.mock_client = MagicMock()
         self.mock_client.api_url = 'https://netboxlabs.com/ndx/api/v1'
         self.mock_client.get_all_vendors.return_value = [{'slug': 'cisco', 'display_name': 'Cisco'}]
-        for target in ('ndx.views.get_client', 'ndx.importers.get_client'):
+        for target in ('ndx.views.get_client', 'ndx.importers.workflow.get_client'):
             patcher = patch(target, return_value=self.mock_client)
             patcher.start()
             self.addCleanup(patcher.stop)

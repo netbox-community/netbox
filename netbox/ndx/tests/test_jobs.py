@@ -195,7 +195,7 @@ class ImportJobTestCase(TestCase):
         self.user.is_superuser = True
         self.user.save()
 
-    @patch('ndx.importers.get_client')
+    @patch('ndx.importers.workflow.get_client')
     def test_import_job(self, get_client):
         client = MagicMock()
         client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
@@ -225,7 +225,7 @@ class ImportJobTestCase(TestCase):
         self.assertEqual(objectchange.user, self.user)
         self.assertTrue(ObjectChange.objects.filter(changed_object_type__model='importrecord').exists())
 
-    @patch('ndx.importers.get_client')
+    @patch('ndx.importers.workflow.get_client')
     def test_import_job_all_failed(self, get_client):
         client = MagicMock()
         client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
@@ -248,7 +248,7 @@ class ImportJobTestCase(TestCase):
         })
 
     @patch('ndx.jobs.flush_events')
-    @patch('ndx.importers.get_client')
+    @patch('ndx.importers.workflow.get_client')
     def test_import_job_timeout(self, get_client, flush_events):
         client = MagicMock()
         client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
@@ -271,7 +271,7 @@ class ImportJobTestCase(TestCase):
     @override_settings(NDX_IMPORT_IMAGES=True)
     @patch('ndx.importers.dcim.import_images', side_effect=JobTimeoutException())
     @patch('ndx.jobs.flush_events')
-    @patch('ndx.importers.get_client')
+    @patch('ndx.importers.workflow.get_client')
     def test_import_job_post_import_timeout(self, get_client, flush_events, import_images):
         client = MagicMock()
         client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})

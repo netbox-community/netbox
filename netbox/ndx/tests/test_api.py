@@ -200,7 +200,7 @@ class CatalogTestCase(APITestCase):
         url = reverse('ndx-api:catalog-detail', kwargs={'ndx_id': 'cisco/missing'})
         self.assertHttpStatus(self.client.get(url, **self.header), status.HTTP_404_NOT_FOUND)
 
-    @patch('ndx.importers.get_client')
+    @patch('ndx.importers.workflow.get_client')
     def test_import(self, importer_get_client):
         self.user.is_superuser = True
         self.user.save()

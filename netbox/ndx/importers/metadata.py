@@ -1,0 +1,177 @@
+import logging
+
+from django.contrib.contenttypes.models import ContentType
+from django.db import IntegrityError, router, transaction
+from django.utils import timezone
+from django.utils.translation import gettext as _
+
+from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
+
+from .base import ImportSkipped
+from .utils import upsert
+
+__all__ = (
+    'get_other_record',
+    'get_tracked_object',
+    'update_enrichment',
+    'update_import_record',
+)
+
+logger = logging.getLogger('netbox.ndx.importers')
+
+# Enrichment fields populated from each section of the catalog's enrichment data
+ENRICHMENT_FIELDS = {
+    'thermal': ('tdp_watts', 'airflow_cfm', 'cooling_type'),
+    'lifecycle': ('ga_date', 'eol_announced', 'eos_date', 'eosw_date', 'eosec_date', 'last_support_date'),
+    'environmental': (
+        'max_operating_temp_c', 'min_operating_temp_c', 'max_operating_humidity', 'min_operating_humidity',
+        'max_operating_altitude_m', 'ingress_protection', 'mtbf_hours',
+    ),
+    'operational': ('typical_power_draw_watts', 'max_power_draw_watts', 'noise_level_dba'),
+}
+ENRICHMENT_FLAGS = ('lifecycle', 'thermal', 'environmental', 'operational', 'platform', 'snmp')
+
+
+def get_tracked_object(importer, ndx_id):
+    """
+    Return the existing object tracked by the import record for a catalog entry, if any.
+    """
+    from ndx.models import ImportRecord
+
+    record = ImportRecord.objects.filter(
+        ndx_id=ndx_id,
+        object_type=ContentType.objects.get_for_model(importer.model),
+    ).first()
+    if record is None:
+        return None
+    return importer.model.objects.filter(pk=record.object_id).first()
+
+
+def get_other_record(obj, ndx_id):
+    """
+    Return the import record of a different catalog entry which tracks the given object, if any.
+    """
+    from ndx.models import ImportRecord
+
+    return ImportRecord.objects.filter(
+        object_type=ContentType.objects.get_for_model(obj),
+        object_id=obj.pk,
+    ).exclude(ndx_id=ndx_id).first()
+
+
+def update_import_record(obj, ndx_id, entry, checksums, result):
+    """
+    Create or update the ImportRecord tracking an imported object.
+    """
+    from ndx.models import ImportRecord
+
+    vendor_slug = ndx_id.partition('/')[0]
+    source = entry.get('source', '')
+    if source not in ImportRecordSourceChoices.values():
+        source = ''
+    if result.component_errors:
+        # Omitting the checksum keeps a partial import from being marked current by the next sync
+        checksum = ''
+        status = ImportRecordStatusChoices.STATUS_CHECK_REQUIRED
+    else:
+        # A record imported without a checksum can't be compared with the catalog until it is next synced
+        checksum = checksums.get(vendor_slug, '')
+        status = ImportRecordStatusChoices.STATUS_CURRENT if checksum else ImportRecordStatusChoices.STATUS_UNKNOWN
+    try:
+        with transaction.atomic(using=router.db_for_write(ImportRecord)):
+            record, _created = upsert(
+                ImportRecord,
+                {'ndx_id': ndx_id},
+                {
+                    'object_type': ContentType.objects.get_for_model(obj),
+                    'object_id': obj.pk,
+                    'entry_type': result.entry_type,
+                    'vendor_slug': vendor_slug,
+                    'source': source,
+                    'checksum': checksum,
+                    'status': status,
+                    'last_imported': timezone.now(),
+                },
+                warnings=result.warnings,
+            )
+    except IntegrityError:
+        # The object was tracked by another catalog entry (e.g. by a concurrent import) after it was checked
+        if (other := get_other_record(obj, ndx_id)) is None:
+            raise
+        raise ImportSkipped(_("{object} is already tracked by catalog entry {ndx_id}.").format(
+            object=obj, ndx_id=other.ndx_id
+        ))
+    return record
+
+
+def update_enrichment(record, entry, result):
+    """
+    Create or update the Enrichment (and its Provenance) for an import record from the catalog's enrichment data,
+    which is present only for tokens entitled to it.
+    """
+    from ndx.models import Enrichment
+
+    data = entry.get('enrichment') or {}
+    if not data and not result.enrichment_fields:
+        return None
+
+    values = {}
+    if data:
+        for section, fields in ENRICHMENT_FIELDS.items():
+            section_data = data.get(section) or {}
+            values.update({name: section_data.get(name) for name in fields})
+        extensions = data.get('extensions') or {}
+        platform = extensions.get('platform') or {}
+        snmp = extensions.get('snmp') or {}
+        flags = entry.get('enrichment_flags') or {}
+        values.update({
+            'nos': platform.get('nos'),
+            'nos_family': platform.get('nos_family'),
+            'api_types': platform.get('api_types') or [],
+            'snmp_sys_object_id': snmp.get('sys_object_id'),
+            'snmp_vendor_oid_prefix': snmp.get('vendor_oid_prefix'),
+            'extensions': extensions,
+            **{f'has_{flag}': bool(flags.get(flag)) for flag in ENRICHMENT_FLAGS},
+        })
+    values.update(result.enrichment_fields)
+
+    enrichment, _created = upsert(Enrichment, {'import_record': record}, values, warnings=result.warnings)
+    # An empty list removes any existing provenance, whereas an omitted key leaves it unchanged
+    if isinstance(data.get('provenance'), list):
+        update_provenance(enrichment, data['provenance'], result)
+    return enrichment
+
+
+def update_provenance(enrichment, provenance, result):
+    """
+    Reconcile an enrichment's provenance entries with the catalog's. Entries are identified by field path.
+    """
+    from ndx.models import Provenance
+
+    max_length = Provenance._meta.get_field('field').max_length
+    fields = set()
+    for item in provenance:
+        if not isinstance(item, dict):
+            continue
+        field = str(item.get('field') or '')
+        if len(field) > max_length:
+            msg = f"{Provenance._meta.verbose_name}: rejected field {field!r} (exceeds maximum length of {max_length})"
+            logger.warning(msg)
+            result.warnings.append(msg)
+            continue
+        fields.add(field)
+        upsert(
+            Provenance,
+            {'enrichment': enrichment, 'field': field},
+            {
+                'source': item.get('source'),
+                'type': item.get('type'),
+                'confidence': item.get('confidence'),
+                'retrieved': item.get('retrieved'),
+                'note': item.get('note'),
+            },
+            warnings=result.warnings,
+        )
+
+    # Remove provenance for fields the catalog no longer lists
+    Provenance.objects.filter(enrichment=enrichment).exclude(field__in=fields).delete()
