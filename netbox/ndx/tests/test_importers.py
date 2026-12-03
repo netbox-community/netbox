@@ -258,13 +258,16 @@ class ImporterTestCase(TestCase):
         enrichment = mock_enrichment()
         enrichment['environmental']['mtbf_hours'] = 2 ** 40
         enrichment['provenance'].append({'field': 'x' * 101, 'source': 'https://example.com/'})
+        enrichment['provenance'].append({'source': 'https://example.com/', 'type': 'vendor_datasheet'})
         with self.assertLogs('netbox.ndx', 'WARNING'):
             result, _ = self.run_import(mock_entry(enrichment=enrichment))
 
         self.assertTrue(result.success, result.errors)
         self.assertIsNone(Enrichment.objects.get().mtbf_hours)
+        # Provenance entries without a valid field are rejected
         self.assertEqual(Provenance.objects.count(), 2)
-        self.assertEqual(len(result.warnings), 2)
+        self.assertFalse(Provenance.objects.filter(field='').exists())
+        self.assertEqual(len(result.warnings), 3)
 
     def test_end_of_life(self):
         self.run_import(mock_entry(enrichment=mock_enrichment()))

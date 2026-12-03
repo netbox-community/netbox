@@ -154,8 +154,13 @@ def update_provenance(enrichment, provenance, result):
         if not isinstance(item, dict):
             continue
         field = str(item.get('field') or '')
-        if len(field) > max_length:
+        if not field:
+            msg = f"{Provenance._meta.verbose_name}: rejected entry without a field"
+        elif len(field) > max_length:
             msg = f"{Provenance._meta.verbose_name}: rejected field {field!r} (exceeds maximum length of {max_length})"
+        else:
+            msg = None
+        if msg:
             logger.warning(msg)
             result.warnings.append(msg)
             continue
