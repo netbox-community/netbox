@@ -42,10 +42,13 @@ def custom_links(context, obj):
 
     # Pass select context data when rendering the CustomLink
     link_context = {
+        # TODO: Remove in NetBox v5.0
         'object': obj,
         'debug': context.get('debug', False),  # django.template.context_processors.debug
         'request': get_safe_request_context(context['request']),  # Sanitized subset of the request
+        # TODO: Remove in NetBox v5.0
         'user': context['user'],  # django.contrib.auth.context_processors.auth
+        # TODO: Remove in NetBox v5.0
         'perms': context['perms'],  # django.contrib.auth.context_processors.auth
     }
     template_code = ''
