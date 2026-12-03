@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core.exceptions import IncompatiblePluginError
 from netbox.config import PARAMS as CONFIG_PARAMS
-from netbox.constants import RQ_QUEUE_DEFAULT, RQ_QUEUE_HIGH, RQ_QUEUE_LOW
+from netbox.constants import RQ_QUEUE_DEFAULT, RQ_QUEUE_HIGH, RQ_QUEUE_LOW, TEMPLATE_RENDERING_DEFAULT
 from netbox.plugins import PluginConfig
 from netbox.registry import registry
 from netbox.settings_utils import (
@@ -27,6 +27,7 @@ from netbox.settings_utils import (
     resolve_install_paths,
     secret_key_hint,
     validate_permissions_policy,
+    validate_template_rendering,
     validate_webhook_default_timeout,
 )
 from utilities.release import load_release_data
@@ -245,6 +246,9 @@ SESSION_FILE_PATH = param('SESSION_FILE_PATH', None, types=(str, os.PathLike), a
 STORAGE_BACKEND = param('STORAGE_BACKEND', None, types=str, allow_none=True)
 STORAGE_CONFIG = param('STORAGE_CONFIG', None, types=dict, allow_none=True)
 STORAGES = param('STORAGES', {}, types=dict)
+TEMPLATE_RENDERING = param(
+    'TEMPLATE_RENDERING', TEMPLATE_RENDERING_DEFAULT, types=(str, dict), validators=[validate_template_rendering]
+)
 TIME_ZONE = param('TIME_ZONE', 'UTC', types=str)
 TRANSLATION_ENABLED = param('TRANSLATION_ENABLED', True, types=bool)
 WEBHOOK_DEFAULT_TIMEOUT = param('WEBHOOK_DEFAULT_TIMEOUT', 60)
