@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from django.utils.translation import gettext_lazy as _
 
-from core.choices import JobStatusChoices
+from core.choices import JobAccessChoices, JobStatusChoices
 from core.exceptions import JobFailed
 from netbox.jobs import JobRunner, system_job
 from netbox.settings_utils import parse_job_timeout
@@ -131,6 +131,7 @@ class ImportJob(JobRunner):
     """
     class Meta:
         name = 'NDX Import'
+        access = JobAccessChoices.ACCESS_REQUESTER
 
     @classmethod
     def enqueue_for(cls, request, ndx_ids):

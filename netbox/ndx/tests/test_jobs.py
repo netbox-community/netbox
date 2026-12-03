@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from django.test import override_settings
 from django.utils import timezone
 
-from core.choices import JobStatusChoices, ObjectChangeActionChoices
+from core.choices import JobAccessChoices, JobStatusChoices, ObjectChangeActionChoices
 from core.exceptions import JobFailed
 from core.models import Job, ObjectChange
 from dcim.models import DeviceType, Manufacturer
@@ -239,6 +239,10 @@ class ImportJobTestCase(TestCase):
         with self.assertRaises(JobFailed):
             runner.run(ndx_ids=['cisco/a', 'cisco/b'], request=request)
         self.assertEqual([result['status'] for result in runner.job.data['results']], ['failed', 'failed'])
+
+    def test_access(self):
+        # Import results are visible only to the requesting user
+        self.assertEqual(ImportJob.Meta.access, JobAccessChoices.ACCESS_REQUESTER)
 
     @override_settings(RQ_DEFAULT_TIMEOUT=300)
     @patch('ndx.jobs.ImportJob.enqueue')
