@@ -464,6 +464,42 @@ class ValidatePermissionsPolicyTest(SimpleTestCase):
                     settings_utils.validate_permissions_policy('PERMISSIONS_POLICY', {'camera': [entry]})
 
 
+@patch.dict('netbox.constants.TEMPLATE_RENDERING_FEATURES', {
+    'custom_links': ('legacy',),
+    'webhooks': ('legacy', 'restricted'),
+}, clear=True)
+class ValidateTemplateRenderingTest(SimpleTestCase):
+    """validate_template_rendering() is the startup check applied to TEMPLATE_RENDERING."""
+
+    def test_valid_values(self):
+        for value in (
+            'legacy',
+            {},
+            {'webhooks': 'restricted'},
+            {'custom_links': 'legacy', 'webhooks': 'restricted'},
+        ):
+            with self.subTest(value=value):
+                settings_utils.validate_template_rendering('TEMPLATE_RENDERING', value)
+
+    def test_unknown_feature_raises(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "unknown feature 'reports'"):
+            settings_utils.validate_template_rendering('TEMPLATE_RENDERING', {'reports': 'legacy'})
+
+    def test_unknown_mode_raises(self):
+        for value in ('disabled', {'webhooks': 'disabled'}, {'webhooks': None}):
+            with self.subTest(value=value):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'unknown mode'):
+                    settings_utils.validate_template_rendering('TEMPLATE_RENDERING', value)
+
+    def test_unsupported_mode_raises(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "custom_links does not support the 'restricted'"):
+            settings_utils.validate_template_rendering('TEMPLATE_RENDERING', {'custom_links': 'restricted'})
+
+    def test_unsupported_single_mode_names_features(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, "'restricted' mode is not supported by custom_links."):
+            settings_utils.validate_template_rendering('TEMPLATE_RENDERING', 'restricted')
+
+
 class LoadLdapConfigTest(SimpleTestCase):
     def test_loads_sibling_ldap_config(self):
         with tempfile.TemporaryDirectory() as conf_dir:

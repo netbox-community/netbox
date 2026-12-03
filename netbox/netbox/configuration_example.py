@@ -237,6 +237,10 @@ SESSION_COOKIE_NAME = 'sessionid'
 # database access.) Note that the user as which NetBox runs must have read and write permissions to this path.
 SESSION_FILE_PATH = None
 
+# Select how user-authored templates (config templates, custom links, export templates, and webhooks) are rendered:
+# 'legacy' or 'restricted'. This may also be a dictionary mapping each feature to a mode.
+# TEMPLATE_RENDERING = 'legacy'
+
 # By default the memory and disk sizes are displayed using base 10 (e.g. 1000 MB = 1 GB).
 # If you would like to use base 2 (e.g. 1024 MB = 1 GB) set this to 1024.
 # DISK_BASE_UNIT = 1024
