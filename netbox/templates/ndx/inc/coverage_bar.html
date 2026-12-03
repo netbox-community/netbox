@@ -7,7 +7,7 @@
     aria-valuemax="100"
     aria-valuenow="{{ percentage }}"
     aria-label="{% blocktrans with value=percentage %}Coverage: {{ value }}%{% endblocktrans %}"
-    class="progress-bar bg-primary"
+    class="progress-bar text-bg-primary"
     style="width: {{ percentage|unlocalize }}%;"
   >
     {% if percentage >= 35 %}{{ percentage }}%{% endif %}
