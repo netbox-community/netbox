@@ -417,6 +417,41 @@ This approach works because the environment variables are resolved during NetBox
 
 ---
 
+## TEMPLATE_RENDERING
+
+Default: `'legacy'`
+
+Selects how each feature that renders user-authored Jinja templates builds its rendering context. Two modes are available:
+
+* `legacy`: Templates have access to live objects and, in some cases, model classes. Permission to author these templates should be granted only to fully trusted users.
+* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`). Any other object renders as its string value, and accessing its attributes or methods raises an error. Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
+
+Set a single mode for all features, or a mode per feature. A feature omitted from the dictionary uses the default mode.
+
+```python
+TEMPLATE_RENDERING = 'restricted'
+
+# or
+TEMPLATE_RENDERING = {
+    'custom_links': 'restricted',
+    'export_templates': 'legacy',
+}
+```
+
+| Feature | Key | Supports `restricted` |
+|---|---|---|
+| Config templates | `config_templates` | No |
+| Custom links | `custom_links` | No |
+| Export templates | `export_templates` | No |
+| Webhooks | `webhooks` | No |
+
+NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
+
+!!! warning "Default changes in NetBox v5.0"
+    The default mode will change to `restricted` in NetBox v5.0.
+
+---
+
 ## TIME_ZONE
 
 Default: `"UTC"`
