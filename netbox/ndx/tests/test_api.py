@@ -217,6 +217,7 @@ class CatalogTestCase(APITestCase):
         self.assertTrue(ImportRecord.objects.filter(ndx_id='cisco/catalyst-9300').exists())
 
     def test_import_manifest_unavailable(self):
+        self.add_permissions('dcim.add_devicetype')
         self.mock_client.get_manifest.return_value = mock_error_response(401)
         url = reverse('ndx-api:catalog-run-import')
         response = self.client.post(url, {'ndx_ids': ['cisco/catalyst-9300']}, format='json', **self.header)
@@ -224,10 +225,23 @@ class CatalogTestCase(APITestCase):
         self.assertIn('HTTP 401', response.data['detail'])
         self.mock_client.get_entry.assert_not_called()
 
-    def test_import_permission_denied(self):
+    @patch('ndx.api.views.ImportJob.enqueue')
+    def test_import_permission_denied(self, enqueue):
         self.mock_client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
         self.mock_client.get_entry.return_value = mock_entry()
         url = reverse('ndx-api:catalog-run-import')
+
+        # A user who may not import any type of object is rejected, including for a background import
+        for query in ('', '?background=true'):
+            response = self.client.post(
+                f'{url}{query}', {'ndx_ids': ['cisco/catalyst-9300']}, format='json', **self.header
+            )
+            self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+        enqueue.assert_not_called()
+        self.mock_client.get_entry.assert_not_called()
+
+        # Permission for each entry's type is checked as it is imported
+        self.add_permissions('dcim.add_moduletype')
         response = self.client.post(url, {'ndx_ids': ['cisco/catalyst-9300']}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data[0]['status'], 'failed')
@@ -235,6 +249,7 @@ class CatalogTestCase(APITestCase):
 
     @patch('ndx.api.views.ImportJob.enqueue')
     def test_import_background(self, enqueue):
+        self.add_permissions('dcim.add_devicetype')
         enqueue.return_value = Job.objects.create(
             name='NDX Import', user=self.user, job_id='11111111-1111-1111-1111-111111111111'
         )
@@ -248,6 +263,7 @@ class CatalogTestCase(APITestCase):
 
     @patch('ndx.api.views.ImportJob.enqueue')
     def test_import_over_threshold(self, enqueue):
+        self.add_permissions('dcim.add_devicetype')
         enqueue.return_value = Job.objects.create(
             name='NDX Import', user=self.user, job_id='44444444-4444-4444-4444-444444444444'
         )
@@ -260,6 +276,7 @@ class CatalogTestCase(APITestCase):
         self.mock_client.get_entry.assert_not_called()
 
     def test_import_invalid_request(self):
+        self.add_permissions('dcim.add_devicetype')
         url = reverse('ndx-api:catalog-run-import')
         response = self.client.post(url, {'ndx_ids': []}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)

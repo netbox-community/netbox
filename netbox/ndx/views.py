@@ -25,21 +25,7 @@ from .importers import ImportAborted, get_importer, import_entries
 from .jobs import ImportJob, PeriodicSyncJob, SyncJob, get_active_sync_job, get_last_sync_job
 from .models import ImportRecord
 from .ui import panels
-from .utils import get_web_url, is_enabled
-
-
-def can_import(user):
-    """
-    Return True if the user may create or modify any type of object which can be imported from the catalog. The
-    permissions required for each entry are checked when it is imported.
-    """
-    from .importers import get_importers
-
-    return any(
-        user.has_perm(f'{importer.model._meta.app_label}.{action}_{importer.model._meta.model_name}')
-        for importer in get_importers().values()
-        for action in ('add', 'change')
-    )
+from .utils import can_import, get_web_url, is_enabled
 
 
 class NDXView(ContentTypePermissionRequiredMixin, View):

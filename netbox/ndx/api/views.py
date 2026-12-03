@@ -19,7 +19,7 @@ from ndx.constants import CATALOG_MAX_PAGE_SIZE, IMPORT_BACKGROUND_THRESHOLD
 from ndx.importers import get_vendor_checksums, import_entries
 from ndx.jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
 from ndx.models import Enrichment, ImportRecord
-from ndx.utils import is_enabled
+from ndx.utils import can_import, is_enabled
 from netbox.api.authentication import TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 from users.models import Token
@@ -263,6 +263,8 @@ class CatalogViewSet(ViewSet):
         """
         if response := self.check_enabled():
             return response
+        if not can_import(request.user):
+            raise PermissionDenied(_("You do not have permission to import catalog entries."))
 
         serializer = serializers.CatalogImportRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
