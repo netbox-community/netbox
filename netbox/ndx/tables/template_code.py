@@ -1,5 +1,7 @@
+# An entry without a valid vendor and slug (which the URL can't be reversed for) is shown without a link
 CATALOG_ENTRY_LINK = """
-<a href="{% url 'ndx:catalog_entry' vendor_slug=record.vendor_slug slug=record.slug %}">{{ value }}</a>
+{% url 'ndx:catalog_entry' vendor_slug=record.vendor_slug slug=record.slug as entry_url %}
+{% if entry_url %}<a href="{{ entry_url }}">{{ value }}</a>{% else %}{{ value }}{% endif %}
 """
 
 CATALOG_SOURCE = """

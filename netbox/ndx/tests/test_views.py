@@ -141,6 +141,15 @@ class CatalogViewsTestCase(TestCase):
         self.assertEqual(self.mock_client.search.call_args.kwargs['vendor'], 'cisco')
         self.assertEqual(self.mock_client.search.call_args.kwargs['q'], 'model')
 
+    def test_catalog_invalid_entry(self):
+        entries = [dict(mock_entry()), dict(mock_entry(slug='', model='Broken Model'))]
+        self.mock_client.search.return_value = mock_search_response(entries)
+        response = self.client.get(reverse('ndx:catalog'))
+        self.assertHttpStatus(response, 200)
+        # An entry which can't be linked is listed without a link
+        self.assertContains(response, 'href="/ndx/catalog/cisco/catalyst-9300/"')
+        self.assertContains(response, 'Broken Model')
+
     def test_catalog_paging(self):
         entries = [dict(mock_entry(slug=f'model-{i}', model=f'Model {i}')) for i in range(1, 51)]
         self.mock_client.search.return_value = mock_search_response(entries, total=1000)
