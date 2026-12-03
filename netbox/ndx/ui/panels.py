@@ -105,8 +105,17 @@ def get_datasheet_url(enrichment):
     Return the URL of the vendor data sheet cited by an enrichment's provenance, if any.
     """
     sources = enrichment.provenance.filter(type='vendor_datasheet').values_list('source', flat=True)
-    # Only web URLs are linked
-    return next((source for source in sources if urlsplit(source).scheme in ('http', 'https')), None)
+    return next((source for source in sources if is_web_url(source)), None)
+
+
+def is_web_url(value):
+    """
+    Return True if the given value is a valid HTTP(S) URL.
+    """
+    try:
+        return urlsplit(value).scheme in ('http', 'https')
+    except ValueError:
+        return False
 
 
 class ImportRecordPanel(panels.ObjectPanel):

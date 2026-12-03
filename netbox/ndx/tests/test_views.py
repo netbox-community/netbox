@@ -78,9 +78,13 @@ class DeviceTypePanelTestCase(TestCase):
         self.assertNotContains(response, 'free NDX tier')
         self.assertNotContains(response, 'Vendor data sheet')
 
-        # A vendor data sheet cited by the enrichment's provenance is linked
+        # A vendor data sheet cited by the enrichment's provenance is linked, ignoring any invalid URLs
         Provenance.objects.create(
             enrichment=record.enrichment, field='thermal.tdp_watts', type='vendor_datasheet', source='javascript:x'
+        )
+        Provenance.objects.create(
+            enrichment=record.enrichment, field='environmental.mtbf_hours', type='vendor_datasheet',
+            source='https://[example.com/datasheet.pdf'
         )
         Provenance.objects.create(
             enrichment=record.enrichment, field='lifecycle.eos_date', type='vendor_datasheet',
