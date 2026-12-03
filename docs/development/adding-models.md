@@ -60,7 +60,7 @@ If this model will be included in global search results, create a subclass of `n
 
 ## 10. Create the object template
 
-Create the HTML template for the object view. (The other views each typically employ a generic template.) This template should extend `generic/object.html`.
+Create the HTML template for the object view as `<app_label>/<model_name>.html`, extending `generic/object.html`. (The other views each typically employ a generic template.) Skip this step if the object view declares its content using a [layout](../plugins/development/ui-components.md#page-layout): when no model-specific template exists, `generic/object.html` is used.
 
 ## 11. Add the model to the navigation menu
 

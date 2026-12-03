@@ -200,7 +200,6 @@ class DataFileListView(generic.ObjectListView):
 @register_model_view(DataFile)
 @method_decorator(never_cache, name='dispatch')
 class DataFileView(generic.ObjectView):
-    template_name = 'generic/object.html'
     queryset = DataFile.objects.all()
     actions = (DeleteObject,)
     layout = layout.Layout(

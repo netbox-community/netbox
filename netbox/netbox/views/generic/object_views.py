@@ -41,7 +41,8 @@ class ObjectView(ActionsMixin, BaseObjectView):
     """
     Retrieve a single object for display.
 
-    Note: If `template_name` is not specified, it will be determined automatically based on the queryset model.
+    Note: If `template_name` is not specified, it will be determined automatically based on the queryset model,
+    falling back to `generic/object.html` if no model-specific template exists.
 
     Attributes:
         layout: An instance of `netbox.ui.layout.Layout` which defines the page layout (overrides HTML template)
@@ -57,13 +58,12 @@ class ObjectView(ActionsMixin, BaseObjectView):
 
     def get_template_name(self):
         """
-        Return self.template_name if defined. Otherwise, dynamically resolve the template name using the queryset
-        model's `app_label` and `model_name`.
+        Return self.template_name if defined. Otherwise, return "<app_label>/<model_name>.html" for the queryset
+        model if that template exists, or "generic/object.html" if not.
         """
         if self.template_name is not None:
             return self.template_name
-        model_opts = self.queryset.model._meta
-        return f'{model_opts.app_label}/{model_opts.model_name}.html'
+        return get_default_template(self.queryset.model)
 
     #
     # Request handlers

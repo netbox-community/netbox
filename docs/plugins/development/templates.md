@@ -65,7 +65,7 @@ The first line of the template instructs Django to extend the NetBox base templa
 
 Path: `generic/object.html`
 
-This template is used by the `ObjectView` generic view to display a single object.
+This template is used by the `ObjectView` generic view to display a single object. `ObjectView` renders it directly when the view doesn't set `template_name` and no `<app_label>/<model_name>.html` template exists for the model.
 
 #### Blocks
 
