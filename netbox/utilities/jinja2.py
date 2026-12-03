@@ -22,7 +22,12 @@ from rest_framework.utils.serializer_helpers import ReturnDict, ReturnList
 from netbox.config import get_config
 from netbox.constants import TEMPLATE_RENDERING_DEFAULT, TEMPLATE_RENDERING_FEATURES
 from netbox.registry import registry
-from utilities.template_objects import TemplateObject, TemplateObjectList, template_json_default
+from utilities.template_objects import (
+    TemplateObject,
+    TemplateObjectList,
+    get_query_function,
+    template_json_default,
+)
 
 __all__ = (
     'DEFAULT_JINJA2_FILTERS',
@@ -162,10 +167,12 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
 
 class RestrictedRenderState:
     """
-    State shared across a single restricted render: the user on whose behalf it runs, and a cache of fetched objects.
+    State shared across a single restricted render: the user on whose behalf it runs, the maximum number of objects
+    query() may return (if any), and a cache of fetched objects.
     """
-    def __init__(self, user=None):
+    def __init__(self, user=None, max_results=None):
         self.user = user
+        self.max_results = max_results
         self.cache = {}
 
 
@@ -211,7 +218,8 @@ def render_jinja2(template_code, context, environment_params=None, data_file=Non
     The optional `filters` argument is a mapping of additional Jinja2 filters to make available for this render only
     (e.g. context-specific sanitization filters). These take precedence over the default and user-configured filters.
 
-    Pass a RestrictedRenderState as `restricted` to render in the restricted environment.
+    Pass a RestrictedRenderState as `restricted` to render in the restricted environment. If it has a user, the
+    query() function is available.
     """
     if restricted is not None and not isinstance(restricted, RestrictedRenderState):
         raise TypeError(f"restricted must be a RestrictedRenderState or None (found {type(restricted).__name__})")
@@ -238,6 +246,11 @@ def render_jinja2(template_code, context, environment_params=None, data_file=Non
     environment_class = SandboxedEnvironment if restricted is None else RestrictedSandboxedEnvironment
     environment = environment_class(**environment_params)
     environment.filters.update(_jinja2_filters(filters))
+
+    # Provide query() where rendering runs on behalf of a user
+    if restricted is not None and restricted.user is not None:
+        environment.globals['query'] = query = get_query_function(restricted)
+        environment.allowed_callables += (query,)
 
     if data_file:
         template = environment.get_template(data_file.path)
