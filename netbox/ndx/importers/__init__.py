@@ -86,18 +86,27 @@ def import_entries(ndx_ids, user, client=None, callback=None, checksums=None):
 
     results = []
     for ndx_id in ndx_ids:
-        results.append(result := import_entry(ndx_id, user, client, checksums))
+        result = ImportResult(ndx_id=ndx_id)
+        try:
+            import_entry(result, user, client, checksums)
+        except JobTimeoutException:
+            # Report an entry which was committed before the job timed out
+            if result.success:
+                result.warnings.append(_("Post-import processing was interrupted."))
+                if callback is not None:
+                    callback(result)
+            raise
+        results.append(result)
         if callback is not None:
             callback(result)
     return results
 
 
-def import_entry(ndx_id, user, client, checksums):
+def import_entry(result, user, client, checksums):
     """
-    Import a single catalog entry and return an ImportResult.
+    Import a single catalog entry, recording its outcome on the given ImportResult.
     """
-    result = ImportResult(ndx_id=ndx_id)
-
+    ndx_id = result.ndx_id
     vendor_slug, _sep, slug = ndx_id.partition('/')
     if not vendor_slug or not slug or '/' in slug:
         result.errors.append(_("Invalid NDX ID"))

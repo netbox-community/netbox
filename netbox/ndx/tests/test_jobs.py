@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
 from django.utils import timezone
+from rq.timeouts import JobTimeoutException
 
 from core.choices import JobAccessChoices, JobStatusChoices, ObjectChangeActionChoices
 from core.exceptions import JobFailed
@@ -239,6 +240,54 @@ class ImportJobTestCase(TestCase):
         with self.assertRaises(JobFailed):
             runner.run(ndx_ids=['cisco/a', 'cisco/b'], request=request)
         self.assertEqual([result['status'] for result in runner.job.data['results']], ['failed', 'failed'])
+
+    def get_request(self):
+        return NetBoxFakeRequest({
+            'META': {}, 'COOKIES': {}, 'POST': {}, 'GET': {}, 'FILES': {}, 'user': self.user, 'method': 'POST',
+            'path': '/ndx/catalog/import/', 'id': uuid.uuid4(),
+        })
+
+    @patch('ndx.jobs.flush_events')
+    @patch('ndx.importers.get_client')
+    def test_import_job_timeout(self, get_client, flush_events):
+        client = MagicMock()
+        client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
+        client.get_entry.side_effect = [mock_entry(), JobTimeoutException()]
+        client.get_image.return_value = None
+        get_client.return_value = client
+
+        runner = make_runner(ImportJob, user=self.user)
+        with self.assertRaises(JobTimeoutException):
+            runner.run(ndx_ids=['cisco/catalyst-9300', 'cisco/catalyst-9500'], request=self.get_request())
+
+        # The result and events of the entry committed before the timeout are retained
+        runner.job.refresh_from_db()
+        self.assertEqual([result['status'] for result in runner.job.data['results']], ['created'])
+        events = flush_events.call_args.args[0]
+        self.assertIn(
+            DeviceType.objects.get().pk, [e['object_id'] for e in events if e['object_type'].model == 'devicetype']
+        )
+
+    @override_settings(NDX_IMPORT_IMAGES=True)
+    @patch('ndx.importers.dcim.import_images', side_effect=JobTimeoutException())
+    @patch('ndx.jobs.flush_events')
+    @patch('ndx.importers.get_client')
+    def test_import_job_post_import_timeout(self, get_client, flush_events, import_images):
+        client = MagicMock()
+        client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
+        client.get_entry.return_value = mock_entry()
+        get_client.return_value = client
+
+        runner = make_runner(ImportJob, user=self.user)
+        with self.assertRaises(JobTimeoutException):
+            runner.run(ndx_ids=['cisco/catalyst-9300'], request=self.get_request())
+
+        # The committed entry is reported as interrupted, and its events are dispatched
+        runner.job.refresh_from_db()
+        result = runner.job.data['results'][0]
+        self.assertEqual(result['status'], 'created')
+        self.assertEqual(result['warnings'], ['Post-import processing was interrupted.'])
+        flush_events.assert_called_once()
 
     def test_access(self):
         # Import results are visible only to the requesting user

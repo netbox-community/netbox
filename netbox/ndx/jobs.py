@@ -5,6 +5,8 @@ from django.utils.translation import gettext_lazy as _
 
 from core.choices import JobAccessChoices, JobStatusChoices
 from core.exceptions import JobFailed
+from extras.events import flush_events
+from netbox.context import events_queue
 from netbox.jobs import JobRunner, system_job
 from netbox.settings_utils import parse_job_timeout
 from utilities.request import apply_request_processors, copy_safe_request
@@ -176,6 +178,12 @@ class ImportJob(JobRunner):
                 self.logger.warning(f"{result.ndx_id}: {msg}")
             self.job.data['results'].append(result.serialize())
             self.job.save(update_fields=['data', 'log_entries'])
+
+            # Dispatch the entry's events now, so that they aren't lost if the job is later interrupted
+            queue = events_queue.get()
+            if events := list(queue.values()):
+                flush_events(events)
+                queue.clear()
 
         # Apply request processors (e.g. change logging) as for the original request
         with apply_request_processors(request):
