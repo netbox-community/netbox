@@ -231,11 +231,19 @@ class ImporterTestCase(TestCase):
         # A timestamp is truncated to its date
         self.assertEqual(provenance.retrieved, date(2024, 2, 20))
 
-        # Re-importing reconciles provenance entries by field
+        # Re-importing reconciles provenance entries by field, logging the removal of stale entries
         enrichment_data = mock_enrichment()
         enrichment_data['provenance'] = enrichment_data['provenance'][:1]
-        self.run_import(mock_entry(enrichment=enrichment_data, enrichment_flags=mock_enrichment_flags()))
+        request = NetBoxFakeRequest({
+            'META': {}, 'COOKIES': {}, 'POST': {}, 'GET': {}, 'FILES': {}, 'user': self.user, 'method': 'POST',
+            'path': '/ndx/catalog/import/', 'id': uuid.uuid4(),
+        })
+        with apply_request_processors(request):
+            self.run_import(mock_entry(enrichment=enrichment_data, enrichment_flags=mock_enrichment_flags()))
         self.assertEqual(list(Provenance.objects.values_list('field', flat=True)), ['lifecycle.ga_date'])
+        self.assertTrue(
+            ObjectChange.objects.filter(changed_object_type__model='provenance', action='delete').exists()
+        )
 
         # Omitting provenance leaves it unchanged, whereas an empty list removes it
         enrichment_data = mock_enrichment()

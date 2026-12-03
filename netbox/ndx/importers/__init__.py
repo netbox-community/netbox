@@ -347,6 +347,5 @@ def update_provenance(enrichment, provenance, result):
             warnings=result.warnings,
         )
 
-    # Delete individually so that each deletion is change-logged
-    for stale in Provenance.objects.filter(enrichment=enrichment).exclude(field__in=fields):
-        stale.delete()
+    # Remove provenance for fields the catalog no longer lists
+    Provenance.objects.filter(enrichment=enrichment).exclude(field__in=fields).delete()
