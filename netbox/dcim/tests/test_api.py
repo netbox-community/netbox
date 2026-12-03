@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -16,6 +17,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.test import APIRequestFactory
+from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from circuits.choices import VirtualCircuitTerminationRoleChoices
 from circuits.models import Provider, ProviderNetwork, VirtualCircuit, VirtualCircuitTermination, VirtualCircuitType
@@ -41,6 +43,7 @@ from extras.models import ConfigContext, ConfigTemplate, ExportTemplate, Tag
 from ipam.choices import FHRPGroupProtocolChoices, VLANQinQRoleChoices
 from ipam.models import ASN, RIR, VLAN, VRF, FHRPGroup, FHRPGroupAssignment, IPAddress
 from netbox.api.serializers import GenericObjectSerializer
+from netbox.graphql.schema import schema
 from tenancy.models import Tenant
 from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
@@ -6654,6 +6657,61 @@ class CableTestCase(APIViewTestCases.APIViewTestCase):
             query_counts[8],
             f"Query count scales with the number of cables returned: {query_counts}"
         )
+
+    def test_graphql_cable_terminations_permissions(self):
+        """
+        Cable ends and cable terminations resolve only terminating objects the user may view, and their relations stay
+        restricted for every selection, whether the query optimizer is enabled or disabled.
+        """
+        self.add_permissions('dcim.view_cable', 'dcim.view_cabletermination')
+        obj_perm = ObjectPermission(name='Interface view', actions=['view'], constraints={'device__name': 'Device 1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Interface))
+
+        query = """{
+          cable_list(filters: { label: { exact: "Cable 1" } }) {
+            a_terminations { ... on InterfaceType { name } }
+            b_terminations { ... on InterfaceType { name } }
+            terminations { termination { ... on InterfaceType { name } } }
+          }
+        }"""
+
+        def assert_visible_terminations(data):
+            cable = data['cable_list'][0]
+            self.assertEqual(cable['a_terminations'], [{'name': 'eth0'}])
+            self.assertEqual(cable['b_terminations'], [])
+            self.assertCountEqual([t['termination'] for t in cable['terminations']], [{'name': 'eth0'}, None])
+
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = response.json()
+        self.assertNotIn('errors', data)
+        assert_visible_terminations(data['data'])
+
+        with DjangoOptimizerExtension.disabled():
+            result = schema.execute_sync(query, context_value=SimpleNamespace(request=SimpleNamespace(user=self.user)))
+        self.assertIsNone(result.errors)
+        assert_visible_terminations(result.data)
+
+        # The second alias asks for a relation of the same terminations that the first one did not load
+        aliased_query = """{
+          cable_list(filters: { label: { exact: "Cable 1" } }) {
+            x: a_terminations { ... on InterfaceType { name } }
+            y: a_terminations { ... on InterfaceType { device { name } } }
+          }
+        }"""
+        message = 'Cannot return null for non-nullable field InterfaceType.device.'
+        response = self.client.post(reverse('graphql'), data={'query': aliased_query}, format='json', **self.header)
+        data = response.json()
+        self.assertIsNone(data['data'])
+        self.assertIn(message, [error['message'] for error in data['errors']])
+        with DjangoOptimizerExtension.disabled():
+            result = schema.execute_sync(
+                aliased_query, context_value=SimpleNamespace(request=SimpleNamespace(user=self.user))
+            )
+        self.assertIsNone(result.data)
+        self.assertIn(message, [error.message for error in result.errors])
 
     def test_graphql_cable_termination_models(self):
         """

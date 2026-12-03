@@ -2,12 +2,13 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from strawberry.types import Info
 
 from circuits import models
 from dcim.graphql.mixins import CabledObjectMixin
 from dcim.models import Location, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin, CustomFieldsMixin, TagsMixin
-from netbox.graphql.optimization import build_gfk_prefetch
+from netbox.graphql.optimization import RestrictedGFKResolver
 from netbox.graphql.types import BaseObjectType, ObjectType, OrganizationalObjectType, PrimaryObjectType, register_type
 from tenancy.graphql.types import TenantType
 
@@ -67,6 +68,18 @@ class ProviderNetworkType(PrimaryObjectType):
     circuit_terminations: list[Annotated["CircuitTerminationType", strawberry.lazy('circuits.graphql.types')]]
 
 
+_circuit_termination_resolver = RestrictedGFKResolver(
+    'termination',
+    [
+        Location,
+        Region,
+        SiteGroup,
+        Site,
+        models.ProviderNetwork,
+    ],
+)
+
+
 @register_type(
     models.CircuitTermination,
     exclude=['termination_type', 'termination_id', '_location', '_region', '_site', '_site_group', '_provider_network'],
@@ -77,19 +90,10 @@ class CircuitTerminationType(CustomFieldsMixin, TagsMixin, CabledObjectMixin, Ob
     circuit: Annotated['CircuitType', strawberry.lazy('circuits.graphql.types')]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'termination',
-            [
-                Location,
-                Region,
-                SiteGroup,
-                Site,
-                models.ProviderNetwork,
-            ],
-        ),
+        prefetch_related=_circuit_termination_resolver.prefetch,
         only=['termination_type', 'termination_id'],
     )
-    def termination(self) -> Annotated[
+    def termination(self, info: Info) -> Annotated[
         Annotated['LocationType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['RegionType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['SiteGroupType', strawberry.lazy('dcim.graphql.types')]
@@ -97,7 +101,7 @@ class CircuitTerminationType(CustomFieldsMixin, TagsMixin, CabledObjectMixin, Ob
         | Annotated['ProviderNetworkType', strawberry.lazy('circuits.graphql.types')],
         strawberry.union('CircuitTerminationTerminationType'),
     ] | None:
-        return self.termination
+        return _circuit_termination_resolver.resolve(self, info)
 
 
 @register_type(
@@ -138,6 +142,15 @@ class CircuitGroupType(OrganizationalObjectType):
     tenant: TenantType | None
 
 
+_circuit_group_member_resolver = RestrictedGFKResolver(
+    'member',
+    [
+        models.Circuit,
+        models.VirtualCircuit,
+    ],
+)
+
+
 @register_type(
     models.CircuitGroupAssignment,
     exclude=['member_type', 'member_id'],
@@ -148,21 +161,15 @@ class CircuitGroupAssignmentType(CustomFieldsMixin, TagsMixin, BaseObjectType):
     group: Annotated['CircuitGroupType', strawberry.lazy('circuits.graphql.types')]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'member',
-            [
-                models.Circuit,
-                models.VirtualCircuit,
-            ],
-        ),
+        prefetch_related=_circuit_group_member_resolver.prefetch,
         only=['member_type', 'member_id'],
     )
-    def member(self) -> Annotated[
+    def member(self, info: Info) -> Annotated[
         Annotated['CircuitType', strawberry.lazy('circuits.graphql.types')]
         | Annotated['VirtualCircuitType', strawberry.lazy('circuits.graphql.types')],
         strawberry.union('CircuitGroupAssignmentMemberType'),
     ] | None:
-        return self.member
+        return _circuit_group_member_resolver.resolve(self, info)
 
 
 @register_type(

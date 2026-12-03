@@ -2,7 +2,8 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
-from django.db.models import Func, IntegerField, Prefetch
+from django.db.models import Func, IntegerField, Prefetch, prefetch_related_objects
+from strawberry.types import Info
 
 from circuits.models import CircuitTermination
 from core.graphql.mixins import ChangelogMixin
@@ -10,7 +11,7 @@ from dcim import models
 from dcim.choices import CableEndChoices
 from extras.graphql.mixins import ConfigContextMixin, ContactsMixin, ImageAttachmentsMixin
 from ipam.graphql.mixins import IPAddressesMixin, VLANGroupsMixin
-from netbox.graphql.optimization import build_gfk_prefetch
+from netbox.graphql.optimization import RestrictedGFKResolver, optimize_prefetch_queryset
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -121,7 +122,7 @@ _CABLE_TERMINATION_MODELS = (
     models.RearPort,
 )
 
-_termination_gfk_prefetch = build_gfk_prefetch('termination', _CABLE_TERMINATION_MODELS)
+_termination_resolver = RestrictedGFKResolver('termination', _CABLE_TERMINATION_MODELS)
 
 
 def _cable_terminations_prefetch(side, to_attr):
@@ -136,7 +137,7 @@ def _cable_terminations_prefetch(side, to_attr):
         return Prefetch(
             'terminations',
             queryset=models.CableTermination.objects.filter(cable_end=side).prefetch_related(
-                _termination_gfk_prefetch(info)
+                _termination_resolver.prefetch(info)
             ),
             to_attr=to_attr,
         )
@@ -144,15 +145,21 @@ def _cable_terminations_prefetch(side, to_attr):
     return prefetch
 
 
-def _resolve_cable_terminations(cable, side, to_attr):
+def _resolve_cable_terminations(cable, side, to_attr, info):
     """
-    Return the terminating objects for the given cable end, using the prefetched terminations if
-    available and falling back to the model property otherwise.
+    Return the terminating objects the user may view for the given cable end, prefetching them if the optimizer
+    has not.
     """
-    if (terminations := getattr(cable, to_attr, None)) is not None:
-        return [ct.termination for ct in terminations]
-
-    return cable._get_x_terminations(side)
+    if to_attr in cable.__dict__:
+        terminations = cable.__dict__[to_attr]
+    else:
+        prefetch_related_objects([cable], _cable_terminations_prefetch(side, to_attr)(info))
+        # Not kept on the cable, so another selection of this end loads its own nested relations
+        terminations = cable.__dict__.pop(to_attr)
+    return [
+        termination for ct in terminations
+        if (termination := _termination_resolver.resolve(ct, info)) is not None
+    ]
 
 
 #
@@ -214,10 +221,10 @@ class CableTerminationType(NetBoxObjectType):
     cable: Annotated['CableType', strawberry.lazy('dcim.graphql.types')] | None
 
     @strawberry_django.field(
-        prefetch_related=_termination_gfk_prefetch,
+        prefetch_related=_termination_resolver.prefetch,
         only=['termination_type', 'termination_id'],
     )
-    def termination(self) -> Annotated[
+    def termination(self, info: Info) -> Annotated[
         Annotated['CircuitTerminationType', strawberry.lazy('circuits.graphql.types')]
         | Annotated['ConsolePortType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['ConsoleServerPortType', strawberry.lazy('dcim.graphql.types')]
@@ -229,7 +236,7 @@ class CableTerminationType(NetBoxObjectType):
         | Annotated['RearPortType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('CableTerminationTerminationType'),
     ] | None:
-        return self.termination
+        return _termination_resolver.resolve(self, info)
 
 
 @register_type(
@@ -248,7 +255,7 @@ class CableType(PrimaryObjectType):
     @strawberry_django.field(
         prefetch_related=_cable_terminations_prefetch(CableEndChoices.SIDE_A, '_prefetched_a_terminations'),
     )
-    def a_terminations(self) -> list[Annotated[
+    def a_terminations(self, info: Info) -> list[Annotated[
         Annotated['CircuitTerminationType', strawberry.lazy('circuits.graphql.types')]
         | Annotated['ConsolePortType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['ConsoleServerPortType', strawberry.lazy('dcim.graphql.types')]
@@ -260,12 +267,12 @@ class CableType(PrimaryObjectType):
         | Annotated['RearPortType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('CableTerminationTerminationType'),
     ]]:
-        return _resolve_cable_terminations(self, CableEndChoices.SIDE_A, '_prefetched_a_terminations')
+        return _resolve_cable_terminations(self, CableEndChoices.SIDE_A, '_prefetched_a_terminations', info)
 
     @strawberry_django.field(
         prefetch_related=_cable_terminations_prefetch(CableEndChoices.SIDE_B, '_prefetched_b_terminations'),
     )
-    def b_terminations(self) -> list[Annotated[
+    def b_terminations(self, info: Info) -> list[Annotated[
         Annotated['CircuitTerminationType', strawberry.lazy('circuits.graphql.types')]
         | Annotated['ConsolePortType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['ConsoleServerPortType', strawberry.lazy('dcim.graphql.types')]
@@ -277,7 +284,7 @@ class CableType(PrimaryObjectType):
         | Annotated['RearPortType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('CableTerminationTerminationType'),
     ]]:
-        return _resolve_cable_terminations(self, CableEndChoices.SIDE_B, '_prefetched_b_terminations')
+        return _resolve_cable_terminations(self, CableEndChoices.SIDE_B, '_prefetched_b_terminations', info)
 
 
 @register_type(
@@ -400,6 +407,20 @@ class DeviceBayTemplateType(ComponentTemplateType):
     pass
 
 
+_inventory_item_template_component_resolver = RestrictedGFKResolver(
+    'component',
+    [
+        models.ConsolePortTemplate,
+        models.ConsoleServerPortTemplate,
+        models.FrontPortTemplate,
+        models.InterfaceTemplate,
+        models.PowerOutletTemplate,
+        models.PowerPortTemplate,
+        models.RearPortTemplate,
+    ],
+)
+
+
 @register_type(
     models.InventoryItemTemplate,
     exclude=['component_type', 'component_id', 'parent', 'path'],
@@ -417,21 +438,10 @@ class InventoryItemTemplateType(LtreeNodeMixin, ComponentTemplateType):
     child_items: list[Annotated['InventoryItemTemplateType', strawberry.lazy('dcim.graphql.types')]]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'component',
-            [
-                models.ConsolePortTemplate,
-                models.ConsoleServerPortTemplate,
-                models.FrontPortTemplate,
-                models.InterfaceTemplate,
-                models.PowerOutletTemplate,
-                models.PowerPortTemplate,
-                models.RearPortTemplate,
-            ],
-        ),
+        prefetch_related=_inventory_item_template_component_resolver.prefetch,
         only=['component_type', 'component_id'],
     )
-    def component(self) -> Annotated[
+    def component(self, info: Info) -> Annotated[
         Annotated['ConsolePortTemplateType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['ConsoleServerPortTemplateType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['FrontPortTemplateType', strawberry.lazy('dcim.graphql.types')]
@@ -441,7 +451,7 @@ class InventoryItemTemplateType(LtreeNodeMixin, ComponentTemplateType):
         | Annotated['RearPortTemplateType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('InventoryItemTemplateComponentType'),
     ] | None:
-        return self.component
+        return _inventory_item_template_component_resolver.resolve(self, info)
 
 
 @register_type(
@@ -524,6 +534,15 @@ class FrontPortTemplateType(ModularComponentTemplateType):
     mappings: list[Annotated["PortMappingTemplateType", strawberry.lazy('dcim.graphql.types')]]
 
 
+_mac_address_assignment_resolver = RestrictedGFKResolver(
+    'assigned_object',
+    [
+        models.Interface,
+        VMInterface,
+    ],
+)
+
+
 @register_type(
     models.MACAddress,
     exclude=['assigned_object_type', 'assigned_object_id'],
@@ -534,21 +553,15 @@ class MACAddressType(PrimaryObjectType):
     mac_address: str
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'assigned_object',
-            [
-                models.Interface,
-                VMInterface,
-            ],
-        ),
+        prefetch_related=_mac_address_assignment_resolver.prefetch,
         only=['assigned_object_type', 'assigned_object_id'],
     )
-    def assigned_object(self) -> Annotated[
+    def assigned_object(self, info: Info) -> Annotated[
         Annotated['InterfaceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('MACAddressAssignmentType'),
     ] | None:
-        return self.assigned_object
+        return _mac_address_assignment_resolver.resolve(self, info)
 
 
 @register_type(
@@ -570,7 +583,6 @@ class InterfaceType(IPAddressesMixin, ModularComponentType, CabledObjectMixin, P
     primary_mac_address: Annotated["MACAddressType", strawberry.lazy('dcim.graphql.types')] | None
     qinq_svlan: Annotated["VLANType", strawberry.lazy('ipam.graphql.types')] | None
     vlan_translation_policy: Annotated["VLANTranslationPolicyType", strawberry.lazy('ipam.graphql.types')] | None
-    l2vpn_termination: Annotated["L2VPNTerminationType", strawberry.lazy('vpn.graphql.types')] | None
 
     vdcs: list[Annotated["VirtualDeviceContextType", strawberry.lazy('dcim.graphql.types')]]
     tagged_vlans: list[Annotated["VLANType", strawberry.lazy('ipam.graphql.types')]]
@@ -579,6 +591,13 @@ class InterfaceType(IPAddressesMixin, ModularComponentType, CabledObjectMixin, P
     member_interfaces: list[Annotated["InterfaceType", strawberry.lazy('dcim.graphql.types')]]
     child_interfaces: list[Annotated["InterfaceType", strawberry.lazy('dcim.graphql.types')]]
     mac_addresses: list[Annotated["MACAddressType", strawberry.lazy('dcim.graphql.types')]]
+
+    @strawberry_django.field
+    def l2vpn_termination(self, info: Info) -> Annotated[
+        "L2VPNTerminationType", strawberry.lazy('vpn.graphql.types')
+    ] | None:
+        queryset = self.l2vpn_terminations.restrict(info.context.request.user, 'view')
+        return optimize_prefetch_queryset(queryset, info).first()
 
 
 @register_type(
@@ -594,6 +613,20 @@ class InterfaceTemplateType(ModularComponentTemplateType):
 
     bridge_interfaces: list[Annotated["InterfaceTemplateType", strawberry.lazy('dcim.graphql.types')]]
     child_interfaces: list[Annotated["InterfaceTemplateType", strawberry.lazy('dcim.graphql.types')]]
+
+
+_inventory_item_component_resolver = RestrictedGFKResolver(
+    'component',
+    [
+        models.ConsolePort,
+        models.ConsoleServerPort,
+        models.FrontPort,
+        models.Interface,
+        models.PowerOutlet,
+        models.PowerPort,
+        models.RearPort,
+    ],
+)
 
 
 @register_type(
@@ -613,21 +646,10 @@ class InventoryItemType(LtreeNodeMixin, ComponentType):
         return self.parent
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'component',
-            [
-                models.ConsolePort,
-                models.ConsoleServerPort,
-                models.FrontPort,
-                models.Interface,
-                models.PowerOutlet,
-                models.PowerPort,
-                models.RearPort,
-            ],
-        ),
+        prefetch_related=_inventory_item_component_resolver.prefetch,
         only=['component_type', 'component_id'],
     )
-    def component(self) -> Annotated[
+    def component(self, info: Info) -> Annotated[
         Annotated['ConsolePortType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['ConsoleServerPortType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['FrontPortType', strawberry.lazy('dcim.graphql.types')]
@@ -637,7 +659,7 @@ class InventoryItemType(LtreeNodeMixin, ComponentType):
         | Annotated['RearPortType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('InventoryItemComponentType'),
     ] | None:
-        return self.component
+        return _inventory_item_component_resolver.resolve(self, info)
 
 
 @register_type(

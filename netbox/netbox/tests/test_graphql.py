@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import json
 import logging
@@ -11,6 +12,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
+from django.db.models import prefetch_related_objects
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -19,12 +21,15 @@ from graphql import parse
 from rest_framework import status
 from strawberry.extensions import QueryDepthLimiter
 from strawberry.schema.config import StrawberryConfig
+from strawberry.types import Info
 from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from core.models import DataFile, DataSource, ObjectType
 from dcim.choices import LocationStatusChoices
+from dcim.graphql.types import CableTerminationType
 from dcim.models import (
     Cable,
+    CableTermination,
     Device,
     DeviceRole,
     DeviceType,
@@ -35,18 +40,22 @@ from dcim.models import (
     Platform,
     Rack,
     RackReservation,
+    Region,
     Site,
     VirtualChassis,
 )
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField, ExportTemplate, JournalEntry, TableConfig, Tag
-from ipam.models import ASN, RIR, VLAN, Aggregate, IPAddress, Prefix
+from extras.models import CustomField, Dashboard, ExportTemplate, JournalEntry, TableConfig, Tag
+from ipam.choices import FHRPGroupProtocolChoices
+from ipam.graphql.types import PrefixType
+from ipam.models import ASN, RIR, VLAN, Aggregate, FHRPGroup, FHRPGroupAssignment, IPAddress, Prefix
 from netbox.graphql.extensions import (
     MAX_LOGGED_LENGTH,
     _normalize_query_text,
     _normalized_queries,
     normalize_query,
 )
+from netbox.graphql.optimization import build_gfk_prefetch, optimize_prefetch_queryset
 from netbox.graphql.pagination import apply_distinct_window_pagination
 from netbox.graphql.scalars import BigInt, BigIntScalar
 from netbox.graphql.schema import Query, get_schema_extensions, schema
@@ -56,7 +65,7 @@ from netbox.registry import registry
 from netbox.tests.dummy_plugin.models import DummySiteAttachment
 from users.models import ObjectPermission, User
 from utilities.tables import get_table_for_model
-from utilities.testing import APITestCase, APIViewTestCases, TestCase, disable_warnings
+from utilities.testing import APITestCase, APIViewTestCases, TestCase, create_test_device, disable_warnings
 from vpn.choices import L2VPNTypeChoices
 from vpn.models import L2VPN, L2VPNTermination
 
@@ -65,6 +74,48 @@ def count_primary_table_queries(queries, table):
     """Count queries that read from `table` as the primary relation (not only as a join)."""
     pattern = re.compile(rf'FROM "{re.escape(table)}"')
     return sum(1 for query_record in queries if pattern.search(query_record['sql']))
+
+
+@functools.cache
+def get_unoptimized_schema():
+    """
+    Return the NetBox schema without the query optimizer extension.
+    """
+    return strawberry.Schema(
+        query=Query,
+        config=StrawberryConfig(auto_camel_case=False, scalar_map={BigInt: BigIntScalar}),
+    )
+
+
+@functools.cache
+def get_non_prefetching_schema():
+    """
+    Return the NetBox schema with a query optimizer that does not prefetch related objects.
+    """
+    return strawberry.Schema(
+        query=Query,
+        config=StrawberryConfig(auto_camel_case=False, scalar_map={BigInt: BigIntScalar}),
+        extensions=[lambda: DjangoOptimizerExtension(
+            prefetch_custom_queryset=True,
+            enable_prefetch_related_optimization=False,
+        )],
+    )
+
+
+def execute_without_prefetching(query, user):
+    """
+    Execute a query with the query optimizer disabled, absent, or running without prefetching.
+    """
+    def context():
+        return SimpleNamespace(request=SimpleNamespace(user=user))
+
+    with DjangoOptimizerExtension.disabled():
+        disabled = schema.execute_sync(query, context_value=context())
+    return {
+        'disabled': disabled,
+        'absent': get_unoptimized_schema().execute_sync(query, context_value=context()),
+        'no_prefetch': get_non_prefetching_schema().execute_sync(query, context_value=context()),
+    }
 
 
 class GraphQLTestCase(TestCase):
@@ -953,6 +1004,190 @@ class GraphQLAPITestCase(APITestCase):
             msg=f'Expected optimized site join, got {site_queries} site queries for 5 IP addresses',
         )
 
+    def test_graphql_generic_relation_permissions(self):
+        """
+        A generic relation resolves only to an object the user may view, and so do the relations below it, whether
+        the query optimizer is enabled, disabled, absent or not prefetching.
+        """
+        region = Region.objects.create(name='Region 1', slug='region-1')
+        site = Site.objects.get(slug='site-1')
+        site.region = region
+        site.save()
+        Prefix.objects.create(prefix='10.1.0.0/16', scope=site)
+        Prefix.objects.create(prefix='10.2.0.0/16', scope=Site.objects.get(slug='site-2'))
+        Prefix.objects.create(prefix='10.3.0.0/16')
+
+        self.add_permissions('ipam.view_prefix')
+        obj_perm = ObjectPermission(name='Site view', actions=['view'], constraints={'slug': 'site-1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Site))
+
+        # The second alias asks for a relation of the same target that the first one did not load
+        query = """
+        {
+            prefix_list {
+                prefix
+                a: scope { ... on SiteType { slug } }
+                b: scope { ... on SiteType { region { name } } }
+            }
+        }
+        """
+        expected = {
+            '10.1.0.0/16': ({'slug': 'site-1'}, {'region': None}),
+            '10.2.0.0/16': (None, None),
+            '10.3.0.0/16': (None, None),
+        }
+
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = json.loads(response.content)
+        self.assertNotIn('errors', data)
+        self.assertEqual({p['prefix']: (p['a'], p['b']) for p in data['data']['prefix_list']}, expected)
+
+        for mode, result in execute_without_prefetching(query, self.user).items():
+            self.assertIsNone(result.errors, msg=mode)
+            self.assertEqual({p['prefix']: (p['a'], p['b']) for p in result.data['prefix_list']}, expected, msg=mode)
+
+    def test_graphql_non_null_generic_relation_permissions(self):
+        """
+        A non-null generic relation the user may not view fails like a non-null foreign key, rather than returning
+        the object, whether the query optimizer is enabled, disabled, absent or not prefetching.
+        """
+        interface = Interface.objects.create(device=create_test_device('Device 1'), name='eth0', type='1000baset')
+        fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=1)
+        FHRPGroupAssignment.objects.create(group=fhrp_group, interface=interface, priority=100)
+        vlan = VLAN.objects.create(vid=100, name='VLAN 100')
+        l2vpn = L2VPN.objects.create(name='L2VPN 1', slug='l2vpn-1', type=L2VPNTypeChoices.TYPE_VXLAN)
+        L2VPNTermination.objects.create(l2vpn=l2vpn, assigned_object=vlan)
+        self.add_permissions('ipam.view_fhrpgroupassignment', 'vpn.view_l2vpntermination')
+
+        sdl = schema.as_str()
+        url = reverse('graphql')
+        cases = (
+            ('fhrp_group_assignment_list', 'FHRPGroupAssignmentType', 'interface', 'FHRPGroupInterfaceType',
+             'InterfaceType', 'eth0', 'dcim.view_interface'),
+            ('l2vpn_termination_list', 'L2VPNTerminationType', 'assigned_object', 'L2VPNAssignmentType',
+             'VLANType', 'VLAN 100', 'ipam.view_vlan'),
+        )
+        for list_field, type_name, relation, union_name, target_type, target_name, permission in cases:
+            # The relation stays non-null
+            type_block = re.search(rf'^type {type_name}\b.*?^\}}', sdl, re.DOTALL | re.MULTILINE).group(0)
+            self.assertIn(f'\n  {relation}: {union_name}!\n', type_block)
+
+            # display is resolved first, so outside the optimizer __str__ has already loaded the relation
+            query = f'{{ {list_field} {{ display {relation} {{ ... on {target_type} {{ name }} }} }} }}'
+            message = f'Cannot return null for non-nullable field {type_name}.{relation}.'
+            response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            data = json.loads(response.content)
+            self.assertIsNone(data['data'])
+            self.assertIn(message, [error['message'] for error in data['errors']])
+            for mode, result in execute_without_prefetching(query, User.objects.get(pk=self.user.pk)).items():
+                self.assertIsNone(result.data, msg=mode)
+                self.assertIn(message, [error.message for error in result.errors], msg=mode)
+
+            self.add_permissions(permission)
+            response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            data = json.loads(response.content)
+            self.assertNotIn('errors', data)
+            self.assertEqual(data['data'][list_field][0][relation], {'name': target_name})
+
+    def test_graphql_generic_relation_materialized_objects(self):
+        """
+        A generic relation stays restricted on objects a resolver returns outside the optimizer's prefetch, whether
+        display, an earlier selection or another execution has already loaded its target.
+        """
+        interfaces = [
+            Interface.objects.create(device=create_test_device(f'Device {index}'), name='eth0', type='1000baset')
+            for index in (1, 2)
+        ]
+        Cable(a_terminations=[interfaces[0]], b_terminations=[interfaces[1]]).save()
+        region = Region.objects.create(name='Region 1', slug='region-1')
+        site = Site.objects.get(slug='site-1')
+        site.region = region
+        site.save()
+        Prefix.objects.create(prefix='10.1.0.0/16', scope=site)
+        Prefix.objects.create(prefix='10.2.0.0/16', scope=Site.objects.get(slug='site-2'))
+
+        obj_perm = ObjectPermission(name='Site view', actions=['view'], constraints={'slug': 'site-1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Site))
+        admin = User.objects.create_user(username='admin', is_superuser=True)
+        reused = []
+
+        @strawberry.type
+        class PluginQuery:
+            @strawberry.field
+            def terminations(self) -> list[CableTerminationType]:
+                return list(CableTermination.objects.all())
+
+            @strawberry.field
+            def prefixes(self, info: Info) -> list[PrefixType]:
+                # The first execution loads the prefixes with the optimizer, later ones reuse the same objects
+                if not reused:
+                    reused.extend(optimize_prefetch_queryset(Prefix.objects.all(), info))
+                return reused
+
+        plugin_schema = strawberry.Schema(
+            query=PluginQuery,
+            extensions=[lambda: DjangoOptimizerExtension(prefetch_custom_queryset=True)],
+        )
+
+        def execute(query, user):
+            context = SimpleNamespace(request=SimpleNamespace(user=user))
+            result = plugin_schema.execute_sync(query, context_value=context)
+            self.assertIsNone(result.errors)
+            return result.data
+
+        # display is resolved first, and __str__ loads the termination without restriction
+        data = execute('{ terminations { display termination { ... on InterfaceType { name } } } }', self.user)
+        self.assertEqual([t['termination'] for t in data['terminations']], [None, None])
+
+        # The second alias asks for a relation of the same target that the first one did not load
+        query = """
+        {
+            prefixes {
+                prefix
+                a: scope { ... on SiteType { slug } }
+                b: scope { ... on SiteType { region { name } } }
+            }
+        }
+        """
+        data = execute(query, admin)
+        self.assertEqual({p['prefix']: (p['a'], p['b']) for p in data['prefixes']}, {
+            '10.1.0.0/16': ({'slug': 'site-1'}, {'region': {'name': 'Region 1'}}),
+            '10.2.0.0/16': ({'slug': 'site-2'}, {'region': None}),
+        })
+
+        # Targets loaded by the first execution do not carry its permissions into this one
+        data = execute(query, User.objects.get(pk=self.user.pk))
+        self.assertEqual({p['prefix']: (p['a'], p['b']) for p in data['prefixes']}, {
+            '10.1.0.0/16': ({'slug': 'site-1'}, {'region': None}),
+            '10.2.0.0/16': (None, None),
+        })
+
+    def test_graphql_generic_prefetch_model_without_restrict(self):
+        """
+        build_gfk_prefetch() accepts target models without a restricted manager, as BaseObjectType.get_queryset() does.
+        """
+        dashboard = Dashboard.objects.create(user=self.user)
+        entry = JournalEntry.objects.create(assigned_object=dashboard, comments='Entry 1')
+
+        @strawberry.type
+        class PluginQuery:
+            @strawberry.field
+            def target(self, info: Info) -> int:
+                obj = JournalEntry.objects.get(pk=entry.pk)
+                prefetch_related_objects([obj], build_gfk_prefetch('assigned_object', [Site, Dashboard])(info))
+                return obj.assigned_object.pk
+
+        context = SimpleNamespace(request=SimpleNamespace(user=self.user))
+        result = strawberry.Schema(query=PluginQuery).execute_sync('{ target }', context_value=context)
+        self.assertIsNone(result.errors)
+        self.assertEqual(result.data, {'target': dashboard.pk})
+
     def test_graphql_plugin_display_does_not_inherit_other_model_columns(self):
         """Types decorated directly by plugins must not inherit another model's display hints."""
         platform = Platform.objects.create(name='Display Platform', slug='display-platform')
@@ -1113,6 +1348,167 @@ class GraphQLAPITestCase(APITestCase):
             self.assertEqual(link_peers, {f'eth{index}': [f'eth{index}'] for index in range(limit)})
             cable_queries[limit] = count_primary_table_queries(queries, 'dcim_cable')
         self.assertEqual(cable_queries[5], cable_queries[1])
+
+    def test_graphql_link_peers_permissions(self):
+        """
+        Link peers and connected endpoints include only objects the user may view, in their original order, and the
+        relations of those objects are restricted too, whether the query optimizer is enabled, disabled, absent or
+        not prefetching.
+        """
+        interfaces = [
+            Interface.objects.create(device=create_test_device(f'Device {index}'), name='eth0', type='1000baset')
+            for index in (1, 2)
+        ]
+        Cable(a_terminations=[interfaces[0]], b_terminations=[interfaces[1]]).save()
+        obj_perm = ObjectPermission(name='Interface view', actions=['view'], constraints={'device__name': 'Device 1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Interface))
+
+        url = reverse('graphql')
+        query = """
+        {
+            interface_list {
+                id
+                link_peers { ... on InterfaceType { id device { name } } }
+                connected_endpoints { ... on InterfaceType { id device { name } } }
+            }
+        }
+        """
+
+        def get_results(query):
+            response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            data = json.loads(response.content)
+            results = {'enabled': (data['data'], [(e['message'], e['path']) for e in data.get('errors', [])])}
+            for mode, result in execute_without_prefetching(query, User.objects.get(pk=self.user.pk)).items():
+                results[mode] = (result.data, [(e.message, e.path) for e in result.errors or []])
+            return results
+
+        # The peer is hidden
+        for mode, (data, errors) in get_results(query).items():
+            self.assertEqual(errors, [], msg=mode)
+            self.assertEqual(data['interface_list'], [
+                {'id': str(interfaces[0].pk), 'link_peers': [], 'connected_endpoints': []},
+            ], msg=mode)
+
+        # The peer is visible but its device is not, so the non-null device fails as it does at the top level. Each
+        # field runs on its own, as the first failure can stop the other field from resolving.
+        obj_perm.constraints = None
+        obj_perm.save()
+        for field in ('link_peers', 'connected_endpoints'):
+            field_query = f'{{ interface_list {{ id {field} {{ ... on InterfaceType {{ id device {{ name }} }} }} }} }}'
+            for mode, (data, errors) in get_results(field_query).items():
+                self.assertIsNone(data, msg=f'{field} {mode}')
+                self.assertTrue(any(
+                    message == 'Cannot return null for non-nullable field InterfaceType.device.' and field in path
+                    for message, path in errors
+                ), msg=f'{field} {mode}: {errors}')
+
+        self.add_permissions('dcim.view_device')
+        response = self.client.post(url, data={'query': query}, format='json', **self.header)
+        data = json.loads(response.content)
+        self.assertNotIn('errors', data)
+        for interface, peer, device in ((0, 1, 'Device 2'), (1, 0, 'Device 1')):
+            result = next(i for i in data['data']['interface_list'] if i['id'] == str(interfaces[interface].pk))
+            expected = [{'id': str(interfaces[peer].pk), 'device': {'name': device}}]
+            self.assertEqual(result['link_peers'], expected)
+            self.assertEqual(result['connected_endpoints'], expected)
+
+        # Duplicates and order survive the reload
+        peers = [interfaces[1], interfaces[0], interfaces[1]]
+        with mock.patch.object(Interface, 'link_peers', new_callable=mock.PropertyMock, return_value=peers):
+            response = self.client.post(url, data={'query': (
+                f'{{ interface_list(filters: {{id: {{in_list: ["{interfaces[0].pk}"]}}}}) '
+                '{ link_peers { ... on InterfaceType { id } } } }'
+            )}, format='json', **self.header)
+        data = json.loads(response.content)
+        self.assertEqual(data['data']['interface_list'][0]['link_peers'], [{'id': str(peer.pk)} for peer in peers])
+
+    def test_graphql_link_peers_reload_is_batched(self):
+        """
+        Reloaded link peers load the relations read by their own link_peers with one query for all peers.
+        """
+        devices = [create_test_device(f'Device {index}') for index in (1, 2, 3)]
+        single_peer = Interface.objects.create(device=devices[0], name='eth0', type='1000baset')
+        triple_peer = Interface.objects.create(device=devices[0], name='eth1', type='1000baset')
+        peers = [
+            Interface.objects.create(device=devices[index], name=f'eth{port}', type='1000baset')
+            for index, port in ((1, 0), (2, 0), (2, 1), (2, 2))
+        ]
+        Cable(a_terminations=[single_peer], b_terminations=peers[:1]).save()
+        Cable(a_terminations=[triple_peer], b_terminations=peers[1:]).save()
+        self.add_permissions('dcim.view_interface')
+
+        url = reverse('graphql')
+        query = (
+            '{ interface_list(filters: {id: {in_list: ["%s"]}}) '
+            '{ link_peers { ... on InterfaceType { name link_peers { ... on InterfaceType { name } } } } } }'
+        )
+        cable_queries = {}
+        for interface, count in ((single_peer, 1), (triple_peer, 3)):
+            with CaptureQueriesContext(connection) as context:
+                response = self.client.post(url, data={'query': query % interface.pk}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            data = json.loads(response.content)
+            self.assertNotIn('errors', data)
+            link_peers = data['data']['interface_list'][0]['link_peers']
+            self.assertEqual(len(link_peers), count)
+            self.assertTrue(all(peer['link_peers'] == [{'name': interface.name}] for peer in link_peers))
+            cable_queries[count] = count_primary_table_queries(context.captured_queries, 'dcim_cable')
+        self.assertEqual(cable_queries[3], cable_queries[1])
+
+    def test_graphql_interface_l2vpn_termination_permissions(self):
+        """
+        An interface's L2VPN termination resolves only when the user may view it, and so do the relations below it,
+        whether the query optimizer is enabled, disabled, absent or not prefetching.
+        """
+        device = create_test_device('Device 1')
+        interface = Interface.objects.create(device=device, name='eth0', type='1000baset')
+        Interface.objects.create(device=device, name='eth1', type='1000baset')
+        l2vpn = L2VPN.objects.create(name='L2VPN 1', slug='l2vpn-1', type=L2VPNTypeChoices.TYPE_VXLAN)
+        termination = L2VPNTermination.objects.create(l2vpn=l2vpn, assigned_object=interface)
+        self.add_permissions('dcim.view_interface')
+
+        url = reverse('graphql')
+        query = '{ interface_list { name l2vpn_termination { id l2vpn { name } } } }'
+
+        def get_results():
+            response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            data = json.loads(response.content)
+            results = {'enabled': (data['data'], [error['message'] for error in data.get('errors', [])])}
+            for mode, result in execute_without_prefetching(query, User.objects.get(pk=self.user.pk)).items():
+                results[mode] = (result.data, [error.message for error in result.errors or []])
+            return {
+                mode: ({i['name']: i['l2vpn_termination'] for i in data['interface_list']}, errors)
+                for mode, (data, errors) in results.items()
+            }
+
+        # The termination is hidden
+        for mode, (terminations, errors) in get_results().items():
+            self.assertEqual(errors, [], msg=mode)
+            self.assertEqual(terminations, {'eth0': None, 'eth1': None}, msg=mode)
+
+        # The termination is visible but its L2VPN is not, so the non-null L2VPN fails and nulls the termination
+        self.add_permissions('vpn.view_l2vpntermination')
+        for mode, (terminations, errors) in get_results().items():
+            self.assertEqual(terminations, {'eth0': None, 'eth1': None}, msg=mode)
+            self.assertIn('Cannot return null for non-nullable field L2VPNTerminationType.l2vpn.', errors, msg=mode)
+
+        self.add_permissions('vpn.view_l2vpn')
+        for mode, (terminations, errors) in get_results().items():
+            self.assertEqual(errors, [], msg=mode)
+            self.assertEqual(terminations, {
+                'eth0': {'id': str(termination.pk), 'l2vpn': {'name': 'L2VPN 1'}},
+                'eth1': None,
+            }, msg=mode)
+
+        # Each interface loads its termination with at most one query
+        with CaptureQueriesContext(connection) as context:
+            response = self.client.post(url, data={'query': query}, format='json', **self.header)
+        self.assertLessEqual(count_primary_table_queries(context.captured_queries, 'vpn_l2vpntermination'), 2)
+        self.assertNotIn('errors', json.loads(response.content))
 
     def test_offset_pagination(self):
         self.add_permissions('dcim.view_site')
