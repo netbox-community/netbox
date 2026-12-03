@@ -1,19 +1,21 @@
 import json
+from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
-from jinja2 import UndefinedError
+from jinja2 import TemplateRuntimeError, UndefinedError
 from jinja2.sandbox import SecurityError
 
 from core.models import ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
+from extras.models import SavedFilter
 from ipam.models import IPAddress
 from tenancy.models import Tenant, TenantGroup
 from users.models import ObjectPermission, User
 from utilities.jinja2 import RestrictedRenderState, render_jinja2
-from utilities.template_objects import get_template_object, get_template_objects
+from utilities.template_objects import _load_objects, get_template_object, get_template_objects
 from utilities.testing import create_test_device
 
 
@@ -187,10 +189,40 @@ class TemplateObjectTest(TestCase):
             ('{{ object.interfaces[1:2] | map(attribute="name") | join(",") }}', 'eth1'),
             ('{{ object.interfaces[-1:] | map(attribute="name") | join(",") }}', 'eth1'),
             ('{{ object.interfaces[::-1] | map(attribute="name") | join(",") }}', 'eth1,eth0'),
+            ('{{ object.interfaces[1].name }}', 'eth1'),
+            ('{{ object.interfaces[-1].name }}', 'eth1'),
+            ('{{ object.interfaces[5] is defined }}', 'False'),
+            ('{{ object.interfaces | reverse | map(attribute="name") | join(",") }}', 'eth1,eth0'),
+            ('{{ (object.interfaces | last).name }}', 'eth1'),
         )
         for template_code, expected in cases:
             with self.subTest(template_code=template_code):
                 self.assertEqual(self.render(template_code, object=self.device), expected)
+
+    def test_short_lists_are_retained(self):
+        state = RestrictedRenderState(self.superuser)
+        interfaces = get_template_object(self.device, state)['interfaces']
+        self.assertEqual([interface['name'] for interface in interfaces], ['eth0', 'eth1'])
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual([interface['name'] for interface in interfaces], ['eth0', 'eth1'])
+            self.assertEqual(len(interfaces), 2)
+            self.assertEqual(interfaces.count(), 2)
+            self.assertEqual(interfaces[1]['name'], 'eth1')
+            # A slice of a loaded list is also a TemplateObjectList
+            self.assertEqual(interfaces[1:].first()['name'], 'eth1')
+            self.assertEqual(interfaces[1:].count(), 1)
+        self.assertEqual(len(queries), 0)
+
+    def test_loaded_objects_are_cached(self):
+        state = RestrictedRenderState(self.superuser)
+        context = {'ip': get_template_object(self.ip_address, state)}
+        render_jinja2('{% for i in object.interfaces %}{% endfor %}', {
+            'object': get_template_object(self.device, state),
+        }, restricted=state)
+        with CaptureQueriesContext(connection) as queries:
+            output = render_jinja2('{{ ip.assigned_object.mtu }}', context, restricted=state)
+        self.assertEqual(output, '1500')
+        self.assertEqual(len(queries), 0)
 
     def test_first_is_cached(self):
         state = RestrictedRenderState(self.superuser)
@@ -270,6 +302,15 @@ class TemplateObjectListTest(TestCase):
         output = self.render('{{ objects | map(attribute="name") | join(",") }}', Site.objects.all(), user)
         self.assertEqual(output, 'Site 2')
 
+    def test_max_results_does_not_apply(self):
+        state = RestrictedRenderState(self.superuser, max_results=1)
+        output = render_jinja2(
+            '{{ objects | map(attribute="name") | join(",") }}',
+            {'objects': get_template_objects(Site.objects.all(), state)},
+            restricted=state,
+        )
+        self.assertEqual(output, 'Site 1,Site 2')
+
     def test_batch_serialization(self):
         """
         The number of queries does not depend on the number of objects.
@@ -285,3 +326,150 @@ class TemplateObjectListTest(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.render(template_code, Device.objects.all())
         self.assertEqual(len(queries), query_count)
+
+
+class QueryTest(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        Site.objects.bulk_create([Site(name=f'Site {i}', slug=f'site-{i}') for i in range(1, 4)])
+        site = Site.objects.get(slug='site-1')
+        location = Location.objects.create(name='Location 1', slug='location-1', site=site)
+        device = create_test_device('Device 1', site=site, location=location)
+        interface = Interface.objects.create(device=device, name='Bu1', type='lag')
+        IPAddress.objects.create(address='192.0.2.1/24', assigned_object=interface)
+        IPAddress.objects.create(address='192.0.2.2/24')
+        cls.superuser = User.objects.create_user(username='superuser', is_superuser=True)
+
+    def render(self, template_code, user=None, max_results=None):
+        state = RestrictedRenderState(user or self.superuser, max_results=max_results)
+        return render_jinja2(template_code, {}, restricted=state)
+
+    def test_query(self):
+        cases = (
+            ('{{ query("dcim.site") | map(attribute="name") | join(",") }}', 'Site 1,Site 2,Site 3'),
+            ('{{ query("dcim.site", slug="site-2") | map(attribute="name") | join(",") }}', 'Site 2'),
+            ('{{ query("dcim.site", slug=["site-1", "site-3"]) | map(attribute="slug") | join }}', 'site-1site-3'),
+            ('{{ query("dcim.site", ordering="-name") | map(attribute="name") | join(",") }}', 'Site 3,Site 2,Site 1'),
+            ('{{ query("dcim.site", ordering=["-name"]).first().name }}', 'Site 3'),
+            ('{{ query("DCIM.Site", q="Site 2").first().slug }}', 'site-2'),
+            ('{{ query("ipam.ipaddress", parent="192.0.2.0/24", interface="Bu1").first().address }}', '192.0.2.1/24'),
+            ('{{ query("ipam.ipaddress", parent="192.0.2.0/24").count() }}', '2'),
+            ('{{ query("ipam.ipaddress", assigned_to_interface=False).first().address }}', '192.0.2.2/24'),
+            ('{{ query("dcim.device").first().site.name }}', 'Site 1'),
+            ('{{ query("dcim.site", slug="none") | length }}', '0'),
+            ('{{ query("dcim.site", slug=[]) | length }}/{{ query("dcim.site", slug=[]).count() }}', '0/0'),
+            ('{{ query("dcim.site", slug="site-2" | e).first().name }}', 'Site 2'),
+            ('{{ query("dcim.devicetype", model="Device Type 1").first().model }}', 'Device Type 1'),
+            ('{{ query("dcim.location").first().device_count }}', '1'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    def test_results_are_restricted(self):
+        user = User.objects.create_user(username='user')
+        grant_view(user, Site, {'slug': 'site-2'})
+        self.assertEqual(self.render('{{ query("dcim.site") | map(attribute="name") | join(",") }}', user), 'Site 2')
+        self.assertEqual(self.render('{{ query("dcim.site").count() }}', user), '1')
+
+    def test_limit(self):
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2) | length }}'), '2')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2).count() }}'), '3')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2)[:3] | length }}'), '2')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2)[1:3] | map(attribute="name") | join }}'), 'Site 2')
+
+    def test_max_results(self):
+        # Counting doesn't load the objects, so the maximum doesn't apply
+        self.assertEqual(self.render('{{ query("dcim.site").count() }}', max_results=2), '3')
+        self.assertEqual(self.render('{{ query("dcim.site") | length }}', max_results=2), '3')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2) | join }}', max_results=2), 'Site 1Site 2')
+        # An index, a slice or first() within the maximum loads only the objects it needs
+        self.assertEqual(self.render('{{ query("dcim.site")[:2] | length }}', max_results=2), '2')
+        self.assertEqual(self.render('{{ query("dcim.site")[1].name }}', max_results=2), 'Site 2')
+        self.assertEqual(self.render('{{ query("dcim.site").first().name }}', max_results=2), 'Site 1')
+        for template_code in (
+            '{{ query("dcim.site") | join }}',
+            '{% for site in query("dcim.site") %}{% endfor %}',
+            '{{ query("dcim.site")[:3] | join }}',
+            '{{ query("dcim.site")[2] }}',
+            '{{ query("dcim.site")[-1] }}',
+        ):
+            with self.subTest(template_code=template_code):
+                with self.assertRaisesMessage(TemplateRuntimeError, 'more than 2 objects'):
+                    self.render(template_code, max_results=2)
+        with self.assertRaisesMessage(TemplateRuntimeError, 'no greater than 2'):
+            self.render('{{ query("dcim.site", limit=3) }}', max_results=2)
+
+        # Without a maximum, any number of objects can be loaded
+        self.assertEqual(self.render('{{ query("dcim.site", limit=5) | length }}'), '3')
+        self.assertEqual(self.render('{{ query("dcim.site")[-1].name }}'), 'Site 3')
+
+    def test_slices(self):
+        cases = (
+            ('{{ query("dcim.site")[1:] | map(attribute="name") | join(",") }}', 'Site 2,Site 3'),
+            ('{{ query("dcim.site")[::2] | map(attribute="name") | join(",") }}', 'Site 1,Site 3'),
+            ('{{ query("dcim.site")[1:].count() }}', '2'),
+            ('{{ query("dcim.site")[5:] | length }}', '0'),
+            ('{{ query("dcim.site")[5] is defined }}', 'False'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_chunked_iteration(self):
+        state = RestrictedRenderState(self.superuser)
+        objects = get_template_objects(Site.objects.order_by('-name'), state)
+        with patch('utilities.template_objects._load_objects', wraps=_load_objects) as load_objects:
+            self.assertEqual([site['name'] for site in objects], ['Site 3', 'Site 2', 'Site 1'])
+            self.assertEqual([len(call.args[1]) for call in load_objects.call_args_list], [2, 1])
+            # A list longer than one chunk isn't retained, so iterating it again loads it again
+            self.assertEqual(len([site for site in objects]), 3)
+            self.assertEqual(load_objects.call_count, 4)
+        self.assertEqual(state.cache, {})
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_reverse_iteration(self):
+        state = RestrictedRenderState(self.superuser)
+        objects = get_template_objects(Site.objects.order_by('name'), state)
+        with patch('utilities.template_objects._load_objects', wraps=_load_objects) as load_objects:
+            self.assertEqual([site['name'] for site in reversed(objects)], ['Site 3', 'Site 2', 'Site 1'])
+            self.assertEqual([len(call.args[1]) for call in load_objects.call_args_list], [1, 2])
+        self.assertEqual(
+            self.render('{{ query("dcim.site") | reverse | map(attribute="name") | join(",") }}'),
+            'Site 3,Site 2,Site 1'
+        )
+
+    def test_filters_using_the_request(self):
+        SavedFilter.objects.create(name='Filter 1', slug='filter-1', user=self.superuser, shared=False, parameters={})
+        self.assertEqual(self.render('{{ query("extras.savedfilter", usable=True) | length }}'), '1')
+
+    def test_invalid_queries(self):
+        for template_code in (
+            '{{ query("dcim.nonexistent") }}',
+            '{{ query("nonexistent") }}',
+            '{{ query(5) }}',
+            '{{ query("dcim.site", slug="") }}',
+            '{{ query("dcim.cablepath") }}',
+            '{{ query("dcim.site", nonexistent="x") }}',
+            '{{ query("dcim.site", id="abc") }}',
+            '{{ query("dcim.site", ordering="nonexistent") }}',
+            '{{ query("dcim.site", limit=0) }}',
+            '{{ query("dcim.site", limit="1") }}',
+            '{{ query("dcim.site", slug={"a": 1}) }}',
+            '{{ query("dcim.site", id=query("dcim.site").first()) }}',
+        ):
+            with self.subTest(template_code=template_code):
+                with self.assertRaises(TemplateRuntimeError):
+                    self.render(template_code)
+
+    def test_requires_user(self):
+        with self.assertRaises(UndefinedError):
+            render_jinja2('{{ query("dcim.site") }}', {}, restricted=RestrictedRenderState())
+        with self.assertRaises(UndefinedError):
+            render_jinja2('{{ query("dcim.site") }}', {})
+
+    def test_internals_are_inaccessible(self):
+        with self.assertRaises(SecurityError):
+            self.render('{{ query.__closure__ }}')
