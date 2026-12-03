@@ -11,6 +11,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
+from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404, QueryDict
 from django.utils import timezone
@@ -169,8 +170,15 @@ class JobRunner(ABC):
                             cls._reschedule(job, **kwargs)
                     finally:
                         if status is not None:
-                            job.terminate(status=status, error=error, dispatch=False)
-                            terminated = True
+                            # Prevent recreation of a job deleted while running without aborting an outer transaction
+                            using = router.db_for_write(job.__class__, instance=job)
+                            try:
+                                with transaction.atomic(using=using):
+                                    job.terminate(status=status, error=error, dispatch=False)
+                            except Job.NotUpdated:
+                                logger.warning(f"Not saving job {job} (PK: {job.pk}): it was deleted while running")
+                            else:
+                                terminated = True
             finally:
                 # Outside the schedule lock, so slow job_end receivers cannot delay enqueue_once() callers
                 if terminated:
@@ -222,7 +230,13 @@ class JobRunner(ABC):
                 'levelname': 'ERROR',
                 'msg': message,
             }))
-            job.save()
+            # An interruption can skip termination, so save the error now without re-creating a deleted job
+            using = router.db_for_write(job.__class__, instance=job)
+            try:
+                with transaction.atomic(using=using):
+                    job.save(using=using, force_update=True)
+            except Job.NotUpdated:
+                pass
 
     @classmethod
     def get_jobs(cls, instance=None):
@@ -386,11 +400,9 @@ class AsyncAPIJob(JobRunner):
             user = User.objects.get(pk=user_pk)
         except User.DoesNotExist:
             self.job.error = "The requesting user no longer exists."
-            self.job.save()
             raise JobFailed()
         if not user.is_active:
             self.job.error = "The requesting user is no longer active."
-            self.job.save()
             raise JobFailed()
 
         django_request = self._build_request(request, payload, scheme)
@@ -453,7 +465,4 @@ class AsyncAPIJob(JobRunner):
             # mark the job failed (JobRunner.handle reserves "errored" for unhandled crashes).
             detail = response.data.get('detail') if isinstance(response.data, dict) else None
             self.job.error = str(detail) if detail else f"Request failed with status {response.status_code}."
-            self.job.save()
             raise JobFailed()
-
-        # On success, job.data is persisted by JobRunner.handle() -> job.terminate().

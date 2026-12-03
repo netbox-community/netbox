@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.management import call_command
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone, translation
@@ -630,6 +630,18 @@ class JobTestCase(TestCase):
         notification = Notification.objects.get(user=user, object_id=job.pk)
         self.assertEqual(notification.event_type, JOB_FAILED)
         mock_job_end.send.assert_called_once_with(job)
+
+    @patch('core.models.jobs.job_end')
+    def test_terminate_deleted_job(self, mock_job_end):
+        """A deleted Job is not re-created on termination."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        Job.objects.filter(pk=job.pk).delete()
+
+        with self.assertRaises(Job.NotUpdated), transaction.atomic():
+            job.terminate()
+
+        self.assertFalse(Job.objects.filter(pk=job.pk).exists())
+        mock_job_end.send.assert_not_called()
 
     @patch('core.models.jobs.job_end')
     def test_execution_time_set_on_terminate(self, mock_job_end):

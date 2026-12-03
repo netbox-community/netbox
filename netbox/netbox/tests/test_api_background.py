@@ -13,12 +13,11 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
-from django.test import RequestFactory
+from django.test import RequestFactory, tag
 from rest_framework import status
 from rest_framework.test import APIRequestFactory
 
 from core.choices import JobStatusChoices
-from core.exceptions import JobFailed
 from core.models import Job, ObjectChange
 from dcim.api.views import RegionViewSet
 from dcim.models import DeviceType, Manufacturer, Region
@@ -420,20 +419,57 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         request_copy = copy_safe_request(raw_request)
 
         job = Job.objects.create(name='Bulk update regions', user=self.user, job_id=uuid.uuid4())
-        with self.assertRaises(JobFailed):
-            AsyncAPIJob(job).run(
-                viewset_class='dcim.api.views.RegionViewSet',
-                action='bulk_update',
-                payload=[{'id': self.regions[0].pk, 'description': 'x'}],
-                user_pk=self.user.pk,
-                request=request_copy,
-                scheme='http',
-                action_kwargs={'partial': True},
-            )
+        AsyncAPIJob.handle(
+            job=job,
+            viewset_class='dcim.api.views.RegionViewSet',
+            action='bulk_update',
+            payload=[{'id': self.regions[0].pk, 'description': 'x'}],
+            user_pk=self.user.pk,
+            request=request_copy,
+            scheme='http',
+            action_kwargs={'partial': True},
+        )
         job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
         self.assertIn('active', job.error.lower())
         self.regions[0].refresh_from_db()
         self.assertNotEqual(self.regions[0].description, 'x')
+
+    @tag('regression')  # Ref: #23844
+    def test_rejected_request_does_not_recreate_deleted_job(self):
+        self.grant('add', 'view')
+
+        factory = RequestFactory()
+        raw_request = factory.post('/api/dcim/regions/', data=[], content_type='application/json')
+        raw_request.user = self.user
+        request_copy = copy_safe_request(raw_request)
+        job = Job.objects.create(name='Bulk create regions', user=self.user, job_id=uuid.uuid4())
+
+        # Simulate a concurrent deletion after the request is rejected
+        @contextmanager
+        def deleting_processor(request):
+            yield
+            Job.objects.get(pk=job.pk).delete()
+
+        with (
+            patch.dict(registry, {'request_processors': [deleting_processor]}),
+            patch.object(RegionViewSet, 'background_enabled', False),
+            patch.object(job, '_dispatch_termination') as dispatch,
+        ):
+            AsyncAPIJob.handle(
+                job=job,
+                viewset_class='dcim.api.views.RegionViewSet',
+                action='bulk_create',
+                payload=[{'name': 'Region A', 'slug': 'region-a'}],
+                user_pk=self.user.pk,
+                request=request_copy,
+                scheme='http',
+            )
+
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertFalse(Job.objects.filter(pk=job.pk).exists())
+        self.assertFalse(Region.objects.filter(slug='region-a').exists())
+        dispatch.assert_not_called()
 
     # ------------------------------------------------------------------ host parsing
 
