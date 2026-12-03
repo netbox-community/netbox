@@ -490,7 +490,7 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         # stripped so the action executes synchronously in the worker rather than enqueuing anew.
         factory = RequestFactory()
         raw_request = factory.delete(
-            '/api/dcim/regions/?background=true&_branch=abc123&omit=created',
+            '/api/dcim/regions/?background=true&_branch=abc123&omit=created&include=sites',
             data=[], content_type='application/json',
             HTTP_X_NETBOX_BRANCH='abc123', HTTP_AUTHORIZATION='Bearer secret',
         )
@@ -502,6 +502,7 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         self.assertNotIn('Authorization', request.headers)
         self.assertEqual(request.GET.get('_branch'), 'abc123')
         self.assertEqual(request.GET.get('omit'), 'created')
+        self.assertEqual(request.GET.get('include'), 'sites')
         self.assertNotIn('background', request.GET)
 
     def test_background_request_processors_see_original_request(self):
@@ -541,6 +542,17 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
         self.assertIn('description', job.data['data'][0])
         self.assertNotIn('created', job.data['data'][0])
+
+        response = self.client.patch(
+            '/api/dcim/regions/?background=true&fields=id&include=description',
+            [{'id': self.regions[0].pk, 'description': 'include'}],
+            format='json', **self.header,
+        )
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+
+        job = Job.objects.get(pk=response.data['job']['id'])
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        self.assertEqual(sorted(job.data['data'][0]), ['description', 'id'])
 
     # ------------------------------------------------------------------ change logging
 

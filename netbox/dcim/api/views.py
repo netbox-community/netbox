@@ -459,6 +459,8 @@ class DeviceViewSet(ConfigContextQuerySetMixin, RenderConfigMixin, NetBoxModelVi
     field_prefetches = {
         # Read by Device.__str__() for unnamed devices and by config context rendered without its annotation
         ('display', 'config_context'): ('device_type__manufacturer',),
+        # Read by Device.__str__() for unnamed virtual chassis members
+        ('display',): ('virtual_chassis',),
         ('parent_device',): ('parent_bay',),
     }
 

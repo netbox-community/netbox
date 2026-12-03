@@ -1,12 +1,13 @@
 from functools import cached_property
 
+from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.fields import empty
 
-from netbox.api.fields import RelatedObjectCountField
-from utilities.api import get_related_object_by_attrs
+from netbox.api.fields import RelatedObjectCountField, merge_field_trees
+from utilities.api import get_related_object_by_attrs, parse_field_paths
 
 from .fields import NetBoxAPIHyperlinkedIdentityField, NetBoxURLHyperlinkedIdentityField
 
@@ -21,18 +22,24 @@ class BaseModelSerializer(serializers.ModelSerializer):
     display_url = NetBoxURLHyperlinkedIdentityField()
     display = serializers.SerializerMethodField(read_only=True)
 
-    def __init__(self, *args, nested=False, fields=None, omit=None, **kwargs):
+    def __init__(self, *args, nested=False, fields=None, omit=None, include=None, **kwargs):
         """
         Extends the base __init__() method to support dynamic fields.
 
         :param nested: Set to True if this serializer is being employed within a parent serializer
         :param fields: An iterable of fields to include when rendering the serialized object, If nested is
             True but no fields are specified, Meta.brief_fields will be used.
-        :param omit: An iterable of fields to omit from the serialized object
+        :param omit: An iterable of fields to omit from the serialized object. Dotted paths (e.g. "site.slug") omit
+            fields from nested objects.
+        :param include: An iterable of fields to add to those otherwise rendered, including any declared in
+            Meta.optional_fields. Dotted paths (e.g. "interfaces.mtu") add fields to nested objects.
         """
         self.nested = nested
         self._include_fields = fields or []
-        self._omit_fields = omit or []
+        self._omit_fields = []
+        self._include_tree = {}
+        self._omit_tree = {}
+        self.select_fields(include=include, omit=omit)
 
         # Disable validators for nested objects (which already exist)
         if self.nested:
@@ -40,10 +47,21 @@ class BaseModelSerializer(serializers.ModelSerializer):
 
         # If this serializer is nested but no fields have been specified,
         # default to using Meta.brief_fields (if set)
-        if self.nested and not fields and not omit:
+        if self.nested and not fields and not self._omit_fields:
             self._include_fields = getattr(self.Meta, 'brief_fields', None)
 
         super().__init__(*args, **kwargs)
+
+    def select_fields(self, include=None, omit=None):
+        """
+        Add to the fields to include or omit, each given as an iterable of (possibly dotted) field paths or as a tree
+        of them (see parse_field_paths()). Call before the serializer's fields are first accessed.
+        """
+        omit = parse_field_paths(omit or (), prune=True)
+        self._omit_fields = [*self._omit_fields, *(name for name, subtree in omit.items() if not subtree)]
+        nested_omit = {name: subtree for name, subtree in omit.items() if subtree}
+        self._omit_tree = merge_field_trees(self._omit_tree, nested_omit)
+        self._include_tree = merge_field_trees(self._include_tree, parse_field_paths(include or ()))
 
     @property
     def resolves_existing_object(self):
@@ -73,6 +91,19 @@ class BaseModelSerializer(serializers.ModelSerializer):
 
         return super().to_internal_value(data)
 
+    def get_field_names(self, declared_fields, info):
+        """
+        Add any requested fields from Meta.optional_fields, which DRF would otherwise require to be listed in
+        Meta.fields.
+        """
+        if not (optional_fields := getattr(self.Meta, 'optional_fields', ())):
+            return super().get_field_names(declared_fields, info)
+
+        requested = {*self._include_tree, *(self._include_fields or ())}
+        declared_fields = {name: field for name, field in declared_fields.items() if name not in optional_fields}
+        field_names = super().get_field_names(declared_fields, info)
+        return [*field_names, *(name for name in optional_fields if name in requested and name not in field_names)]
+
     @cached_property
     def fields(self):
         """
@@ -82,7 +113,7 @@ class BaseModelSerializer(serializers.ModelSerializer):
 
         # Include only requested fields
         if self._include_fields:
-            for field_name in set(fields) - set(self._include_fields):
+            for field_name in set(fields) - {*self._include_fields, *self._include_tree}:
                 fields.pop(field_name, None)
 
         # Remove omitted fields
@@ -97,6 +128,19 @@ class BaseModelSerializer(serializers.ModelSerializer):
             for field_name, field in list(fields.items()):
                 if isinstance(field, RelatedObjectCountField) and not field.fallback_source:
                     fields.pop(field_name)
+
+        # Pass any fields included in or omitted from nested objects to the fields rendering them
+        for field_name in {*self._include_tree, *self._omit_tree} & set(fields):
+            include = self._include_tree.get(field_name)
+            omit = self._omit_tree.get(field_name)
+            if include or omit:
+                field = fields[field_name]
+                field = getattr(field, 'child', None) or getattr(field, 'child_relation', None) or field
+                if not hasattr(field, 'select_fields'):
+                    raise serializers.ValidationError(
+                        _("Cannot select fields beneath {name}.").format(name=field_name)
+                    )
+                field.select_fields(include=include, omit=omit)
 
         return fields
 

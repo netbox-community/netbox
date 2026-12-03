@@ -14,8 +14,9 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.fields import ArrayField
-from django.db import models
+from django.db import connection, models
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from graphql import GraphQLList, GraphQLNonNull, GraphQLObjectType
 from rest_framework import status
@@ -51,7 +52,7 @@ from netbox.graphql.filter_lookups import (
 from netbox.models.features import ChangeLoggingMixin
 from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
-from utilities.api import get_graphql_type_for_model
+from utilities.api import get_graphql_type_for_model, get_serializer_for_model
 
 from .base import ModelTestCase, TestCase
 from .query_counts import assert_expected_query_count
@@ -269,6 +270,51 @@ class APIViewTestCases:
                 response = self.client.get(self._get_list_url(), **self.header)
             self.assertHttpStatus(response, status.HTTP_200_OK)
             self.assertEqual(len(response.data['results']), 2)
+
+        def test_list_objects_with_optional_fields(self):
+            """
+            GET a list of objects including each of the serializer's optional fields.
+            """
+            serializer_class = get_serializer_for_model(self.model)
+            if not (optional_fields := getattr(serializer_class.Meta, 'optional_fields', ())):
+                self.skipTest("Serializer declares no optional fields")
+            self.add_permissions(f'{self.model._meta.app_label}.view_{self.model._meta.model_name}')
+            include = ','.join(optional_fields)
+
+            def get(params):
+                with CaptureQueriesContext(connection) as queries:
+                    response = self.client.get(f'{self._get_list_url()}?{params}', **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                # Token authentication refreshes last_used once a minute
+                count = sum('"users_token"' not in query['sql'] for query in queries.captured_queries)
+                return response.data['results'], count
+
+            # Optional fields are absent by default
+            for result in get('')[0]:
+                self.assertTrue(set(optional_fields).isdisjoint(result))
+
+            # Included fields list only the related objects the user is permitted to view
+            for result in get(f'include={include}')[0]:
+                for field_name in optional_fields:
+                    self.assertEqual(result[field_name], [], field_name)
+            fields = {name: serializer_class._declared_fields[name] for name in optional_fields}
+            self.add_permissions(*{
+                f'{related_model._meta.app_label}.view_{related_model._meta.model_name}'
+                for related_model in (field.get_related_model(self.model) for field in fields.values())
+            })
+            results, count = get(f'include={include}')
+            for result in results:
+                instance = self.model.objects.get(pk=result['id'])
+                for field_name, field in fields.items():
+                    self.assertEqual(
+                        [obj['id'] for obj in result[field_name]],
+                        list(getattr(instance, field.relation).values_list('pk', flat=True)),
+                        field_name,
+                    )
+
+            # Included fields add a fixed number of queries, however many objects are listed
+            self.assertGreater(len(results), 1)
+            self.assertEqual(count - get('')[1], get(f'include={include}&limit=1')[1] - get('limit=1')[1])
 
         @override_settings(EXEMPT_VIEW_PERMISSIONS=['*'])
         def test_options_objects(self):

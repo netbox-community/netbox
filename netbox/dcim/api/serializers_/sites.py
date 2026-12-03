@@ -6,7 +6,7 @@ from dcim.choices import *
 from dcim.models import Location, Region, Site, SiteGroup
 from ipam.api.serializers_.asns import ASNSerializer
 from ipam.models import ASN
-from netbox.api.fields import ChoiceField, RelatedObjectCountField, SerializedPKRelatedField
+from netbox.api.fields import ChoiceField, RelatedObjectCountField, RelatedObjectsField, SerializedPKRelatedField
 from netbox.api.serializers import NestedGroupModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
 
@@ -80,6 +80,11 @@ class SiteSerializer(PrimaryModelSerializer):
     vlan_count = RelatedObjectCountField('vlans')
     virtualmachine_count = RelatedObjectCountField('virtual_machines')
 
+    # Related objects (rendered only on request)
+    locations = RelatedObjectsField('locations')
+    racks = RelatedObjectsField('racks')
+    devices = RelatedObjectsField('devices')
+
     class Meta:
         model = Site
         fields = [
@@ -89,6 +94,7 @@ class SiteSerializer(PrimaryModelSerializer):
             'circuit_count', 'device_count', 'prefix_count', 'rack_count', 'virtualmachine_count', 'vlan_count',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description', 'slug')
+        optional_fields = ('locations', 'racks', 'devices')
 
 
 class LocationSerializer(NestedGroupModelSerializer):

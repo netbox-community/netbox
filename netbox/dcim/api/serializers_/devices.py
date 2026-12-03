@@ -12,7 +12,7 @@ from dcim.models import Device, DeviceBay, MACAddress, MACBlock, Module, Virtual
 from dcim.utils import get_module_bay_positions, resolve_module_placeholder
 from extras.api.serializers_.configtemplates import ConfigTemplateSerializer
 from ipam.api.serializers_.ip import IPAddressSerializer
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField
+from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, RelatedObjectsField
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -121,6 +121,23 @@ class DeviceSerializer(PrimaryModelSerializer):
     module_bay_count = serializers.IntegerField(read_only=True)
     inventory_item_count = serializers.IntegerField(read_only=True)
 
+    # Related objects (rendered only on request)
+    interfaces = RelatedObjectsField('interfaces')
+    console_ports = RelatedObjectsField('consoleports')
+    console_server_ports = RelatedObjectsField('consoleserverports')
+    power_ports = RelatedObjectsField('powerports')
+    power_outlets = RelatedObjectsField('poweroutlets')
+    cooling_intakes = RelatedObjectsField('coolingintakes')
+    cooling_outflows = RelatedObjectsField('coolingoutflows')
+    front_ports = RelatedObjectsField('frontports')
+    rear_ports = RelatedObjectsField('rearports')
+    device_bays = RelatedObjectsField('devicebays')
+    module_bays = RelatedObjectsField('modulebays')
+    modules = RelatedObjectsField('modules')
+    inventory_items = RelatedObjectsField('inventoryitems')
+    services = RelatedObjectsField('services')
+    virtual_device_contexts = RelatedObjectsField('vdcs')
+
     class Meta:
         model = Device
         fields = [
@@ -135,6 +152,11 @@ class DeviceSerializer(PrimaryModelSerializer):
             'device_bay_count', 'module_bay_count', 'inventory_item_count', 'replicate_components',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+        optional_fields = (
+            'interfaces', 'console_ports', 'console_server_ports', 'power_ports', 'power_outlets', 'cooling_intakes',
+            'cooling_outflows', 'front_ports', 'rear_ports', 'device_bays', 'module_bays', 'modules', 'inventory_items',
+            'services', 'virtual_device_contexts',
+        )
 
     def validate(self, data):
         # replicate_components applies only when creating a new device

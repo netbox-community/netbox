@@ -56,6 +56,28 @@ class MyModelSerializer(NetBoxModelSerializer):
         brief_fields = ('id', 'url', 'display', 'bar')
 ```
 
+#### Optional Fields
+
+!!! info "This feature was introduced in NetBox v4.8."
+
+A serializer can declare fields which are rendered only when a client requests them with the `include` query parameter (or names them in `fields`). Typically these are lists of related child objects, declared with `RelatedObjectsField`, which takes the name of a reverse relation, a many-to-many field, or a `GenericRelation` on the model. List them in `Meta.optional_fields`, and not in `Meta.fields`.
+
+```python
+from netbox.api.fields import RelatedObjectsField
+
+class MyModelSerializer(NetBoxModelSerializer):
+    foo = SiteSerializer(nested=True, allow_null=True)
+    widgets = RelatedObjectsField('widgets')
+
+    class Meta:
+        model = MyModel
+        fields = ('id', 'foo', 'bar', 'baz')
+        brief_fields = ('id', 'url', 'display', 'bar')
+        optional_fields = ('widgets',)
+```
+
+`RelatedObjectsField` renders each related object in its brief format, using the serializer for the related model. It lists only the objects the requesting user is permitted to view, and the viewset prefetches them automatically. (A serializer instantiated without a request in its context, such as in a script, lists every related object.)
+
 ## Viewsets
 
 Just as in the user interface, a REST API view handles the business logic of displaying and interacting with NetBox objects. NetBox provides the `NetBoxModelViewSet` class, which extends DRF's built-in `ModelViewSet` to handle bulk operations and object validation.
