@@ -2,6 +2,7 @@ from functools import cache
 
 from django.utils.translation import gettext_lazy as _
 
+from ndx.utils import is_enabled as ndx_enabled
 from netbox.registry import registry
 
 from . import *
@@ -73,6 +74,26 @@ RACKS_MENU = Menu(
         ),
     ),
 )
+
+
+def get_ndx_menu_items():
+    items = [
+        get_model_item('ndx', 'importrecord', _('Imported Types'), actions=()),
+    ]
+    # Catalog views are available only when the NDX integration is enabled
+    if ndx_enabled():
+        items.insert(0, MenuItem(
+            link='ndx:catalog',
+            link_text=_('Catalog'),
+            permissions=['ndx.view_importrecord'],
+        ))
+        items.append(MenuItem(
+            link='ndx:sync_status',
+            link_text=_('Sync Status'),
+            permissions=['ndx.view_importrecord'],
+        ))
+    return tuple(items)
+
 
 DEVICES_MENU = Menu(
     label=_('Devices'),
@@ -367,6 +388,17 @@ PROVISIONING_MENU = Menu(
     ),
 )
 
+NDX_MENU = Menu(
+    label=_('Data Exchange'),
+    icon_class='mdi mdi-database-import',
+    groups=(
+        MenuGroup(
+            label=_('Data Exchange'),
+            items=get_ndx_menu_items(),
+        ),
+    ),
+)
+
 CUSTOMIZATION_MENU = Menu(
     label=_('Customization'),
     icon_class='mdi mdi-toolbox-outline',
@@ -501,6 +533,7 @@ def get_menus():
         POWER_MENU,
         COOLING_MENU,
         PROVISIONING_MENU,
+        NDX_MENU,
         CUSTOMIZATION_MENU,
         OPERATIONS_MENU,
     ]

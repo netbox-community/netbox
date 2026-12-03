@@ -1,0 +1,6 @@
+{% if catalog_error %}
+  <div class="alert alert-warning" role="alert">
+    <h4 class="alert-title">{{ catalog_error.title }}</h4>
+    <div class="text-secondary">{{ catalog_error.message }}</div>
+  </div>
+{% endif %}
