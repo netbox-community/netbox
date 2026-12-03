@@ -92,6 +92,7 @@ class ComponentTemplatesMixin:
             model = form_class._meta.model
             for item in dtl.get(key) or []:
                 if not isinstance(item, dict):
+                    result.component_errors.append(_("{key}: invalid entry").format(key=key))
                     continue
                 if key == 'port-mappings':
                     label = f"{key} {item.get('front_port')}:{item.get('front_port_position', 1)}"
@@ -102,13 +103,15 @@ class ComponentTemplatesMixin:
                     }).first()
                 else:
                     if not item.get('name'):
+                        result.component_errors.append(_("{key}: missing name").format(key=key))
                         continue
                     label = f"{key} {item['name']}"
                     instance = model.objects.filter(**{self.parent_field: parent, 'name': item['name']}).first()
-                if key == 'inventory-items' and item.get('manufacturer'):
-                    item = {**item, 'manufacturer': get_or_create_manufacturer(item['manufacturer'], user).name}
                 try:
                     with event_scope(), transaction.atomic(using=router.db_for_write(model)):
+                        if key == 'inventory-items' and item.get('manufacturer'):
+                            manufacturer = get_or_create_manufacturer(item['manufacturer'], user)
+                            item = {**item, 'manufacturer': manufacturer.name}
                         # An existing component must be permitted to change both before and after it is updated
                         if instance is not None:
                             enforce_object_permission(instance, user, 'change')

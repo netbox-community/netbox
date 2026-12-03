@@ -373,6 +373,29 @@ class ImporterTestCase(TestCase):
         self.assertEqual(record.status, 'current')
         self.assertEqual(record.checksum, 'abc123')
 
+    def test_invalid_component_rows_reported(self):
+        dtl = {'interfaces': ['eth0', {'type': '1000base-t'}, {'name': 'eth1', 'type': '1000base-t'}]}
+        result, _ = self.run_import(mock_entry(dtl=dtl))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.component_errors, ['interfaces: invalid entry', 'interfaces: missing name'])
+        self.assertTrue(InterfaceTemplate.objects.filter(name='eth1').exists())
+        self.assertEqual(ImportRecord.objects.get().status, 'check-required')
+
+    def test_inventory_item_manufacturer_errors(self):
+        dtl = {'inventory-items': [
+            # An invalid manufacturer fails only its inventory item
+            {'name': 'Item 1', 'manufacturer': '!!!'},
+            # A manufacturer created for an invalid inventory item is not retained
+            {'name': 'x' * 100, 'manufacturer': 'Acme'},
+            {'name': 'Item 3'},
+        ]}
+        with self.assertLogs('netbox.ndx.importers', 'WARNING'):
+            result, _ = self.run_import(mock_entry(dtl=dtl))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(len(result.component_errors), 2)
+        self.assertEqual(list(InventoryItemTemplate.objects.values_list('name', flat=True)), ['Item 3'])
+        self.assertFalse(Manufacturer.objects.filter(name='Acme').exists())
+
     def test_unexpected_component_error_fails_entry(self):
         def fail_interfaces(form_class, *args, **kwargs):
             if form_class._meta.model is InterfaceTemplate:
