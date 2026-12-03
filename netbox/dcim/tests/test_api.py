@@ -2837,7 +2837,10 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
     )
     eager_prefetches = (
         'device_type__manufacturer',
-        Prefetch('parent_bay__device', queryset=Device.objects.select_related('device_type__manufacturer')),
+        Prefetch(
+            'parent_bay__device',
+            queryset=Device.objects.select_related('device_type__manufacturer', 'virtual_chassis'),
+        ),
     )
     brief_fields = ['description', 'display', 'id', 'name', 'url']
     bulk_update_data = {
@@ -2971,10 +2974,10 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
             filters.append(f'site_id={site.pk}')
         return [filters[0], '&'.join(filters)]
 
-    def test_list_objects_parent_device_query_count(self):
+    def _assert_parent_device_query_count(self, create_parent):
         """
-        Listing installed child devices loads their parents, named or not, with the same number of queries however
-        many children are listed.
+        Assert that listing installed child devices loads their parents with the same number of queries however
+        many children are listed, each installed in a parent created by `create_parent(index, site, device_type)`.
         """
         self.add_permissions('dcim.view_device')
         site = Site.objects.create(name='Parent Site', slug='parent-site')
@@ -2988,17 +2991,18 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
             subdevice_role=SubdeviceRoleChoices.ROLE_CHILD, u_height=0,
         )
         children, expected = [], {}
-        for i in range(4):
-            parent = Device.objects.create(
-                device_type=parent_type, role=device.role, site=site, name=f'Query Parent {i}' if i % 2 else None
-            )
+        for i in range(3):
+            parent = create_parent(i, site, parent_type)
             child = Device.objects.create(device_type=child_type, role=device.role, site=site, name=f'Query Child {i}')
             DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
             children.append(child)
-            expected[child.pk] = parent.pk
+            expected[child.pk] = {'id': parent.pk, 'display': str(parent)}
 
         def check_results(objs, results):
-            parents = {result['id']: result['parent_device']['id'] for result in results}
+            parents = {
+                result['id']: {'id': result['parent_device']['id'], 'display': result['parent_device']['display']}
+                for result in results
+            }
             self.assertEqual(parents, {obj.pk: expected[obj.pk] for obj in objs})
 
         assert_list_query_count_is_constant(
@@ -3008,6 +3012,47 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
             children,
             check_results,
         )
+
+    def test_list_objects_parent_device_query_count_named(self):
+        """
+        Listing children of named parents runs the same number of queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            return Device.objects.create(
+                device_type=device_type, role=role, site=site, name=f'Query Parent {index}'
+            )
+
+        self._assert_parent_device_query_count(create_parent)
+
+    def test_list_objects_parent_device_query_count_unnamed(self):
+        """
+        Listing children of unnamed parents, displayed by their device type and manufacturer, runs the same number of
+        queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            return Device.objects.create(device_type=device_type, role=role, site=site, name=None)
+
+        self._assert_parent_device_query_count(create_parent)
+
+    def test_list_objects_parent_device_query_count_unnamed_virtual_chassis(self):
+        """
+        Listing children of unnamed parents in a virtual chassis, displayed by their virtual chassis and position,
+        runs the same number of queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            virtual_chassis = VirtualChassis.objects.create(name=f'Query Chassis {index}')
+            return Device.objects.create(
+                device_type=device_type, role=role, site=site, name=None,
+                virtual_chassis=virtual_chassis, vc_position=1,
+            )
+
+        self._assert_parent_device_query_count(create_parent)
 
     def test_config_context_read_without_copy(self):
         """
