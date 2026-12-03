@@ -4,7 +4,7 @@
 
 NetBox uses [Jinja](https://jinja.palletsprojects.com/) to render [configuration templates](../../features/configuration-rendering.md). Plugins can extend this rendering pipeline in two complementary ways:
 
-1. **Register custom filters** — make new template filters available by name in every config template.
+1. **Register custom filters** — make new template filters available by name anywhere NetBox renders Jinja2: config and export templates, custom links, and webhooks.
 2. **Inject context variables** — add extra variables that are available inside every config template render.
 
 ---
@@ -29,7 +29,7 @@ filters = {
 }
 ```
 
-The filter is then available in any config template:
+The filter is then available anywhere NetBox renders Jinja2 — config and export templates, custom link text and URL, and webhook headers, body, and URL:
 
 ```jinja2
 {% for prefix in device | prefix_list %}
