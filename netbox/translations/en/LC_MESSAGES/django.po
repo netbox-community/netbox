@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 05:01+0000\n"
+"POT-Creation-Date: 2026-12-03 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1202,7 +1202,7 @@ msgstr ""
 #: netbox/ipam/forms/filtersets.py:357 netbox/ipam/forms/filtersets.py:436
 #: netbox/ipam/forms/filtersets.py:471 netbox/ipam/forms/filtersets.py:533
 #: netbox/ipam/forms/filtersets.py:574 netbox/ipam/forms/filtersets.py:649
-#: netbox/ipam/forms/filtersets.py:681 netbox/netbox/navigation/menu.py:447
+#: netbox/ipam/forms/filtersets.py:681 netbox/netbox/navigation/menu.py:454
 #: netbox/templates/dcim/device_edit.html:111
 #: netbox/templates/dcim/htmx/cable_edit.html:94
 #: netbox/templates/dcim/virtualchassis_edit.html:39
@@ -1389,44 +1389,44 @@ msgstr ""
 #: netbox/dcim/models/device_component_templates.py:801
 #: netbox/dcim/models/device_component_templates.py:874
 #: netbox/dcim/models/device_components.py:674
-#: netbox/dcim/models/device_components.py:1553
-#: netbox/dcim/models/device_components.py:1601
-#: netbox/dcim/models/device_components.py:1836
-#: netbox/dcim/models/devices.py:442 netbox/dcim/models/modules.py:59
+#: netbox/dcim/models/device_components.py:1587
+#: netbox/dcim/models/device_components.py:1635
+#: netbox/dcim/models/device_components.py:1870
+#: netbox/dcim/models/devices.py:445 netbox/dcim/models/modules.py:59
 #: netbox/dcim/models/racks.py:276 netbox/extras/models/tags.py:30
 msgid "color"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:44
+#: netbox/circuits/models/circuits.py:45
 msgid "circuit type"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:45
+#: netbox/circuits/models/circuits.py:46
 msgid "circuit types"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:56
+#: netbox/circuits/models/circuits.py:57
 #: netbox/circuits/models/virtual_circuits.py:39
 msgid "circuit ID"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:57
+#: netbox/circuits/models/circuits.py:58
 #: netbox/circuits/models/virtual_circuits.py:40
 msgid "Unique circuit ID"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:77
+#: netbox/circuits/models/circuits.py:78
 #: netbox/circuits/models/virtual_circuits.py:60 netbox/core/models/data.py:53
 #: netbox/core/models/jobs.py:101 netbox/dcim/models/cables.py:113
 #: netbox/dcim/models/cooling.py:46 netbox/dcim/models/cooling.py:130
 #: netbox/dcim/models/device_components.py:645
-#: netbox/dcim/models/device_components.py:1875
-#: netbox/dcim/models/devices.py:632 netbox/dcim/models/devices.py:1409
+#: netbox/dcim/models/device_components.py:1909
+#: netbox/dcim/models/devices.py:635 netbox/dcim/models/devices.py:1462
 #: netbox/dcim/models/modules.py:395 netbox/dcim/models/power.py:95
 #: netbox/dcim/models/racks.py:352 netbox/dcim/models/racks.py:736
 #: netbox/dcim/models/sites.py:188 netbox/dcim/models/sites.py:312
-#: netbox/extras/models/customfields.py:186 netbox/ipam/models/ip.py:252
-#: netbox/ipam/models/ip.py:680 netbox/ipam/models/ip.py:971
+#: netbox/extras/models/customfields.py:186 netbox/ipam/models/ip.py:254
+#: netbox/ipam/models/ip.py:682 netbox/ipam/models/ip.py:973
 #: netbox/ipam/models/vlans.py:246 netbox/virtualization/models/clusters.py:70
 #: netbox/virtualization/models/virtualmachines.py:169
 #: netbox/vpn/models/l2vpn.py:36 netbox/vpn/models/tunnels.py:37
@@ -1434,92 +1434,92 @@ msgstr ""
 msgid "status"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:92 netbox/templates/core/plugin.html:20
+#: netbox/circuits/models/circuits.py:93 netbox/templates/core/plugin.html:20
 msgid "installed"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:97
+#: netbox/circuits/models/circuits.py:98
 msgid "terminates"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:102
+#: netbox/circuits/models/circuits.py:103
 msgid "commit rate (Kbps)"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:103
+#: netbox/circuits/models/circuits.py:104
 msgid "Committed rate"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:155
+#: netbox/circuits/models/circuits.py:156
 msgid "circuit"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:156
+#: netbox/circuits/models/circuits.py:157
 msgid "circuits"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:185
+#: netbox/circuits/models/circuits.py:186
 msgid "circuit group"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:186
+#: netbox/circuits/models/circuits.py:187
 msgid "circuit groups"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:202
+#: netbox/circuits/models/circuits.py:203
 msgid "member ID"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:214 netbox/ipam/models/fhrp.py:99
+#: netbox/circuits/models/circuits.py:215 netbox/ipam/models/fhrp.py:99
 #: netbox/tenancy/models/contacts.py:151
 msgid "priority"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:235
+#: netbox/circuits/models/circuits.py:236
 msgid "Circuit group assignment"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:236
+#: netbox/circuits/models/circuits.py:237
 msgid "Circuit group assignments"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:280
+#: netbox/circuits/models/circuits.py:275
 msgid "termination side"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:298
+#: netbox/circuits/models/circuits.py:293
 msgid "port speed (Kbps)"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:301
+#: netbox/circuits/models/circuits.py:296
 msgid "Physical circuit speed"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:306
+#: netbox/circuits/models/circuits.py:301
 msgid "upstream speed (Kbps)"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:307
+#: netbox/circuits/models/circuits.py:302
 msgid "Upstream speed, if different from port speed"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:312
+#: netbox/circuits/models/circuits.py:307
 msgid "cross-connect ID"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:313
+#: netbox/circuits/models/circuits.py:308
 msgid "ID of the local cross-connect"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:318
+#: netbox/circuits/models/circuits.py:313
 msgid "patch panel/port(s)"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:319
+#: netbox/circuits/models/circuits.py:314
 msgid "Patch panel ID and port number(s)"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:322
+#: netbox/circuits/models/circuits.py:317
 #: netbox/circuits/models/virtual_circuits.py:149
 #: netbox/dcim/models/device_component_templates.py:75
 #: netbox/dcim/models/device_components.py:78 netbox/dcim/models/racks.py:753
@@ -1537,20 +1537,20 @@ msgstr ""
 msgid "description"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:376
+#: netbox/circuits/models/circuits.py:371
 msgid "circuit termination"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:377
+#: netbox/circuits/models/circuits.py:372
 msgid "circuit terminations"
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:396
+#: netbox/circuits/models/circuits.py:391
 #, python-brace-format
 msgid "Please select a {termination_type}."
 msgstr ""
 
-#: netbox/circuits/models/circuits.py:403
+#: netbox/circuits/models/circuits.py:398
 msgid "A circuit termination must attach to a terminating object."
 msgstr ""
 
@@ -1560,8 +1560,8 @@ msgstr ""
 #: netbox/core/models/jobs.py:56 netbox/dcim/models/cables.py:57
 #: netbox/dcim/models/cooling.py:36 netbox/dcim/models/cooling.py:125
 #: netbox/dcim/models/device_component_templates.py:61
-#: netbox/dcim/models/device_components.py:67 netbox/dcim/models/devices.py:576
-#: netbox/dcim/models/devices.py:1324 netbox/dcim/models/devices.py:1404
+#: netbox/dcim/models/device_components.py:67 netbox/dcim/models/devices.py:579
+#: netbox/dcim/models/devices.py:1329 netbox/dcim/models/devices.py:1457
 #: netbox/dcim/models/modules.py:44 netbox/dcim/models/modules.py:97
 #: netbox/dcim/models/power.py:39 netbox/dcim/models/power.py:90
 #: netbox/dcim/models/racks.py:313 netbox/dcim/models/sites.py:176
@@ -1596,7 +1596,7 @@ msgstr ""
 msgid "Full name of the provider"
 msgstr ""
 
-#: netbox/circuits/models/providers.py:28 netbox/dcim/models/devices.py:91
+#: netbox/circuits/models/providers.py:28 netbox/dcim/models/devices.py:94
 #: netbox/dcim/models/modules.py:48 netbox/dcim/models/racks.py:187
 #: netbox/dcim/models/sites.py:183 netbox/extras/models/models.py:599
 #: netbox/ipam/models/asns.py:24 netbox/ipam/models/vlans.py:48
@@ -1656,8 +1656,8 @@ msgid "virtual circuits"
 msgstr ""
 
 #: netbox/circuits/models/virtual_circuits.py:138
-#: netbox/ipam/models/asns.py:146 netbox/ipam/models/ip.py:209
-#: netbox/ipam/models/ip.py:978 netbox/vpn/models/tunnels.py:97
+#: netbox/ipam/models/asns.py:146 netbox/ipam/models/ip.py:211
+#: netbox/ipam/models/ip.py:980 netbox/vpn/models/tunnels.py:97
 msgid "role"
 msgstr ""
 
@@ -2003,7 +2003,7 @@ msgstr ""
 msgid "Newly created and not yet synchronized"
 msgstr ""
 
-#: netbox/core/choices.py:19 netbox/core/constants.py:20
+#: netbox/core/choices.py:19 netbox/core/constants.py:19
 #: netbox/core/tables/tasks.py:16 netbox/templates/core/rq_task.html:77
 msgid "Queued"
 msgstr ""
@@ -2030,7 +2030,7 @@ msgid "Most recent synchronization succeeded"
 msgstr ""
 
 #: netbox/core/choices.py:22 netbox/core/choices.py:59
-#: netbox/core/constants.py:22 netbox/core/tables/tasks.py:35
+#: netbox/core/constants.py:21 netbox/core/tables/tasks.py:35
 #: netbox/dcim/choices.py:218 netbox/dcim/choices.py:276
 #: netbox/dcim/choices.py:2119 netbox/dcim/choices.py:2221
 #: netbox/dcim/choices.py:2237 netbox/dcim/choices.py:2323
@@ -2063,7 +2063,7 @@ msgstr ""
 msgid "Awaiting execution"
 msgstr ""
 
-#: netbox/core/choices.py:55 netbox/core/constants.py:25
+#: netbox/core/choices.py:55 netbox/core/constants.py:24
 #: netbox/core/tables/jobs.py:37 netbox/core/tables/tasks.py:39
 msgid "Scheduled"
 msgstr ""
@@ -2145,9 +2145,9 @@ msgstr ""
 msgid "30 days"
 msgstr ""
 
-#: netbox/core/choices.py:114 netbox/core/constants.py:19
-#: netbox/core/tables/jobs.py:34 netbox/core/tables/tasks.py:80
-#: netbox/extras/tables/tables.py:450 netbox/extras/tables/tables.py:777
+#: netbox/core/choices.py:114 netbox/core/tables/jobs.py:34
+#: netbox/core/tables/tasks.py:80 netbox/extras/tables/tables.py:450
+#: netbox/extras/tables/tables.py:777
 #: netbox/templates/core/configrevision.html:20
 #: netbox/templates/core/configrevision_restore.html:12
 #: netbox/templates/core/rq_task.html:16 netbox/templates/core/rq_task.html:73
@@ -2166,52 +2166,44 @@ msgstr ""
 msgid "Deleted"
 msgstr ""
 
-#: netbox/core/constants.py:21 netbox/core/tables/tasks.py:31
+#: netbox/core/constants.py:20 netbox/core/tables/tasks.py:31
 msgid "Finished"
 msgstr ""
 
-#: netbox/core/constants.py:23 netbox/core/tables/jobs.py:43
+#: netbox/core/constants.py:22 netbox/core/tables/jobs.py:43
 #: netbox/templates/extras/htmx/script_result.html:8
 msgid "Started"
 msgstr ""
 
-#: netbox/core/constants.py:24 netbox/core/tables/tasks.py:27
+#: netbox/core/constants.py:23 netbox/core/tables/tasks.py:27
 msgid "Deferred"
 msgstr ""
 
-#: netbox/core/constants.py:26
+#: netbox/core/constants.py:25
 msgid "Stopped"
 msgstr ""
 
-#: netbox/core/constants.py:27
+#: netbox/core/constants.py:26
 msgid "Cancelled"
 msgstr ""
 
-#: netbox/core/constants.py:28
-msgid "Rate limited"
-msgstr ""
-
-#: netbox/core/constants.py:29
-msgid "Ready to enqueue"
-msgstr ""
-
-#: netbox/core/constants.py:33 netbox/extras/choices.py:227
+#: netbox/core/constants.py:30 netbox/extras/choices.py:227
 #: netbox/extras/forms/bulk_edit.py:419 netbox/extras/forms/filtersets.py:587
 #: netbox/extras/tables/tables.py:732
 msgid "Debug"
 msgstr ""
 
-#: netbox/core/constants.py:34 netbox/extras/choices.py:207
+#: netbox/core/constants.py:31 netbox/extras/choices.py:207
 #: netbox/extras/choices.py:228
 msgid "Info"
 msgstr ""
 
-#: netbox/core/constants.py:35 netbox/extras/choices.py:209
+#: netbox/core/constants.py:32 netbox/extras/choices.py:209
 #: netbox/extras/choices.py:230
 msgid "Warning"
 msgstr ""
 
-#: netbox/core/constants.py:36 netbox/netbox/tables/columns.py:740
+#: netbox/core/constants.py:33 netbox/netbox/tables/columns.py:740
 msgid "Error"
 msgstr ""
 
@@ -2532,7 +2524,7 @@ msgstr ""
 msgid "User Preferences"
 msgstr ""
 
-#: netbox/core/forms/model_forms.py:160 netbox/netbox/navigation/menu.py:427
+#: netbox/core/forms/model_forms.py:160 netbox/netbox/navigation/menu.py:434
 #: netbox/templates/core/objectchange.html:7
 #: netbox/templates/core/objectchange_list.html:4
 msgid "Change Log"
@@ -2656,9 +2648,9 @@ msgstr ""
 #: netbox/dcim/models/device_components.py:651
 #: netbox/dcim/models/device_components.py:714
 #: netbox/dcim/models/device_components.py:755
-#: netbox/dcim/models/device_components.py:1030
-#: netbox/dcim/models/device_components.py:1548
-#: netbox/dcim/models/device_components.py:1596 netbox/dcim/models/power.py:101
+#: netbox/dcim/models/device_components.py:1064
+#: netbox/dcim/models/device_components.py:1582
+#: netbox/dcim/models/device_components.py:1630 netbox/dcim/models/power.py:101
 #: netbox/extras/models/customfields.py:150 netbox/extras/models/search.py:42
 #: netbox/virtualization/models/clusters.py:57
 #: netbox/virtualization/models/virtualmachines.py:121
@@ -2677,8 +2669,8 @@ msgstr ""
 #: netbox/dcim/models/device_component_templates.py:939
 #: netbox/dcim/models/device_component_templates.py:993
 #: netbox/dcim/models/device_components.py:801
-#: netbox/dcim/models/device_components.py:1658
-#: netbox/dcim/models/device_components.py:1775
+#: netbox/dcim/models/device_components.py:1692
+#: netbox/dcim/models/device_components.py:1809
 #: netbox/extras/models/models.py:93 netbox/extras/models/models.py:428
 #: netbox/extras/models/models.py:619 netbox/extras/models/models.py:703
 #: netbox/users/models/permissions.py:32 netbox/users/models/tokens.py:65
@@ -2746,7 +2738,7 @@ msgstr ""
 msgid "File path relative to the data source's root"
 msgstr ""
 
-#: netbox/core/models/data.py:327 netbox/ipam/models/ip.py:661
+#: netbox/core/models/data.py:327 netbox/ipam/models/ip.py:663
 #: netbox/virtualization/models/virtualmachines.py:570
 msgid "size"
 msgstr ""
@@ -2891,19 +2883,19 @@ msgstr ""
 msgid "Sync Data"
 msgstr ""
 
-#: netbox/core/signals.py:204
+#: netbox/core/signals.py:205 netbox/netbox/models/deletion.py:31
 #, python-brace-format
 msgid "Deletion is prevented by a protection rule: {message}"
 msgstr ""
 
-#: netbox/core/signals.py:385
+#: netbox/core/signals.py:390
 #, python-brace-format
 msgid "Automatic synchronization failed for {count} object:"
 msgid_plural "Automatic synchronization failed for {count} objects:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/core/signals.py:391
+#: netbox/core/signals.py:396
 #, python-brace-format
 msgid "{count} additional failure is not shown."
 msgid_plural "{count} additional failures are not shown."
@@ -4462,7 +4454,7 @@ msgstr ""
 #: netbox/dcim/filtersets.py:1543 netbox/dcim/forms/common.py:29
 #: netbox/dcim/forms/filtersets.py:1050 netbox/dcim/forms/filtersets.py:2087
 #: netbox/dcim/forms/filtersets.py:2462 netbox/dcim/forms/model_forms.py:2517
-#: netbox/dcim/models/devices.py:1507 netbox/dcim/models/devices.py:1531
+#: netbox/dcim/models/devices.py:1560 netbox/dcim/models/devices.py:1584
 #: netbox/dcim/ui/panels.py:475 netbox/dcim/ui/panels.py:612
 #: netbox/virtualization/filtersets.py:287
 #: netbox/virtualization/filtersets.py:375
@@ -4629,7 +4621,7 @@ msgstr ""
 #: netbox/dcim/filtersets.py:2372 netbox/dcim/forms/bulk_edit.py:2006
 #: netbox/dcim/forms/bulk_import.py:1273 netbox/dcim/forms/filtersets.py:2140
 #: netbox/dcim/forms/model_forms.py:2142
-#: netbox/dcim/models/device_components.py:1149
+#: netbox/dcim/models/device_components.py:1183
 #: netbox/dcim/tables/devices.py:694 netbox/dcim/ui/panels.py:615
 #: netbox/ipam/filtersets.py:374 netbox/ipam/filtersets.py:387
 #: netbox/ipam/filtersets.py:532 netbox/ipam/filtersets.py:640
@@ -4641,8 +4633,8 @@ msgstr ""
 #: netbox/ipam/forms/model_forms.py:70 netbox/ipam/forms/model_forms.py:217
 #: netbox/ipam/forms/model_forms.py:295 netbox/ipam/forms/model_forms.py:360
 #: netbox/ipam/forms/model_forms.py:535 netbox/ipam/forms/model_forms.py:555
-#: netbox/ipam/forms/model_forms.py:578 netbox/ipam/models/ip.py:232
-#: netbox/ipam/models/ip.py:670 netbox/ipam/models/ip.py:961
+#: netbox/ipam/forms/model_forms.py:578 netbox/ipam/models/ip.py:234
+#: netbox/ipam/models/ip.py:672 netbox/ipam/models/ip.py:963
 #: netbox/ipam/models/vrfs.py:64 netbox/ipam/tables/ip.py:192
 #: netbox/ipam/tables/ip.py:263 netbox/ipam/tables/ip.py:316
 #: netbox/ipam/tables/ip.py:418 netbox/ipam/ui/panels.py:103
@@ -5188,7 +5180,7 @@ msgstr ""
 msgid "Bay Types"
 msgstr ""
 
-#: netbox/dcim/forms/bulk_edit.py:723 netbox/dcim/models/devices.py:447
+#: netbox/dcim/forms/bulk_edit.py:723 netbox/dcim/models/devices.py:450
 #: netbox/dcim/tables/devices.py:82 netbox/dcim/ui/panels.py:174
 msgid "VM role"
 msgstr ""
@@ -5439,7 +5431,7 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:2181 netbox/dcim/forms/model_forms.py:1533
 #: netbox/dcim/forms/model_forms.py:2030 netbox/dcim/forms/object_import.py:139
 #: netbox/dcim/models/device_component_templates.py:636
-#: netbox/dcim/models/device_components.py:1121 netbox/dcim/ui/panels.py:587
+#: netbox/dcim/models/device_components.py:1155 netbox/dcim/ui/panels.py:587
 msgid "PoE mode"
 msgstr ""
 
@@ -5448,7 +5440,7 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:2186 netbox/dcim/forms/model_forms.py:1538
 #: netbox/dcim/forms/model_forms.py:2035 netbox/dcim/forms/object_import.py:144
 #: netbox/dcim/models/device_component_templates.py:643
-#: netbox/dcim/models/device_components.py:1128 netbox/dcim/ui/panels.py:588
+#: netbox/dcim/models/device_components.py:1162 netbox/dcim/ui/panels.py:588
 msgid "PoE type"
 msgstr ""
 
@@ -6219,7 +6211,7 @@ msgstr ""
 msgid "power panel"
 msgstr ""
 
-#: netbox/dcim/forms/bulk_import.py:2067 netbox/dcim/models/devices.py:826
+#: netbox/dcim/forms/bulk_import.py:2067 netbox/dcim/models/devices.py:829
 msgid "device"
 msgstr ""
 
@@ -6479,7 +6471,7 @@ msgid "Mgmt only"
 msgstr ""
 
 #: netbox/dcim/forms/filtersets.py:2091 netbox/dcim/forms/model_forms.py:2147
-#: netbox/dcim/models/device_components.py:1074 netbox/dcim/ui/panels.py:614
+#: netbox/dcim/models/device_components.py:1108 netbox/dcim/ui/panels.py:614
 msgid "WWN"
 msgstr ""
 
@@ -6651,7 +6643,7 @@ msgstr ""
 msgid "Parent/child status"
 msgstr ""
 
-#: netbox/dcim/forms/model_forms.py:507 netbox/dcim/models/devices.py:130
+#: netbox/dcim/forms/model_forms.py:507 netbox/dcim/models/devices.py:133
 msgid ""
 "Parent devices house child devices in device bays. Leave blank if this "
 "device type is neither a parent nor a child."
@@ -6670,7 +6662,7 @@ msgstr ""
 msgid "Profile & Attributes"
 msgstr ""
 
-#: netbox/dcim/forms/model_forms.py:809 netbox/dcim/models/devices.py:622
+#: netbox/dcim/forms/model_forms.py:809 netbox/dcim/models/devices.py:625
 msgid "The lowest-numbered unit occupied by the device"
 msgstr ""
 
@@ -7235,27 +7227,27 @@ msgid ""
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:588
-#: netbox/dcim/models/device_components.py:1035
+#: netbox/dcim/models/device_components.py:1069
 msgid "channels"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:595
-#: netbox/dcim/models/device_components.py:1042
+#: netbox/dcim/models/device_components.py:1076
 msgid "The number of channels into which this interface is channelized"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:598
-#: netbox/dcim/models/device_components.py:1045
+#: netbox/dcim/models/device_components.py:1079
 msgid "channel ID"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:605
-#: netbox/dcim/models/device_components.py:1052
+#: netbox/dcim/models/device_components.py:1086
 msgid "The channel on the parent interface to which this subinterface is bound"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:613
-#: netbox/dcim/models/device_components.py:1056
+#: netbox/dcim/models/device_components.py:1090
 msgid "management only"
 msgstr ""
 
@@ -7270,7 +7262,7 @@ msgid "bridge interface"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:650
-#: netbox/dcim/models/device_components.py:1082
+#: netbox/dcim/models/device_components.py:1116
 msgid "wireless role"
 msgstr ""
 
@@ -7309,8 +7301,8 @@ msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:805
 #: netbox/dcim/models/device_component_templates.py:878
-#: netbox/dcim/models/device_components.py:1557
-#: netbox/dcim/models/device_components.py:1605
+#: netbox/dcim/models/device_components.py:1591
+#: netbox/dcim/models/device_components.py:1639
 msgid "positions"
 msgstr ""
 
@@ -7345,23 +7337,23 @@ msgid ""
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:933
-#: netbox/dcim/models/device_components.py:1652
+#: netbox/dcim/models/device_components.py:1686
 msgid "position"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:936
-#: netbox/dcim/models/device_components.py:1655
+#: netbox/dcim/models/device_components.py:1689
 msgid "Identifier to reference when renaming installed components"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:946
-#: netbox/dcim/models/device_components.py:1665
+#: netbox/dcim/models/device_components.py:1699
 #: netbox/dcim/models/modules.py:80 netbox/dcim/models/modules.py:177
 msgid "module bay types"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:947
-#: netbox/dcim/models/device_components.py:1666
+#: netbox/dcim/models/device_components.py:1700
 msgid ""
 "Types of modules that can be installed in this bay (empty = unconstrained)"
 msgstr ""
@@ -7390,12 +7382,12 @@ msgid ""
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:1072
-#: netbox/dcim/models/device_components.py:1896
+#: netbox/dcim/models/device_components.py:1930
 msgid "part ID"
 msgstr ""
 
 #: netbox/dcim/models/device_component_templates.py:1074
-#: netbox/dcim/models/device_components.py:1898
+#: netbox/dcim/models/device_components.py:1932
 msgid "Manufacturer-assigned part identifier"
 msgstr ""
 
@@ -7570,681 +7562,681 @@ msgid ""
 "MAC address {mac_address} is assigned to a different interface ({interface})."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1027
+#: netbox/dcim/models/device_components.py:1061
 msgid "parent LAG"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1057
+#: netbox/dcim/models/device_components.py:1091
 msgid "This interface is used only for out-of-band management"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1062
+#: netbox/dcim/models/device_components.py:1096
 msgid "speed (Kbps)"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1065
+#: netbox/dcim/models/device_components.py:1099
 msgid "duplex"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1075
+#: netbox/dcim/models/device_components.py:1109
 msgid "64-bit World Wide Name"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1089
+#: netbox/dcim/models/device_components.py:1123
 msgid "wireless channel"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1096
+#: netbox/dcim/models/device_components.py:1130
 msgid "channel frequency (MHz)"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1097
-#: netbox/dcim/models/device_components.py:1105
+#: netbox/dcim/models/device_components.py:1131
+#: netbox/dcim/models/device_components.py:1139
 msgid "Populated by selected channel (if set)"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1114
+#: netbox/dcim/models/device_components.py:1148
 msgid "transmit power (dBm)"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1141 netbox/wireless/models.py:123
+#: netbox/dcim/models/device_components.py:1175 netbox/wireless/models.py:123
 msgid "wireless LANs"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1190
+#: netbox/dcim/models/device_components.py:1224
 #: netbox/virtualization/models/virtualmachines.py:515
 msgid "interface"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1191
+#: netbox/dcim/models/device_components.py:1225
 #: netbox/virtualization/models/virtualmachines.py:516
 msgid "interfaces"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1216
+#: netbox/dcim/models/device_components.py:1250
 #, python-brace-format
 msgid "{display_type} interfaces cannot have a cable attached."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1224
+#: netbox/dcim/models/device_components.py:1258
 #, python-brace-format
 msgid "{display_type} interfaces cannot be marked as connected."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1236
+#: netbox/dcim/models/device_components.py:1270
 msgid ""
 "A channel ID cannot be assigned to an interface with an existing cable "
 "connection. Remove the cable first."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1248
+#: netbox/dcim/models/device_components.py:1282
 #, python-brace-format
 msgid ""
 "The selected parent interface ({interface}) belongs to a different device "
 "({device})"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1254
+#: netbox/dcim/models/device_components.py:1288
 #, python-brace-format
 msgid ""
 "The selected parent interface ({interface}) belongs to {device}, which is "
 "not part of virtual chassis {virtual_chassis}."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1270
+#: netbox/dcim/models/device_components.py:1304
 #, python-brace-format
 msgid ""
 "The selected bridge interface ({bridge}) belongs to a different device "
 "({device})."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1276
+#: netbox/dcim/models/device_components.py:1310
 #, python-brace-format
 msgid ""
 "The selected bridge interface ({interface}) belongs to {device}, which is "
 "not part of virtual chassis {virtual_chassis}."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1287
+#: netbox/dcim/models/device_components.py:1321
 msgid "Virtual interfaces cannot have a parent LAG interface."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1291
+#: netbox/dcim/models/device_components.py:1325
 msgid "A LAG interface cannot be its own parent."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1298
+#: netbox/dcim/models/device_components.py:1332
 #, python-brace-format
 msgid ""
 "The selected LAG interface ({lag}) belongs to a different device ({device})."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1304
+#: netbox/dcim/models/device_components.py:1338
 #, python-brace-format
 msgid ""
 "The selected LAG interface ({lag}) belongs to {device}, which is not part of "
 "virtual chassis {virtual_chassis}."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1314
+#: netbox/dcim/models/device_components.py:1348
 msgid "Channel may be set only on wireless interfaces."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1320
+#: netbox/dcim/models/device_components.py:1354
 msgid "Channel frequency may be set only on wireless interfaces."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1324
+#: netbox/dcim/models/device_components.py:1358
 msgid "Cannot specify custom frequency with channel selected."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1330
+#: netbox/dcim/models/device_components.py:1364
 msgid "Channel width may be set only on wireless interfaces."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1332
+#: netbox/dcim/models/device_components.py:1366
 msgid "Cannot specify custom width with channel selected."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1336
+#: netbox/dcim/models/device_components.py:1370
 msgid "Interface mode does not support an untagged vlan."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1342
+#: netbox/dcim/models/device_components.py:1376
 #, python-brace-format
 msgid ""
 "The untagged VLAN ({untagged_vlan}) must belong to the same site as the "
 "interface's parent device, or it must be global."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1532
+#: netbox/dcim/models/device_components.py:1566
 #, python-brace-format
 msgid "Rear port ({rear_port}) must belong to the same device"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1574
+#: netbox/dcim/models/device_components.py:1608
 msgid "front port"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1575
+#: netbox/dcim/models/device_components.py:1609
 msgid "front ports"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1586
+#: netbox/dcim/models/device_components.py:1620
 #, python-brace-format
 msgid ""
 "The number of positions cannot be less than the number of mapped rear ports "
 "({count})"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1616
+#: netbox/dcim/models/device_components.py:1650
 msgid "rear port"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1617
+#: netbox/dcim/models/device_components.py:1651
 msgid "rear ports"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1628
+#: netbox/dcim/models/device_components.py:1662
 #, python-brace-format
 msgid ""
 "The number of positions cannot be less than the number of mapped front ports "
 "({count})"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1699
+#: netbox/dcim/models/device_components.py:1733
 msgid "module bay"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1700
+#: netbox/dcim/models/device_components.py:1734
 msgid "module bays"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1711
+#: netbox/dcim/models/device_components.py:1745
 #: netbox/dcim/models/module_moves.py:756 netbox/dcim/models/modules.py:503
 msgid "A module bay cannot belong to a module installed within it."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1782
+#: netbox/dcim/models/device_components.py:1816
 msgid "device bay"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1783
+#: netbox/dcim/models/device_components.py:1817
 msgid "device bays"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1790
+#: netbox/dcim/models/device_components.py:1824
 #, python-brace-format
 msgid "This type of device ({device_type}) does not support device bays."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1801
+#: netbox/dcim/models/device_components.py:1835
 msgid "Cannot install a device in a disabled device bay."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1806
+#: netbox/dcim/models/device_components.py:1840
 msgid "Cannot install a device into itself."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1814
+#: netbox/dcim/models/device_components.py:1848
 #, python-brace-format
 msgid ""
 "Cannot install the specified device; device is already installed in {bay}."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1842
+#: netbox/dcim/models/device_components.py:1876
 msgid "inventory item role"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1843
+#: netbox/dcim/models/device_components.py:1877
 msgid "inventory item roles"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1902
-#: netbox/dcim/models/devices.py:585 netbox/dcim/models/modules.py:403
+#: netbox/dcim/models/device_components.py:1936
+#: netbox/dcim/models/devices.py:588 netbox/dcim/models/modules.py:403
 #: netbox/dcim/models/racks.py:368
 #: netbox/virtualization/models/virtualmachines.py:221
 msgid "serial number"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1910
-#: netbox/dcim/models/devices.py:593 netbox/dcim/models/modules.py:410
+#: netbox/dcim/models/device_components.py:1944
+#: netbox/dcim/models/devices.py:596 netbox/dcim/models/modules.py:410
 #: netbox/dcim/models/racks.py:375
 msgid "asset tag"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1911
+#: netbox/dcim/models/device_components.py:1945
 msgid "A unique tag used to identify this item"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1914
+#: netbox/dcim/models/device_components.py:1948
 msgid "discovered"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1916
+#: netbox/dcim/models/device_components.py:1950
 msgid "This item was automatically discovered"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1939
+#: netbox/dcim/models/device_components.py:1973
 msgid "inventory item"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1940
+#: netbox/dcim/models/device_components.py:1974
 msgid "inventory items"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1950
+#: netbox/dcim/models/device_components.py:1984
 msgid "Parent inventory item does not belong to the same device."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1956
+#: netbox/dcim/models/device_components.py:1990
 msgid "Cannot move an inventory item with dependent children"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1964
+#: netbox/dcim/models/device_components.py:1998
 msgid "Cannot assign inventory item to component on another device"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:62
+#: netbox/dcim/models/devices.py:65
 msgid "manufacturer"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:63
+#: netbox/dcim/models/devices.py:66
 msgid "manufacturers"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:87 netbox/dcim/models/modules.py:139
+#: netbox/dcim/models/devices.py:90 netbox/dcim/models/modules.py:139
 #: netbox/dcim/models/racks.py:183
 msgid "model"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:100
+#: netbox/dcim/models/devices.py:103
 #: netbox/virtualization/models/virtualmachines.py:54
 msgid "default platform"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:103 netbox/dcim/models/modules.py:143
+#: netbox/dcim/models/devices.py:106 netbox/dcim/models/modules.py:143
 msgid "part number"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:106 netbox/dcim/models/modules.py:146
+#: netbox/dcim/models/devices.py:109 netbox/dcim/models/modules.py:146
 msgid "Discrete part number (optional)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:112 netbox/dcim/models/racks.py:72
+#: netbox/dcim/models/devices.py:115 netbox/dcim/models/racks.py:72
 msgid "height (U)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:116
+#: netbox/dcim/models/devices.py:119
 msgid "exclude from utilization"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:117
+#: netbox/dcim/models/devices.py:120
 msgid "Devices of this type are excluded when calculating rack utilization."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:121
+#: netbox/dcim/models/devices.py:124
 msgid "is full depth"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:122
+#: netbox/dcim/models/devices.py:125
 msgid "Device consumes both front and rear rack faces."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:129
+#: netbox/dcim/models/devices.py:132
 msgid "parent/child status"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:134 netbox/dcim/models/devices.py:638
+#: netbox/dcim/models/devices.py:137 netbox/dcim/models/devices.py:641
 #: netbox/dcim/models/modules.py:149 netbox/dcim/models/racks.py:379
 msgid "airflow"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:141 netbox/dcim/models/devices.py:645
+#: netbox/dcim/models/devices.py:144 netbox/dcim/models/devices.py:648
 #: netbox/dcim/models/modules.py:156
 msgid "cooling method"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:148 netbox/dcim/models/modules.py:163
+#: netbox/dcim/models/devices.py:151 netbox/dcim/models/modules.py:163
 msgid "end of life"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:151
+#: netbox/dcim/models/devices.py:154
 msgid ""
 "The date after which this device type is no longer supported by the "
 "manufacturer"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:236
+#: netbox/dcim/models/devices.py:239
 msgid "device type"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:237
+#: netbox/dcim/models/devices.py:240
 msgid "device types"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:337
+#: netbox/dcim/models/devices.py:340
 msgid "U height must be in increments of 0.5 rack units."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:354
+#: netbox/dcim/models/devices.py:357
 #, python-brace-format
 msgid ""
 "Device {device} in rack {rack} does not have sufficient space to accommodate "
 "a height of {height}U"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:369
+#: netbox/dcim/models/devices.py:372
 #, python-brace-format
 msgid ""
 "Unable to set 0U height: Found <a href=\"{url}\">{racked_instance_count} "
 "instances</a> already mounted within racks."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:378
+#: netbox/dcim/models/devices.py:381
 msgid ""
 "Must delete all device bay templates associated with this device before "
 "declassifying it as a parent device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:384
+#: netbox/dcim/models/devices.py:387
 msgid "Child device types must be 0U."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:448
+#: netbox/dcim/models/devices.py:451
 msgid "Virtual machines may be assigned to this role"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:471
+#: netbox/dcim/models/devices.py:474
 msgid "A device role with this name already exists."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:477
+#: netbox/dcim/models/devices.py:480
 msgid "A device role with this slug already exists."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:480
+#: netbox/dcim/models/devices.py:483
 msgid "device role"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:481
+#: netbox/dcim/models/devices.py:484
 msgid "device roles"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:495
+#: netbox/dcim/models/devices.py:498
 msgid "Optionally limit this platform to devices of a certain manufacturer"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:513
+#: netbox/dcim/models/devices.py:516
 msgid "platform"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:514
+#: netbox/dcim/models/devices.py:517
 msgid "platforms"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:520
+#: netbox/dcim/models/devices.py:523
 msgid "Platform name must be unique."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:526
+#: netbox/dcim/models/devices.py:529
 msgid "Platform slug must be unique."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:559
+#: netbox/dcim/models/devices.py:562
 msgid "The function this device serves"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:586
+#: netbox/dcim/models/devices.py:589
 msgid "Chassis serial number, assigned by the manufacturer"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:594 netbox/dcim/models/modules.py:411
+#: netbox/dcim/models/devices.py:597 netbox/dcim/models/modules.py:411
 msgid "A unique tag used to identify this device"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:621
+#: netbox/dcim/models/devices.py:624
 msgid "position (U)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:629
+#: netbox/dcim/models/devices.py:632
 msgid "rack face"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:657 netbox/dcim/models/devices.py:1425
+#: netbox/dcim/models/devices.py:660 netbox/dcim/models/devices.py:1478
 #: netbox/virtualization/models/virtualmachines.py:190
 msgid "primary IPv4"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:665 netbox/dcim/models/devices.py:1433
+#: netbox/dcim/models/devices.py:668 netbox/dcim/models/devices.py:1486
 #: netbox/virtualization/models/virtualmachines.py:198
 msgid "primary IPv6"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:673
+#: netbox/dcim/models/devices.py:676
 msgid "out-of-band IP"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:690
+#: netbox/dcim/models/devices.py:693
 msgid "VC position"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:693
+#: netbox/dcim/models/devices.py:696
 msgid "Virtual chassis position"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:696
+#: netbox/dcim/models/devices.py:699
 msgid "VC priority"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:700
+#: netbox/dcim/models/devices.py:703
 msgid "Virtual chassis master election priority"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:703 netbox/dcim/models/sites.py:242
+#: netbox/dcim/models/devices.py:706 netbox/dcim/models/sites.py:242
 msgid "latitude"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:712 netbox/dcim/models/devices.py:724
+#: netbox/dcim/models/devices.py:715 netbox/dcim/models/devices.py:727
 #: netbox/dcim/models/sites.py:251 netbox/dcim/models/sites.py:263
 msgid "GPS coordinate in decimal format (xx.yyyyyy)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:715 netbox/dcim/models/sites.py:254
+#: netbox/dcim/models/devices.py:718 netbox/dcim/models/sites.py:254
 msgid "longitude"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:815
+#: netbox/dcim/models/devices.py:818
 msgid "Device name must be unique per site and tenant."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:827
+#: netbox/dcim/models/devices.py:830
 msgid "devices"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:849
+#: netbox/dcim/models/devices.py:852
 #, python-brace-format
 msgid "Rack {rack} does not belong to site {site}."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:854
+#: netbox/dcim/models/devices.py:857
 #, python-brace-format
 msgid "Location {location} does not belong to site {site}."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:860
+#: netbox/dcim/models/devices.py:863
 #, python-brace-format
 msgid "Rack {rack} does not belong to location {location}."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:867
+#: netbox/dcim/models/devices.py:870
 msgid "Cannot select a rack face without assigning a rack."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:871
+#: netbox/dcim/models/devices.py:874
 msgid "Cannot select a rack position without assigning a rack."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:877
+#: netbox/dcim/models/devices.py:880
 msgid "Position must be in increments of 0.5 rack units."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:881
+#: netbox/dcim/models/devices.py:884
 msgid "Must specify rack face when defining rack position."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:889
+#: netbox/dcim/models/devices.py:892
 #, python-brace-format
 msgid "A 0U device type ({device_type}) cannot be assigned to a rack position."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:900
+#: netbox/dcim/models/devices.py:903
 msgid ""
 "Child device types cannot be assigned to a rack face. This is an attribute "
 "of the parent device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:907
+#: netbox/dcim/models/devices.py:910
 msgid ""
 "Child device types cannot be assigned to a rack position. This is an "
 "attribute of the parent device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:921
+#: netbox/dcim/models/devices.py:924
 #, python-brace-format
 msgid ""
 "U{position} is already occupied or does not have sufficient space to "
 "accommodate this device type: {device_type} ({u_height}U)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:936
+#: netbox/dcim/models/devices.py:939
 #, python-brace-format
 msgid "{ip} is not an IPv4 address."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:948 netbox/dcim/models/devices.py:966
+#: netbox/dcim/models/devices.py:951 netbox/dcim/models/devices.py:969
 #, python-brace-format
 msgid "The specified IP address ({ip}) is not assigned to this device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:954
+#: netbox/dcim/models/devices.py:957
 #, python-brace-format
 msgid "{ip} is not an IPv6 address."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:984
+#: netbox/dcim/models/devices.py:987
 #, python-brace-format
 msgid ""
 "The assigned platform is limited to {platform_manufacturer} device types, "
 "but this device's type belongs to {devicetype_manufacturer}."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:995
+#: netbox/dcim/models/devices.py:998
 #, python-brace-format
 msgid "The assigned cluster belongs to a different site ({site})"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1002
+#: netbox/dcim/models/devices.py:1005
 #, python-brace-format
 msgid "The assigned cluster belongs to a different location ({location})"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1010
+#: netbox/dcim/models/devices.py:1013
 msgid "A device assigned to a virtual chassis must have its position defined."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1016
+#: netbox/dcim/models/devices.py:1019
 #, python-brace-format
 msgid ""
 "Device cannot be removed from virtual chassis {virtual_chassis} because it "
 "is currently designated as its master."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1049
+#: netbox/dcim/models/devices.py:1052
 #, python-brace-format
 msgid " (and {count} more)"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1052
+#: netbox/dcim/models/devices.py:1055
 #, python-brace-format
 msgid ""
 "Virtual chassis membership cannot be changed while interfaces form a LAG "
 "with another device outside the virtual chassis: {interfaces}"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1066
+#: netbox/dcim/models/devices.py:1069
 #, python-brace-format
 msgid "Component name conflict after resolving {{vc_position}}: {names}"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1145
+#: netbox/dcim/models/devices.py:1148
 #, python-brace-format
 msgid "Duplicate inventory item names under the same parent: {names}"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1329
+#: netbox/dcim/models/devices.py:1334
 msgid "domain"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1345 netbox/dcim/models/devices.py:1346
+#: netbox/dcim/models/devices.py:1350 netbox/dcim/models/devices.py:1351
 msgid "virtual chassis"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1358
+#: netbox/dcim/models/devices.py:1363
 #, python-brace-format
 msgid "The selected master ({master}) is not assigned to this virtual chassis."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1374
+#: netbox/dcim/models/devices.py:1411
 #, python-brace-format
 msgid ""
 "Unable to delete virtual chassis {virtual_chassis}. One or more member "
 "interfaces form a cross-chassis LAG."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1414 netbox/vpn/models/l2vpn.py:42
+#: netbox/dcim/models/devices.py:1467 netbox/vpn/models/l2vpn.py:42
 msgid "identifier"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1415
+#: netbox/dcim/models/devices.py:1468
 msgid "Numeric identifier unique to the parent device"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1443 netbox/extras/models/customfields.py:321
+#: netbox/dcim/models/devices.py:1496 netbox/extras/models/customfields.py:321
 #: netbox/extras/models/models.py:134 netbox/extras/models/models.py:997
 #: netbox/netbox/models/__init__.py:157 netbox/netbox/models/__init__.py:184
 #: netbox/netbox/models/__init__.py:290
 msgid "comments"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1462
+#: netbox/dcim/models/devices.py:1515
 msgid "virtual device context"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1463
+#: netbox/dcim/models/devices.py:1516
 msgid "virtual device contexts"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1491
+#: netbox/dcim/models/devices.py:1544
 #, python-brace-format
 msgid "{ip} is not an IPv{family} address."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1497
+#: netbox/dcim/models/devices.py:1550
 msgid "Primary IP address must belong to an interface on the assigned device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1532
+#: netbox/dcim/models/devices.py:1585
 msgid "MAC addresses"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1565
+#: netbox/dcim/models/devices.py:1618
 msgid ""
 "Cannot unassign MAC Address while it is designated as the primary MAC for an "
 "object"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1569
+#: netbox/dcim/models/devices.py:1622
 msgid ""
 "Cannot reassign MAC Address while it is designated as the primary MAC for an "
 "object"
@@ -9901,23 +9893,23 @@ msgstr ""
 msgid "Scheduled time must be in the future."
 msgstr ""
 
-#: netbox/extras/api/views.py:372
+#: netbox/extras/api/views.py:385
 msgid "The script has been enqueued for execution."
 msgstr ""
 
-#: netbox/extras/api/views.py:385
+#: netbox/extras/api/views.py:398
 msgid "This token does not permit write operations (running a script)."
 msgstr ""
 
-#: netbox/extras/api/views.py:390
+#: netbox/extras/api/views.py:403
 msgid "This user does not have permission to run this script."
 msgstr ""
 
-#: netbox/extras/api/views.py:400
+#: netbox/extras/api/views.py:413
 msgid "This script is not currently executable."
 msgstr ""
 
-#: netbox/extras/api/views.py:429
+#: netbox/extras/api/views.py:442
 msgid "Invalid script input."
 msgstr ""
 
@@ -10375,29 +10367,29 @@ msgstr ""
 msgid "Cannot enqueue an event for an unsaved {app_label}.{model} instance."
 msgstr ""
 
-#: netbox/extras/events.py:191
+#: netbox/extras/events.py:192
 #, python-brace-format
 msgid "Ignoring invalid data payload on {event_type} event (got {data_type})"
 msgstr ""
 
-#: netbox/extras/events.py:216
+#: netbox/extras/events.py:217
 #, python-brace-format
 msgid "Ignoring invalid action_data on event rule \"{rule}\" (got {data_type})"
 msgstr ""
 
-#: netbox/extras/events.py:233
+#: netbox/extras/events.py:234
 #, python-brace-format
 msgid ""
 "Skipping event rule \"{rule}\": action type \"{action_type}\" is not "
 "registered (the providing plugin may not be installed)."
 msgstr ""
 
-#: netbox/extras/events.py:252
+#: netbox/extras/events.py:253
 #, python-brace-format
 msgid "Error processing event rule \"{rule}\" (action: {action_type})"
 msgstr ""
 
-#: netbox/extras/events.py:296
+#: netbox/extras/events.py:297
 #, python-brace-format
 msgid "Cannot import events pipeline {name} error: {error}"
 msgstr ""
@@ -10789,7 +10781,7 @@ msgstr ""
 
 #: netbox/extras/forms/bulk_import.py:451
 #: netbox/extras/forms/model_forms.py:543 netbox/extras/ui/panels.py:324
-#: netbox/netbox/navigation/menu.py:440 netbox/users/forms/filtersets.py:181
+#: netbox/netbox/navigation/menu.py:447 netbox/users/forms/filtersets.py:181
 #: netbox/users/forms/model_forms.py:275 netbox/users/forms/model_forms.py:287
 #: netbox/users/forms/model_forms.py:362 netbox/users/forms/model_forms.py:558
 #: netbox/users/forms/model_forms.py:573 netbox/users/tables.py:136
@@ -10803,7 +10795,7 @@ msgstr ""
 
 #: netbox/extras/forms/bulk_import.py:458
 #: netbox/extras/forms/model_forms.py:538 netbox/extras/ui/panels.py:319
-#: netbox/netbox/navigation/menu.py:309 netbox/netbox/navigation/menu.py:441
+#: netbox/netbox/navigation/menu.py:309 netbox/netbox/navigation/menu.py:448
 #: netbox/tenancy/forms/bulk_edit.py:121 netbox/tenancy/forms/filtersets.py:107
 #: netbox/tenancy/forms/model_forms.py:100 netbox/tenancy/tables/contacts.py:57
 #: netbox/tenancy/tables/contacts.py:101 netbox/tenancy/ui/panels.py:12
@@ -11199,7 +11191,7 @@ msgstr ""
 #: netbox/extras/models/configs.py:96 netbox/extras/models/models.py:440
 #: netbox/extras/models/models.py:615 netbox/extras/models/models.py:699
 #: netbox/extras/models/search.py:49 netbox/extras/models/tags.py:45
-#: netbox/ipam/models/ip.py:200 netbox/netbox/models/mixins.py:33
+#: netbox/ipam/models/ip.py:202 netbox/netbox/models/mixins.py:33
 #: netbox/utilities/conversion.py:57
 msgid "weight"
 msgstr ""
@@ -12514,11 +12506,11 @@ msgstr ""
 msgid "Error deleting widget: "
 msgstr ""
 
-#: netbox/extras/views.py:1778
+#: netbox/extras/views.py:1799
 msgid "Unable to run script: RQ worker process not running."
 msgstr ""
 
-#: netbox/extras/views.py:1797
+#: netbox/extras/views.py:1818
 #, python-brace-format
 msgid "Unable to run script: {error}"
 msgstr ""
@@ -12564,7 +12556,7 @@ msgid ""
 "legacy format; use port_mappings instead."
 msgstr ""
 
-#: netbox/ipam/api/views.py:392
+#: netbox/ipam/api/views.py:388
 msgid ""
 "Insufficient space is available to accommodate the requested prefix size(s)"
 msgstr ""
@@ -12882,7 +12874,7 @@ msgstr ""
 msgid "IP address (ID)"
 msgstr ""
 
-#: netbox/ipam/filtersets.py:1441 netbox/ipam/models/ip.py:1035
+#: netbox/ipam/filtersets.py:1441 netbox/ipam/models/ip.py:1037
 msgid "IP address"
 msgstr ""
 
@@ -12958,7 +12950,7 @@ msgstr ""
 #: netbox/ipam/forms/model_forms.py:101 netbox/ipam/forms/model_forms.py:114
 #: netbox/ipam/forms/model_forms.py:136 netbox/ipam/forms/model_forms.py:154
 #: netbox/ipam/models/asns.py:32 netbox/ipam/models/asns.py:132
-#: netbox/ipam/models/ip.py:72 netbox/ipam/models/ip.py:88
+#: netbox/ipam/models/ip.py:74 netbox/ipam/models/ip.py:90
 #: netbox/ipam/tables/asn.py:20 netbox/ipam/tables/asn.py:55
 #: netbox/ipam/ui/panels.py:60 netbox/ipam/ui/panels.py:68
 #: netbox/ipam/ui/panels.py:76
@@ -13000,7 +12992,7 @@ msgstr ""
 
 #: netbox/ipam/forms/bulk_edit.py:225 netbox/ipam/forms/bulk_edit.py:269
 #: netbox/ipam/forms/filtersets.py:278 netbox/ipam/forms/filtersets.py:337
-#: netbox/ipam/models/ip.py:271
+#: netbox/ipam/models/ip.py:273
 msgid "Treat as fully utilized"
 msgstr ""
 
@@ -13013,7 +13005,7 @@ msgstr ""
 msgid "Treat as populated"
 msgstr ""
 
-#: netbox/ipam/forms/bulk_edit.py:311 netbox/ipam/models/ip.py:1013
+#: netbox/ipam/forms/bulk_edit.py:311 netbox/ipam/models/ip.py:1015
 msgid "DNS name"
 msgstr ""
 
@@ -13052,7 +13044,7 @@ msgstr ""
 
 #: netbox/ipam/forms/bulk_edit.py:354 netbox/ipam/forms/filtersets.py:435
 #: netbox/ipam/forms/model_forms.py:592 netbox/ipam/ui/panels.py:189
-#: netbox/netbox/navigation/menu.py:438 netbox/vpn/forms/model_forms.py:378
+#: netbox/netbox/navigation/menu.py:445 netbox/vpn/forms/model_forms.py:378
 #: netbox/wireless/forms/bulk_edit.py:83 netbox/wireless/forms/bulk_edit.py:135
 #: netbox/wireless/forms/filtersets.py:43
 #: netbox/wireless/forms/filtersets.py:109
@@ -13354,11 +13346,11 @@ msgstr ""
 msgid "ASN Range"
 msgstr ""
 
-#: netbox/ipam/forms/model_forms.py:212 netbox/ipam/models/ip.py:253
+#: netbox/ipam/forms/model_forms.py:212 netbox/ipam/models/ip.py:255
 msgid "Operational status of this prefix"
 msgstr ""
 
-#: netbox/ipam/forms/model_forms.py:290 netbox/ipam/models/ip.py:684
+#: netbox/ipam/forms/model_forms.py:290 netbox/ipam/models/ip.py:686
 msgid "Operational status of this range"
 msgstr ""
 
@@ -13367,12 +13359,12 @@ msgid "IP Range"
 msgstr ""
 
 #: netbox/ipam/forms/model_forms.py:325 netbox/ipam/forms/model_forms.py:524
-#: netbox/ipam/models/ip.py:975
+#: netbox/ipam/models/ip.py:977
 msgid "The operational status of this IP"
 msgstr ""
 
 #: netbox/ipam/forms/model_forms.py:331 netbox/ipam/forms/model_forms.py:530
-#: netbox/ipam/models/ip.py:983
+#: netbox/ipam/models/ip.py:985
 msgid "The functional role of this IP"
 msgstr ""
 
@@ -13544,225 +13536,225 @@ msgstr ""
 msgid "FHRP group assignment"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:66
+#: netbox/ipam/models/ip.py:68
 msgid "private"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:67
+#: netbox/ipam/models/ip.py:69
 msgid "IP space managed by this RIR is considered private"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:73 netbox/netbox/navigation/menu.py:202
+#: netbox/ipam/models/ip.py:75 netbox/netbox/navigation/menu.py:202
 msgid "RIRs"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:82
+#: netbox/ipam/models/ip.py:84
 msgid "IPv4 or IPv6 network"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:89
+#: netbox/ipam/models/ip.py:91
 msgid "Regional Internet Registry responsible for this IP space"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:99
+#: netbox/ipam/models/ip.py:101
 msgid "date added"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:116
+#: netbox/ipam/models/ip.py:118
 msgid "aggregate"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:117
+#: netbox/ipam/models/ip.py:119
 msgid "aggregates"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:130
+#: netbox/ipam/models/ip.py:132
 msgid "Cannot create aggregate with /0 mask."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:142
+#: netbox/ipam/models/ip.py:144
 #, python-brace-format
 msgid ""
 "Aggregates cannot overlap. {prefix} is already covered by an existing "
 "aggregate ({aggregate})."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:156
+#: netbox/ipam/models/ip.py:158
 #, python-brace-format
 msgid ""
 "Prefixes cannot overlap aggregates. {prefix} covers an existing aggregate "
 "({aggregate})."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:210
+#: netbox/ipam/models/ip.py:212
 msgid "roles"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:223 netbox/ipam/models/ip.py:292
+#: netbox/ipam/models/ip.py:225 netbox/ipam/models/ip.py:294
 msgid "prefix"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:224
+#: netbox/ipam/models/ip.py:226
 msgid "IPv4 or IPv6 network with mask"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:261
+#: netbox/ipam/models/ip.py:263
 msgid "The primary function of this prefix"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:264
+#: netbox/ipam/models/ip.py:266
 msgid "is a pool"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:266
+#: netbox/ipam/models/ip.py:268
 msgid "All IP addresses within this prefix are considered usable"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:269 netbox/ipam/models/ip.py:700
+#: netbox/ipam/models/ip.py:271 netbox/ipam/models/ip.py:702
 msgid "mark utilized"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:293
+#: netbox/ipam/models/ip.py:295
 msgid "prefixes"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:317
+#: netbox/ipam/models/ip.py:319
 msgid "Cannot create prefix with /0 mask."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:324 netbox/ipam/models/ip.py:1125
+#: netbox/ipam/models/ip.py:326 netbox/ipam/models/ip.py:1127
 #, python-brace-format
 msgid "VRF {vrf}"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:324 netbox/ipam/models/ip.py:1125
+#: netbox/ipam/models/ip.py:326 netbox/ipam/models/ip.py:1127
 msgid "global table"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:326
+#: netbox/ipam/models/ip.py:328
 #, python-brace-format
 msgid "Duplicate prefix found in {table}: {prefix}"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:653
+#: netbox/ipam/models/ip.py:655
 msgid "start address"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:654 netbox/ipam/models/ip.py:658
-#: netbox/ipam/models/ip.py:953
+#: netbox/ipam/models/ip.py:656 netbox/ipam/models/ip.py:660
+#: netbox/ipam/models/ip.py:955
 msgid "IPv4 or IPv6 address (with mask)"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:657
+#: netbox/ipam/models/ip.py:659
 msgid "end address"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:692
+#: netbox/ipam/models/ip.py:694
 msgid "The primary function of this range"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:695
+#: netbox/ipam/models/ip.py:697
 msgid "mark populated"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:697
+#: netbox/ipam/models/ip.py:699
 msgid "Prevent the creation of IP addresses within this range"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:702
+#: netbox/ipam/models/ip.py:704
 msgid "Report space as fully utilized"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:723
+#: netbox/ipam/models/ip.py:725
 msgid "IP range"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:724
+#: netbox/ipam/models/ip.py:726
 msgid "IP ranges"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:737
+#: netbox/ipam/models/ip.py:739
 msgid "Starting and ending IP address versions must match"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:743
+#: netbox/ipam/models/ip.py:745
 msgid "Starting and ending IP address masks must match"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:751
+#: netbox/ipam/models/ip.py:753
 #, python-brace-format
 msgid ""
 "Ending address must be greater than or equal to the starting address "
 "({start_address})"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:779
+#: netbox/ipam/models/ip.py:781
 #, python-brace-format
 msgid "Defined addresses overlap with range {overlapping_range} in VRF {vrf}"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:788
+#: netbox/ipam/models/ip.py:790
 #, python-brace-format
 msgid "Defined range exceeds maximum supported size ({max_size})"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:952 netbox/tenancy/models/contacts.py:105
+#: netbox/ipam/models/ip.py:954 netbox/tenancy/models/contacts.py:105
 msgid "address"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1006 netbox/ipam/ui/panels.py:127
+#: netbox/ipam/models/ip.py:1008 netbox/ipam/ui/panels.py:127
 msgid "NAT (inside)"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1007
+#: netbox/ipam/models/ip.py:1009
 msgid "The IP for which this address is the \"outside\" IP"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1014
+#: netbox/ipam/models/ip.py:1016
 msgid "Hostname or FQDN (not case-sensitive)"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1036 netbox/ipam/models/services.py:180
+#: netbox/ipam/models/ip.py:1038 netbox/ipam/models/services.py:180
 msgid "IP addresses"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1096
+#: netbox/ipam/models/ip.py:1098
 msgid "Cannot create IP address with /0 mask."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1102
+#: netbox/ipam/models/ip.py:1104
 #, python-brace-format
 msgid "{ip} is a network ID, which may not be assigned to an interface."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1113
+#: netbox/ipam/models/ip.py:1115
 #, python-brace-format
 msgid "{ip} is a broadcast address, which may not be assigned to an interface."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1127
+#: netbox/ipam/models/ip.py:1129
 #, python-brace-format
 msgid "Duplicate IP address found in {table}: {ipaddress}"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1143
+#: netbox/ipam/models/ip.py:1145
 #, python-brace-format
 msgid "Cannot create IP address {ip} inside range {range}."
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1164
+#: netbox/ipam/models/ip.py:1166
 msgid ""
 "Cannot reassign IP address while it is designated as the primary IP for the "
 "parent object"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1171
+#: netbox/ipam/models/ip.py:1173
 msgid ""
 "Cannot reassign IP address while it is designated as the OOB IP for the "
 "parent object"
 msgstr ""
 
-#: netbox/ipam/models/ip.py:1177
+#: netbox/ipam/models/ip.py:1179
 msgid "Only IPv6 addresses can be assigned SLAAC status"
 msgstr ""
 
@@ -14901,7 +14893,7 @@ msgstr ""
 msgid "Cannot assign self or a descendant as parent."
 msgstr ""
 
-#: netbox/netbox/models/deletion.py:155
+#: netbox/netbox/models/deletion.py:233
 #, python-brace-format
 msgid ""
 "{object_name} object can't be deleted because its {pk_attname} attribute is "
@@ -15251,74 +15243,74 @@ msgstr ""
 msgid "Image Attachments"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:401
+#: netbox/netbox/navigation/menu.py:408
 msgid "Operations"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:405
+#: netbox/netbox/navigation/menu.py:412
 msgid "Integrations"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:407
+#: netbox/netbox/navigation/menu.py:414
 msgid "Data Sources"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:408
+#: netbox/netbox/navigation/menu.py:415
 msgid "Event Rules"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:409
+#: netbox/netbox/navigation/menu.py:416
 msgid "Webhooks"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:413 netbox/netbox/navigation/menu.py:417
+#: netbox/netbox/navigation/menu.py:420 netbox/netbox/navigation/menu.py:424
 #: netbox/netbox/views/generic/feature_views.py:185
 #: netbox/templates/extras/report/base.html:37
 #: netbox/templates/extras/script/base.html:36
 msgid "Jobs"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:423
+#: netbox/netbox/navigation/menu.py:430
 msgid "Logging"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:425
+#: netbox/netbox/navigation/menu.py:432
 msgid "Notification Groups"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:426
+#: netbox/netbox/navigation/menu.py:433
 msgid "Journal Entries"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:434 netbox/templates/inc/user_menu.html:29
+#: netbox/netbox/navigation/menu.py:441 netbox/templates/inc/user_menu.html:29
 msgid "Admin"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:442 netbox/templates/account/base.html:27
+#: netbox/netbox/navigation/menu.py:449 netbox/templates/account/base.html:27
 #: netbox/templates/inc/user_menu.html:50
 msgid "API Tokens"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:443 netbox/users/forms/model_forms.py:226
+#: netbox/netbox/navigation/menu.py:450 netbox/users/forms/model_forms.py:226
 #: netbox/users/forms/model_forms.py:234 netbox/users/forms/model_forms.py:281
 #: netbox/users/forms/model_forms.py:288
 msgid "Permissions"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:449
+#: netbox/netbox/navigation/menu.py:456
 msgid "Owner Groups"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:450 netbox/users/tables.py:166
+#: netbox/netbox/navigation/menu.py:457 netbox/users/tables.py:166
 msgid "Owners"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:454 netbox/netbox/navigation/menu.py:458
+#: netbox/netbox/navigation/menu.py:461 netbox/netbox/navigation/menu.py:465
 #: netbox/templates/core/system.html:8
 msgid "System"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:463 netbox/netbox/navigation/menu.py:519
+#: netbox/netbox/navigation/menu.py:470 netbox/netbox/navigation/menu.py:526
 #: netbox/templates/500.html:36 netbox/templates/account/preferences.html:22
 #: netbox/templates/core/plugin.html:13
 #: netbox/templates/core/plugin_list.html:7
@@ -15327,11 +15319,11 @@ msgstr ""
 msgid "Plugins"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:468
+#: netbox/netbox/navigation/menu.py:475
 msgid "Configuration History"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:474 netbox/templates/core/rq_task.html:8
+#: netbox/netbox/navigation/menu.py:481 netbox/templates/core/rq_task.html:8
 #: netbox/templates/core/rq_task_list.html:22
 msgid "Background Tasks"
 msgstr ""
@@ -19242,7 +19234,7 @@ msgstr ""
 msgid "(automatically set)"
 msgstr ""
 
-#: netbox/utilities/jinja2.py:166
+#: netbox/utilities/jinja2.py:164
 #, python-brace-format
 msgid "Invalid template: {error}"
 msgstr ""
@@ -19380,7 +19372,7 @@ msgstr ""
 msgid "Selected"
 msgstr ""
 
-#: netbox/utilities/testing/views.py:791 netbox/utilities/testing/views.py:836
+#: netbox/utilities/testing/views.py:792 netbox/utilities/testing/views.py:837
 msgid "The test must define csv_update_data."
 msgstr ""
 
@@ -19670,22 +19662,22 @@ msgstr ""
 msgid "cluster groups"
 msgstr ""
 
-#: netbox/virtualization/models/clusters.py:116
+#: netbox/virtualization/models/clusters.py:114
 msgid "cluster"
 msgstr ""
 
-#: netbox/virtualization/models/clusters.py:117
+#: netbox/virtualization/models/clusters.py:115
 msgid "clusters"
 msgstr ""
 
-#: netbox/virtualization/models/clusters.py:143
+#: netbox/virtualization/models/clusters.py:141
 #, python-brace-format
 msgid ""
 "{count} devices are assigned as hosts for this cluster but are not in site "
 "{site}"
 msgstr ""
 
-#: netbox/virtualization/models/clusters.py:150
+#: netbox/virtualization/models/clusters.py:148
 #, python-brace-format
 msgid ""
 "{count} devices are assigned as hosts for this cluster but are not in "
