@@ -9,7 +9,7 @@ from netbox.config import get_config
 from netbox.constants import RQ_QUEUE_DEFAULT
 from netbox.event_rules import EventRuleAction
 from utilities.request import copy_safe_request
-from utilities.rqworker import get_rq_retry
+from utilities.rqworker import get_rq_connection, get_rq_retry
 
 from .choices import EventRuleActionChoices
 from .models import NotificationGroup, Script, Webhook
@@ -33,7 +33,7 @@ class WebhookAction(EventRuleAction):
     def enqueue(self, *, event_rule, event_context, action_object, action_data):
         # Select the appropriate RQ queue
         queue_name = get_config().QUEUE_MAPPINGS.get('webhook', RQ_QUEUE_DEFAULT)
-        rq_queue = get_queue(queue_name)
+        rq_queue = get_queue(queue_name, connection=get_rq_connection(queue_name))
 
         # Compile the task parameters
         params = {
