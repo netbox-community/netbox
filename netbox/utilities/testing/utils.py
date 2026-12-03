@@ -5,9 +5,11 @@ import random
 import re
 import string
 from contextlib import contextmanager
+from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DEFAULT_DB_ALIAS, transaction
 from django.utils.text import slugify
 from PIL import Image
 
@@ -236,3 +238,26 @@ class PinnedConnectionRouter:
 
     db_for_read = _check
     db_for_write = _check
+
+
+#
+# Transactions
+#
+
+@contextmanager
+def simulate_autocommit(module, *aliases):
+    """
+    Make `module` report autocommit for the given connections (default: the default one), which TestCase cannot
+    reach. Actual transaction handling is unchanged: use captureOnCommitCallbacks() to run deferred callbacks.
+    """
+    aliases = aliases or (DEFAULT_DB_ALIAS,)
+
+    class AutocommitTransaction:
+        def __getattr__(self, name):
+            return getattr(transaction, name)
+
+        def get_autocommit(self, using=None):
+            return (using or DEFAULT_DB_ALIAS) in aliases or transaction.get_autocommit(using)
+
+    with patch(f'{module}.transaction', AutocommitTransaction()):
+        yield

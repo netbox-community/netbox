@@ -4,13 +4,15 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
+from django.db import DEFAULT_DB_ALIAS, DatabaseError, connection, connections, transaction
 from django.db.models.signals import post_save
 from django.test import RequestFactory, TestCase, tag
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django_pg_utils import advisory_lock
 from django_rq import get_queue
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from core.choices import JobStatusChoices
 from core.events import JOB_COMPLETED, JOB_FAILED
@@ -23,7 +25,7 @@ from extras.models import Notification
 from users.models import User
 from utilities.exceptions import AbortRequest
 from utilities.request import copy_safe_request
-from utilities.testing import disable_logging, disable_warnings
+from utilities.testing import disable_logging, disable_warnings, simulate_autocommit
 from utilities.testing.mixins import RQQueueTestMixin
 
 from ..jobs import *
@@ -51,6 +53,19 @@ class TestSystemJobRunner(JobRunner):
 
     def run(self, *args, **kwargs):
         pass
+
+
+ROUTED_ALIAS = 'routed'
+
+
+class JobRouter:
+    """
+    Route Job queries to a second connection, as a plugin's router may.
+    """
+    def db_for_read(self, model, **hints):
+        return ROUTED_ALIAS if model is Job else None
+
+    db_for_write = db_for_read
 
 
 class BaseJobRunnerTestCase(RQQueueTestMixin, TestCase):
@@ -483,6 +498,18 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
     Test enqueuing of `JobRunner`.
     """
 
+    def route_jobs(self):
+        """Route Job queries to a second connection, and delete the jobs committed there once the test ends."""
+        routed = connections[DEFAULT_DB_ALIAS].copy(ROUTED_ALIAS)
+        connections[ROUTED_ALIAS] = routed
+        self.addCleanup(connections.__delitem__, ROUTED_ALIAS)
+        self.addCleanup(routed.close)
+        # Its writes commit outside this test's transaction
+        self.addCleanup(Job.objects.using(ROUTED_ALIAS).filter(name=TestSystemJobRunner.name).delete)
+        routing = self.settings(DATABASE_ROUTERS=[JobRouter()])
+        routing.enable()
+        self.addCleanup(routing.disable)
+
     def test_enqueue(self):
         instance = DataSource()
         for i in range(1, 3):
@@ -552,6 +579,23 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         # Mirrors how rqworker.py calls enqueue_once() for system jobs at startup: no
         # schedule_at, only the registered interval.
         job = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(job, stale)
+        self.assertRaises(Job.DoesNotExist, stale.refresh_from_db)
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_replaces_stale_scheduled_system_job_at_worker_startup(self):
+        """A stale scheduled system job is also replaced outside a transaction, as at worker startup."""
+        stale = Job.objects.create(
+            name=TestSystemJobRunner.name,
+            status=JobStatusChoices.STATUS_SCHEDULED,
+            interval=60,
+            scheduled=timezone.now() - timedelta(days=1),
+            job_id=uuid.uuid4(),
+        )
+
+        with simulate_autocommit('netbox.jobs'):
+            job = TestSystemJobRunner.enqueue_once(interval=60)
 
         self.assertNotEqual(job, stale)
         self.assertRaises(Job.DoesNotExist, stale.refresh_from_db)
@@ -693,6 +737,200 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertNotEqual(job1, job2)
         self.assertRaises(Job.DoesNotExist, job1.refresh_from_db)
         self.assertEqual(TestJobRunner.get_jobs(instance).count(), 1)
+
+    @tag('regression')  # Ref: #23840
+    def test_enqueue_once_replaces_pending_system_job_missing_from_rq(self):
+        """A pending system job whose RQ entry was lost is replaced once, then reused."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        queue.fetch_job(str(pending.job_id)).delete()
+
+        with simulate_autocommit('netbox.jobs'), self.captureOnCommitCallbacks(execute=True):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, pending)
+        self.assertNotEqual(replacement.job_id, pending.job_id)
+        self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
+        self.assertEqual(replacement.status, JobStatusChoices.STATUS_PENDING)
+        self.assertEqual(replacement.interval, 60)
+        self.assertIsNotNone(queue.fetch_job(str(replacement.job_id)))
+        with simulate_autocommit('netbox.jobs'):
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), replacement)
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_pending_system_job_in_its_queue(self):
+        """A task in its recorded queue remains live even when the caller uses the default."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60, queue_name='low')
+
+        with simulate_autocommit('netbox.jobs'):
+            job = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertEqual(job, pending)
+        self.assertEqual(job.queue_name, 'low')
+        self.assertIsNotNone(get_queue('low').fetch_job(str(job.job_id)))
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_recovers_pending_system_job_in_one_savepoint(self):
+        """One savepoint covers the lock, the RQ check and the deletion, and the replacement follows its release."""
+        Job.objects.create(name=TestSystemJobRunner.name, interval=60, job_id=uuid.uuid4())
+        is_present = Job._is_rq_job_present
+        checks = []
+
+        def check(job):
+            checks.append(len(queries))
+            return is_present(job)
+
+        with (
+            simulate_autocommit('netbox.jobs'),
+            CaptureQueriesContext(connection) as queries,
+            patch.object(Job, '_is_rq_job_present', autospec=True, side_effect=check),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            TestSystemJobRunner.enqueue_once(interval=60)
+        sql = [query['sql'] for query in queries.captured_queries]
+
+        locks = [i for i, s in enumerate(sql) if 'FROM "core_job"' in s and s.endswith('FOR UPDATE')]
+        deletes = [i for i, s in enumerate(sql) if s.startswith('DELETE FROM "core_job"')]
+        inserts = [i for i, s in enumerate(sql) if s.startswith('INSERT INTO "core_job"')]
+        self.assertEqual((len(locks), len(checks), len(deletes), len(inserts)), (1, 1, 1, 1))
+        # The RQ entry is checked after the lock and before the deletion
+        self.assertLess(locks[0], checks[0])
+        self.assertLessEqual(checks[0], deletes[0])
+        # One savepoint encloses the lock and the deletion, and the replacement is inserted after its release
+        savepoint = sql[locks[0] - 1]
+        self.assertTrue(savepoint.startswith('SAVEPOINT '))
+        release = sql.index(f'RELEASE {savepoint}')
+        self.assertLess(deletes[0], release)
+        self.assertLess(release, inserts[0])
+        # No savepoint opened by this call is still open when the replacement is inserted
+        before_insert = sql[:inserts[0]]
+        opened = {s.removeprefix('SAVEPOINT ') for s in before_insert if s.startswith('SAVEPOINT ')}
+        released = {s.removeprefix('RELEASE SAVEPOINT ') for s in before_insert if s.startswith('RELEASE ')}
+        self.assertEqual(opened, released)
+
+    def test_enqueue_once_reuses_pending_system_job_awaiting_commit(self):
+        """Elapsed time does not make an uncommitted enqueue callback stale."""
+        queue = get_queue('default')
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+            with patch('netbox.jobs.timezone.now', return_value=pending.created + timedelta(days=1)):
+                self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+            self.assertIsNone(queue.fetch_job(str(pending.job_id)))
+
+        self.assertIsNotNone(queue.fetch_job(str(pending.job_id)))
+        with simulate_autocommit('netbox.jobs'):
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_routed_pending_system_job_awaiting_commit(self):
+        """Routed Job writes do not release an enqueue callback awaiting the default connection."""
+        self.route_jobs()
+        queue = get_queue('default')
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+            self.assertEqual(pending._state.db, ROUTED_ALIAS)
+            self.assertTrue(transaction.get_autocommit(using=ROUTED_ALIAS))
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+            self.assertIsNone(queue.fetch_job(str(pending.job_id)))
+
+        self.assertIsNotNone(queue.fetch_job(str(pending.job_id)))
+        self.assertEqual(TestSystemJobRunner.get_jobs().get(), pending)
+
+    def test_enqueue_once_reuses_routed_pending_system_job_in_writer_transaction(self):
+        """A pending system job is kept while the connection Job writes are routed to is in a transaction."""
+        self.route_jobs()
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        get_queue(pending.queue_name).fetch_job(str(pending.job_id)).delete()
+
+        with simulate_autocommit('netbox.jobs'), transaction.atomic(using=ROUTED_ALIAS):
+            self.assertFalse(transaction.get_autocommit(using=ROUTED_ALIAS))
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+
+    def test_enqueue_once_replaces_routed_pending_system_job_missing_from_rq(self):
+        """A routed pending system job missing from RQ is recovered in a transaction on its own connection."""
+        self.route_jobs()
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        queue.fetch_job(str(pending.job_id)).delete()
+
+        with simulate_autocommit('netbox.jobs'), self.captureOnCommitCallbacks(execute=True):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, pending)
+        self.assertEqual(replacement._state.db, ROUTED_ALIAS)
+        self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
+        self.assertIsNotNone(queue.fetch_job(str(replacement.job_id)))
+
+    def test_enqueue_once_keeps_pending_system_job_when_rq_lookup_fails(self):
+        """A failed RQ lookup propagates and keeps the pending job."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        error = RedisConnectionError('Simulated Redis error')
+
+        with (
+            simulate_autocommit('netbox.jobs'),
+            patch.object(type(queue), 'fetch_job', side_effect=error) as fetch_job,
+            self.assertRaisesMessage(RedisConnectionError, 'Simulated Redis error'),
+        ):
+            TestSystemJobRunner.enqueue_once(interval=60)
+
+        fetch_job.assert_called_once()
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, JobStatusChoices.STATUS_PENDING)
+        self.assertIsNotNone(queue.fetch_job(str(pending.job_id)))
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    @tag('regression')  # Ref: #23840
+    def test_enqueue_once_replaces_pending_system_job_after_failed_enqueue(self):
+        """A pending job left without an RQ entry by a failed enqueue is replaced on the next call."""
+        queue = get_queue('default')
+        with (
+            patch.object(type(queue), 'enqueue', side_effect=RedisConnectionError('Simulated Redis error')),
+            self.assertRaisesMessage(RedisConnectionError, 'Simulated Redis error'),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            TestSystemJobRunner.enqueue_once(interval=60)
+
+        pending = TestSystemJobRunner.get_jobs().get()
+        self.assertEqual(pending.status, JobStatusChoices.STATUS_PENDING)
+        self.assertIsNone(queue.fetch_job(str(pending.job_id)))
+
+        with simulate_autocommit('netbox.jobs'), self.captureOnCommitCallbacks(execute=True):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, pending)
+        self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
+        self.assertIsNotNone(queue.fetch_job(str(replacement.job_id)))
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_running_system_job_missing_from_rq(self):
+        """Recovery leaves a running system job in place."""
+        running = Job.objects.create(
+            name=TestSystemJobRunner.name,
+            status=JobStatusChoices.STATUS_RUNNING,
+            started=timezone.now(),
+            interval=60,
+            job_id=uuid.uuid4(),
+        )
+
+        with simulate_autocommit('netbox.jobs'):
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), running)
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_pending_non_system_job_missing_from_rq(self):
+        """Recovery leaves pending non-system jobs in place."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestJobRunner.enqueue_once(interval=60)
+        get_queue(pending.queue_name).fetch_job(str(pending.job_id)).delete()
+
+        with simulate_autocommit('netbox.jobs'):
+            self.assertEqual(TestJobRunner.enqueue_once(interval=60), pending)
+        self.assertEqual(TestJobRunner.get_jobs().count(), 1)
 
 
 class SystemJobTestCase(BaseJobRunnerTestCase):
