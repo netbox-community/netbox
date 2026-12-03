@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
@@ -9,7 +10,15 @@ from core.choices import JobAccessChoices, JobStatusChoices, ObjectChangeActionC
 from core.exceptions import JobFailed
 from core.models import Job, ObjectChange
 from dcim.models import DeviceType, Manufacturer
-from ndx.jobs import ImportJob, SyncJob, get_last_sync_job, register_sync_job, sync_catalog
+from ndx.jobs import (
+    ImportJob,
+    PeriodicSyncJob,
+    SyncJob,
+    get_active_sync_job,
+    get_last_sync_job,
+    register_sync_job,
+    sync_catalog,
+)
 from ndx.models import ImportRecord
 from netbox.registry import registry
 from utilities.request import NetBoxFakeRequest
@@ -124,6 +133,26 @@ class SyncJobTestCase(TestCase):
         # A run which was skipped without checking the catalog is ignored
         full.delete()
         self.assertIsNone(get_last_sync_job())
+        # Periodic syncs are included
+        periodic = Job.objects.create(name=PeriodicSyncJob.name, status='completed', completed=timezone.now(),
+                                      data={'tier': 'free'}, job_id=uuid.uuid4())
+        self.assertEqual(get_last_sync_job(), periodic)
+
+    def test_get_active_sync_job(self):
+        self.assertIsNone(get_active_sync_job())
+        periodic = Job.objects.create(name=PeriodicSyncJob.name, status='running', job_id=uuid.uuid4())
+        self.assertEqual(get_active_sync_job(), periodic)
+
+    def test_periodic_sync_preserves_on_demand_sync(self):
+        periodic = Job.objects.create(
+            name=PeriodicSyncJob.name, status='scheduled', interval=60, job_id=uuid.uuid4(),
+            scheduled=timezone.now() + timedelta(minutes=30),
+        )
+        on_demand = Job.objects.create(name=SyncJob.name, status='pending', job_id=uuid.uuid4())
+
+        # Registering the periodic sync (e.g. when a worker starts) leaves a queued on-demand sync alone
+        self.assertEqual(PeriodicSyncJob.enqueue_once(interval=60), periodic)
+        self.assertTrue(Job.objects.filter(pk=on_demand.pk).exists())
 
     @patch('ndx.jobs.get_client')
     def test_sync_vendor_failure(self, get_client):
@@ -159,7 +188,7 @@ class SyncJobTestCase(TestCase):
     @patch('ndx.jobs.get_client')
     def test_periodic_sync_disabled(self, get_client):
         get_client.return_value = self.get_client({'cisco': 'current'})
-        runner = make_runner(SyncJob)
+        runner = make_runner(PeriodicSyncJob)
         runner.job.interval = 60
 
         # The next run is not scheduled once periodic sync has been disabled
@@ -177,15 +206,16 @@ class SyncJobTestCase(TestCase):
     def test_register_sync_job(self):
         system_jobs = dict(registry['system_jobs'])
         self.addCleanup(lambda: (registry['system_jobs'].clear(), registry['system_jobs'].update(system_jobs)))
-        registry['system_jobs'].pop(SyncJob, None)
+        registry['system_jobs'].pop(PeriodicSyncJob, None)
 
         with override_settings(NDX_SYNC_INTERVAL=0):
             register_sync_job()
-        self.assertNotIn(SyncJob, registry['system_jobs'])
+        self.assertNotIn(PeriodicSyncJob, registry['system_jobs'])
 
         with override_settings(NDX_SYNC_INTERVAL=60):
             register_sync_job()
-        self.assertEqual(registry['system_jobs'][SyncJob], {'interval': 60})
+        self.assertEqual(registry['system_jobs'][PeriodicSyncJob], {'interval': 60})
+        self.assertNotIn(SyncJob, registry['system_jobs'])
 
 
 class ImportJobTestCase(TestCase):

@@ -22,7 +22,7 @@ from .choices import ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
 from .constants import CATALOG_MAX_PAGE_SIZE
 from .importers import ImportAborted, get_importer, import_entries
-from .jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
+from .jobs import ImportJob, PeriodicSyncJob, SyncJob, get_active_sync_job, get_last_sync_job
 from .models import ImportRecord
 from .ui import panels
 from .utils import get_web_url, is_enabled
@@ -194,7 +194,6 @@ class SyncStatusView(NDXView):
         client = get_client()
         auth = client.verify_auth(use_cache=True)
         records = ImportRecord.objects.restrict(request.user, 'view')
-        jobs = SyncJob.get_jobs()
         job = get_last_sync_job()
         job_data = job.data if job and isinstance(job.data, dict) else {}
 
@@ -207,7 +206,9 @@ class SyncStatusView(NDXView):
             'changed_count': job_data.get('changed'),
             'sync_error': job.error or job_data.get('error') if job else None,
             'running_job': get_active_sync_job(),
-            'next_job': jobs.filter(status=JobStatusChoices.STATUS_SCHEDULED).order_by('scheduled').first(),
+            'next_job': PeriodicSyncJob.get_jobs().filter(
+                status=JobStatusChoices.STATUS_SCHEDULED
+            ).order_by('scheduled').first(),
             'imported_count': records.count(),
             'check_required': records.filter(status=ImportRecordStatusChoices.STATUS_CHECK_REQUIRED).count(),
             'unknown': records.filter(status=ImportRecordStatusChoices.STATUS_UNKNOWN).count(),

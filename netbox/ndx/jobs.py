@@ -17,6 +17,7 @@ from .utils import is_enabled
 
 __all__ = (
     'ImportJob',
+    'PeriodicSyncJob',
     'SyncFailed',
     'SyncJob',
     'format_sync_summary',
@@ -127,6 +128,15 @@ class SyncJob(JobRunner):
         self.logger.info(f"Catalog sync complete: {format_sync_summary(self.job.data)}")
 
 
+class PeriodicSyncJob(SyncJob):
+    """
+    The periodic catalog sync. It is named separately so that registering it as a system job never replaces an
+    on-demand sync.
+    """
+    class Meta:
+        name = 'NDX Periodic Catalog Sync'
+
+
 class ImportJob(JobRunner):
     """
     Import entries from the NDX catalog in the background.
@@ -220,15 +230,18 @@ def register_sync_job():
     Register the periodic catalog sync as a system job, if the integration is enabled.
     """
     if is_enabled() and settings.NDX_SYNC_INTERVAL:
-        system_job(interval=settings.NDX_SYNC_INTERVAL)(SyncJob)
+        system_job(interval=settings.NDX_SYNC_INTERVAL)(PeriodicSyncJob)
 
 
 def get_active_sync_job():
     """
     Return the catalog sync job which is pending or running, if any.
     """
-    return SyncJob.get_jobs().filter(
-        status__in=(JobStatusChoices.STATUS_PENDING, JobStatusChoices.STATUS_RUNNING)
+    from core.models import Job
+
+    return Job.objects.filter(
+        name__in=(SyncJob.name, PeriodicSyncJob.name),
+        status__in=(JobStatusChoices.STATUS_PENDING, JobStatusChoices.STATUS_RUNNING),
     ).first()
 
 
@@ -239,7 +252,7 @@ def get_last_sync_job():
     from core.models import Job
 
     return Job.objects.filter(
-        name=SyncJob.name,
+        name__in=(SyncJob.name, PeriodicSyncJob.name),
         status__in=JobStatusChoices.TERMINAL_STATE_CHOICES,
     ).exclude(
         # Ignore syncs limited to a single vendor
