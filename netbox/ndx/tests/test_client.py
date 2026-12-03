@@ -199,6 +199,18 @@ class NDXClientTestCase(SimpleTestCase):
         self.assertEqual(mock_get.call_count, 3)
 
     @patch('ndx.client.requests.get')
+    def test_cache_scoped_to_token(self, mock_get):
+        mock_get.return_value = mock_response(data={'tier': 'free'})
+        self.assertEqual(self.client.verify_auth(use_cache=True), {'tier': 'free'})
+
+        # A different token (or API URL) doesn't reuse the cached response
+        mock_get.return_value = mock_response(data={'tier': 'pro'})
+        self.assertEqual(NDXClient(token='other-token').verify_auth(use_cache=True), {'tier': 'pro'})
+        other_api = NDXClient(api_url='https://ndx.example.com/api/v1')
+        self.assertEqual(other_api.verify_auth(use_cache=True), {'tier': 'pro'})
+        self.assertEqual(mock_get.call_count, 3)
+
+    @patch('ndx.client.requests.get')
     def test_error_caching(self, mock_get):
         mock_get.return_value = mock_response(status=401)
         with self.assertLogs('netbox.ndx.client', 'ERROR'):

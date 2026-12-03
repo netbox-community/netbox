@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 import logging
 from urllib.parse import quote
 
@@ -173,8 +174,10 @@ class NDXClient:
         if not is_enabled():
             return NDXResponse(error=NDXError(kind=DISABLED))
 
-        cache_key = f'ndx:{path}:{params}'
-        error_key = f'ndx:error:{path}:{params}'
+        # Responses depend on the API and its token's entitlements, so a change to either must not reuse them
+        scope = hashlib.sha256(f'{self.api_url}|{self.token}'.encode()).hexdigest()[:16]
+        cache_key = f'ndx:{scope}:{path}:{params}'
+        error_key = f'ndx:{scope}:error:{path}:{params}'
         if use_cache:
             if (data := cache.get(cache_key)) is not None:
                 return NDXResponse(data)
