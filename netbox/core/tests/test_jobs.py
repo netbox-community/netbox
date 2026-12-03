@@ -147,6 +147,40 @@ class SyncDataSourceJobTestCase(TestCase):
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.FAILED)
         cache.assert_not_called()
 
+    @override_settings(ALLOWED_DATA_BACKENDS=[])
+    def test_disallowed_backend_skips_sync(self):
+        """A sync job for a data source whose backend isn't allowed neither syncs nor changes its status."""
+        job = MagicMock()
+        job.object = self.datasource
+        with patch('core.models.Job.enqueue', return_value=job):
+            SyncDataSourceJob.enqueue(instance=self.datasource)
+        self.datasource.refresh_from_db()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
+
+        runner = _make_runner(SyncDataSourceJob, object_id=self.datasource.pk)
+        with patch('core.models.DataSource.sync') as sync:
+            runner.run()
+        sync.assert_not_called()
+        self.datasource.refresh_from_db()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
+
+    def test_skipped_sync_clears_queued_status(self):
+        """Skipping a sync queued before its backend was disallowed leaves the data source ready to sync again."""
+        job = MagicMock()
+        job.object = self.datasource
+        with patch('core.models.Job.enqueue', return_value=job):
+            SyncDataSourceJob.enqueue(instance=self.datasource)
+        self.datasource.refresh_from_db()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.QUEUED)
+
+        runner = _make_runner(SyncDataSourceJob, object_id=self.datasource.pk)
+        with override_settings(ALLOWED_DATA_BACKENDS=[]), patch('core.models.DataSource.sync') as sync:
+            runner.run()
+        sync.assert_not_called()
+        self.datasource.refresh_from_db()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
+        self.assertTrue(self.datasource.ready_for_sync)
+
     def test_run_raises_when_datasource_no_longer_exists(self):
         # If the DataSource was deleted between enqueue and run, the initial lookup
         # raises DoesNotExist; the framework will surface it as a job error.

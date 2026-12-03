@@ -36,7 +36,7 @@ class SyncDataSourceJob(JobRunner):
         job = super().enqueue(*args, **kwargs)
 
         # Update the DataSource's synchronization status to queued
-        if datasource := job.object:
+        if (datasource := job.object) and datasource.backend_allowed:
             datasource.status = DataSourceStatusChoices.QUEUED
             DataSource.objects.filter(pk=datasource.pk).update(status=datasource.status)
 
@@ -45,6 +45,18 @@ class SyncDataSourceJob(JobRunner):
     def run(self, *args, **kwargs):
         datasource = DataSource.objects.get(pk=self.job.object_id)
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
+
+        # Skip (rather than fail) syncs while the backend is disallowed, clearing any queued status set before then
+        if not datasource.backend_allowed:
+            self.logger.warning(
+                f"Skipping sync of data source {datasource}; the {datasource.type} backend is not enabled"
+            )
+            if datasource.status == DataSourceStatusChoices.QUEUED:
+                status = DataSourceStatusChoices.COMPLETED if datasource.last_synced else DataSourceStatusChoices.NEW
+                DataSource.objects.filter(pk=datasource.pk, status=DataSourceStatusChoices.QUEUED).update(
+                    status=status
+                )
+            return
 
         try:
             self.logger.info(f"Syncing data source {datasource}")

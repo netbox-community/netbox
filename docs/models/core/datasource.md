@@ -16,6 +16,8 @@ The type of data source. Supported options include:
 * git repository
 * Amazon S3 bucket
 
+Administrators can restrict the types available using the [`ALLOWED_DATA_BACKENDS`](../../configuration/security.md#allowed_data_backends) configuration parameter.
+
 ### URL
 
 The URL identifying the remote source. Some examples are included below.

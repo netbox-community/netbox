@@ -1,5 +1,20 @@
 # Security & Authentication Parameters
 
+## ALLOWED_DATA_BACKENDS
+
+!!! info "This parameter was introduced in NetBox v4.8."
+
+Default: `None`
+
+A list of the [data source](../models/core/datasource.md) backends available to users, identified by name (e.g. `['local', 'git']`). The names of the built-in backends are `local`, `git`, and `amazon-s3`; plugins may register others. If not defined, all registered backends are available. Set an empty list to disable data sources entirely.
+
+Only allowed backends can be selected when creating a data source or changing its type, and only data sources using an allowed backend can be synchronized. Existing data sources whose backend isn't allowed remain in place and can still be edited (e.g. to disable them) or deleted, but scheduled synchronizations of these sources are skipped.
+
+!!! note
+    The REST API schema lists all registered backends. Creating a source with, or changing a source to, a disallowed backend is rejected. Existing sources can retain their type when edited.
+
+---
+
 ## ALLOWED_URL_SCHEMES
 
 !!! tip "Dynamic Configuration Parameter"

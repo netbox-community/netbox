@@ -136,6 +136,23 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         data_source = DataSource.objects.get(pk=response.data['id'])
         self.assertEqual(list(data_source.tags.values_list('slug', flat=True)), ['alpha'])
 
+    @override_settings(ALLOWED_DATA_BACKENDS=['local'])
+    def test_disallowed_backend(self):
+        """A data source can't be created or synced using a backend excluded by ALLOWED_DATA_BACKENDS."""
+        self.add_permissions('core.add_datasource', 'core.sync_datasource')
+        data_source = DataSource.objects.create(name='Data Source 7', type='git', source_url='https://example.com/git')
+
+        data = {'name': 'Data Source 8', 'type': 'git', 'source_url': 'https://example.com/git/source8'}
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('type', response.data)
+
+        url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
+        with patch('core.api.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        sync_job.enqueue.assert_not_called()
+
     def test_update_tags(self):
         """Tags supplied on update replace the existing assignment."""
         data_source = DataSource.objects.first()

@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from netbox.constants import ADVISORY_LOCK_KEYS, CENSOR_TOKEN, CENSOR_TOKEN_CHANGED
+from netbox.data_backends import data_backend_is_allowed
 from netbox.models import PrimaryModel
 from netbox.models.features import JobsMixin
 from netbox.registry import registry
@@ -152,8 +153,12 @@ class DataSource(JobsMixin, PrimaryModel):
         return self.revision
 
     @property
+    def backend_allowed(self):
+        return data_backend_is_allowed(self.type)
+
+    @property
     def ready_for_sync(self):
-        return self.enabled and self.status not in (
+        return self.enabled and self.backend_allowed and self.status not in (
             DataSourceStatusChoices.QUEUED,
             DataSourceStatusChoices.SYNCING
         )
@@ -166,6 +171,11 @@ class DataSource(JobsMixin, PrimaryModel):
             raise ValidationError({
                 'type': _("Unknown backend type: {type}".format(type=self.type))
             })
+        # Allow edits that keep an existing source's disallowed backend
+        if self.type and not self.backend_allowed and self._type_changed():
+            raise ValidationError({
+                'type': _("The {type} backend is not enabled.").format(type=self.type)
+            })
 
         # Ensure URL scheme matches selected type
         if self.backend_class.is_local and self.url_scheme not in ('file', ''):
@@ -174,6 +184,11 @@ class DataSource(JobsMixin, PrimaryModel):
                     scheme='file://'
                 )
             })
+
+    def _type_changed(self):
+        if self._state.adding:
+            return True
+        return not DataSource.objects.filter(pk=self.pk, type=self.type).exists()
 
     def save(self, *args, **kwargs):
 
@@ -222,6 +237,8 @@ class DataSource(JobsMixin, PrimaryModel):
 
         using = router.db_for_write(self.__class__, instance=self)
 
+        if not self.backend_allowed:
+            raise SyncError(_("Cannot initiate sync; the {type} backend is not enabled.").format(type=self.type))
         if self.status == DataSourceStatusChoices.SYNCING:
             raise SyncError(_("Cannot initiate sync; syncing already in progress."))
 

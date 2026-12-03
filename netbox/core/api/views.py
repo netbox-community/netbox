@@ -8,7 +8,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.routers import APIRootView
 from rq.job import Job as RQ_Job
@@ -56,6 +56,8 @@ class DataSourceViewSet(NetBoxModelViewSet):
 
         if not request.user.has_perm('core.sync_datasource', obj=datasource):
             raise PermissionDenied(_("This user does not have permission to synchronize this data source."))
+        if not datasource.backend_allowed:
+            raise ValidationError(_("The {type} backend is not enabled.").format(type=datasource.type))
 
         # Enqueue the sync job
         SyncDataSourceJob.enqueue(instance=datasource, user=request.user)
