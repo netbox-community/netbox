@@ -35,7 +35,7 @@
         <select name="vendor" id="catalog-quick-vendor" class="form-select" aria-label="{% trans "Vendor" %}">
           {% with selected_vendor=filter_form.cleaned_data.vendor %}
             {% for value, label in filter_form.fields.vendor.choices %}
-              <option value="{{ value }}"{% if value == selected_vendor %} selected{% endif %}>
+              <option value="{{ value|default_if_none:'' }}"{% if value == selected_vendor %} selected{% endif %}>
                 {% if value %}{{ label }}{% else %}{% trans "All vendors" %}{% endif %}
               </option>
             {% endfor %}

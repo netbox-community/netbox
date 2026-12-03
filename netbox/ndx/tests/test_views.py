@@ -237,6 +237,9 @@ class CatalogViewsTestCase(TestCase):
         self.assertContains(response, 'href="/ndx/catalog/?q=model&amp;type=device-type"')
         self.assertContains(response, 'href="/ndx/catalog/?q=model"')
         self.assertContains(response, '<option value="cisco">')
+        # Selecting "All vendors" submits an empty value
+        self.assertContains(response, '<option value="">')
+        self.assertNotContains(response, 'value="None"')
         self.assertContains(response, '<input type="hidden" name="type" value="module-type" />')
         self.assertContains(response, 'Clear filters')
 
