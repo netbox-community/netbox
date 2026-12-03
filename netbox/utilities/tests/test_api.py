@@ -1,12 +1,16 @@
+from unittest.mock import patch
+
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import Prefetch
 from django.test import Client, RequestFactory, TestCase, override_settings, tag
-from django.urls import reverse
+from django.urls import reverse, set_script_prefix
 from drf_spectacular.drainage import GENERATOR_STATS
 from drf_spectacular.generators import SchemaGenerator
+from drf_spectacular.openapi import AutoSchema
 from rest_framework import status
 from rest_framework.serializers import Serializer
 
+from core.api.schema import NetBoxAutoSchema
 from core.models import ObjectType
 from dcim.api.serializers import DeviceSerializer, SiteSerializer
 from dcim.api.views import InterfaceViewSet
@@ -23,6 +27,7 @@ from netbox.registry import registry
 from users.api.serializers import UserSerializer
 from users.models import Group, ObjectPermission, User
 from utilities.api import (
+    _get_viewset_for_model,
     get_field_path_error,
     get_fields_for_serializer,
     get_prefetches_for_serializer,
@@ -516,6 +521,13 @@ class APIDocsTestCase(TestCase):
         self.assertNotIn('interfaces', components['BriefDevice']['properties'])
         self.assertNotIn('interfaces', components['WritableDeviceRequest']['properties'])
 
+    def test_schema_optional_fields_keep_selected_fields(self):
+        # A response serializer's own selection of fields is kept beside its optional fields
+        with patch.object(AutoSchema, '_map_basic_serializer', return_value={}) as map_basic_serializer:
+            NetBoxAutoSchema()._map_basic_serializer(DeviceSerializer(fields=['id', 'name']), 'response')
+        fields = map_basic_serializer.call_args.args[0].fields
+        self.assertEqual(set(fields), {'id', 'name', *DeviceSerializer.Meta.optional_fields})
+
 
 class ParseFieldPathsTestCase(TestCase):
 
@@ -584,12 +596,12 @@ class GetFieldPathErrorTestCase(TestCase):
                 self.assertEqual(get_field_path_error(DeviceSerializer, path, omit=True), error)
 
     def test_annotated_fields_on_nested_objects(self):
-        # Values which the viewset annotates (whether as related object counts or plain fields) are unavailable
+        # Values which the viewset annotates only on its own responses (e.g. related object counts) are unavailable
+        self.assertEqual(get_field_path_error(SiteSerializer, 'racks.device_count'), 'Unknown field: device_count')
+        # Those its queryset annotates are loaded with included objects
         for path in ('locations.device_count', 'locations.rack_count'):
             with self.subTest(path=path):
-                self.assertEqual(
-                    get_field_path_error(SiteSerializer, path), f'Unknown field: {path.split(".")[1]}'
-                )
+                self.assertIsNone(get_field_path_error(SiteSerializer, path))
         self.assertEqual(
             get_field_path_error(DeviceSerializer, 'site.circuit_count', omit=True), 'Unknown field: circuit_count'
         )
@@ -1017,6 +1029,17 @@ class GetPrefetchesForIncludedFieldsTestCase(APITestCase):
         querysets = get_querysets()
         self.assertEqual(list(querysets['_included_interfaces'].values_list('name', flat=True)), ['eth1'])
         self.assertEqual(querysets['_included_ip_addresses'].count(), 2)
+
+    def test_declared_prefetches_with_script_prefix(self):
+        # The viewset declaring them is found when NetBox is served beneath a script prefix (e.g. a WSGI SCRIPT_NAME)
+        _get_viewset_for_model.cache_clear()
+        set_script_prefix('/netbox/')
+        try:
+            lookups = get_prefetches_for_serializer(SiteSerializer, fields=['id'], include=['devices'], user=self.user)
+        finally:
+            set_script_prefix('/')
+            _get_viewset_for_model.cache_clear()
+        self.assertIn('_included_devices__device_type__manufacturer', lookups)
 
     def test_no_user(self):
         # Without a user to restrict them to, the objects of a RelatedObjectsField are not prefetched

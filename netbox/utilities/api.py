@@ -12,7 +12,7 @@ from django.core.exceptions import (
 )
 from django.db.models import Prefetch
 from django.db.models.fields.related import ManyToManyRel, ManyToOneRel, RelatedField
-from django.urls import NoReverseMatch, Resolver404, resolve, reverse
+from django.urls import NoReverseMatch, Resolver404, get_script_prefix, resolve, reverse
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import BasePermission
@@ -241,14 +241,18 @@ def _get_serializer_fields(serializer: Serializer):
 
 def _is_annotated_field(field, name, model):
     """
-    Return True if a declared serializer field reads an attribute which only the model's viewset annotates.
+    Return True if a declared serializer field reads a value which the model's viewset annotates only on its own
+    responses (e.g. a related object count), and which included objects therefore lack.
     """
     if isinstance(field, RelatedObjectCountField):
         return not field.fallback_source
     if not field.read_only or isinstance(field, (SerializerMethodField, RelatedObjectsField)):
         return False
-    source = field.source or name
-    return source != '*' and not hasattr(model, source.split('.')[0])
+    source = (field.source or name).split('.')[0]
+    if source == '*' or hasattr(model, source):
+        return False
+    # Included objects are loaded from the viewset's queryset, with its annotations
+    return source not in _get_base_queryset(model).query.annotations
 
 
 def get_field_path_error(serializer_class, path, omit=False):
@@ -310,9 +314,19 @@ def _get_viewset_for_model(model):
     from utilities.views import get_viewname
 
     try:
-        return resolve(reverse(get_viewname(model, 'list', rest_api=True))).func.cls
+        # resolve() expects a path without the script prefix (e.g. a WSGI SCRIPT_NAME) which reverse() adds
+        path = reverse(get_viewname(model, 'list', rest_api=True)).removeprefix(get_script_prefix())
+        return resolve(f'/{path}').func.cls
     except (NoReverseMatch, Resolver404, AttributeError):
         return None
+
+
+def _get_base_queryset(model):
+    """
+    Return the queryset of the model's REST API viewset, or the model's default queryset if it has none.
+    """
+    queryset = getattr(_get_viewset_for_model(model), 'queryset', None)
+    return queryset if queryset is not None else model._default_manager.all()
 
 
 def _get_declared_prefetches(model, fields):
@@ -331,9 +345,11 @@ def _get_declared_prefetches(model, fields):
 
 def _get_included_queryset(model, user, fields):
     """
-    Return the objects of a model which the user may view, for a RelatedObjectsField rendering the given fields.
+    Return the objects of a model which the user may view, for a RelatedObjectsField rendering the given fields. These
+    start from the model's viewset queryset, keeping its lookups, annotations and fetch mode.
     """
-    queryset = model._default_manager.restrict(user, 'view')
+    # Clone the viewset's queryset, which restrict() returns as is for a superuser
+    queryset = _get_base_queryset(model).all().restrict(user, 'view')
     # Load the config context of config context models only where rendered, as their viewsets do
     if hasattr(queryset, 'annotate_config_context_data'):
         if 'config_context' in fields:
@@ -423,7 +439,7 @@ def get_prefetches_for_serializer(
     return prefetch_fields
 
 
-def get_annotations_for_serializer(serializer_class, fields=None, omit=None, include=None, exclude=()):
+def get_annotations_for_serializer(serializer_class, fields=None, omit=None, exclude=(), include=None):
     """
     Return a mapping of attribute names to annotations to be applied to the queryset for a serializer.
     """

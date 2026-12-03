@@ -483,7 +483,9 @@ class NetBoxAutoSchema(AutoSchema):
         optional_fields = getattr(getattr(serializer, 'Meta', None), 'optional_fields', ())
         if direction == 'response' and optional_fields and isinstance(serializer, BaseModelSerializer) and \
                 not serializer.nested:
-            serializer = type(serializer)(context=serializer.context, include=optional_fields)
+            # Rebuild the serializer from its own arguments, to keep any fields selected
+            serializer = type(serializer)(*serializer._args, **serializer._kwargs)
+            serializer.select_fields(include=optional_fields)
             schema = super()._map_basic_serializer(serializer, direction)
             if required := [name for name in schema.get('required', []) if name not in optional_fields]:
                 schema['required'] = required
