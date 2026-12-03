@@ -860,12 +860,9 @@ class IncludeFieldsTestCase(APITestCase):
         self.assertEqual(sorted(interface['ip_addresses'][0]), sorted(IPAddressSerializer.Meta.brief_fields))
         self.assertEqual(interface['ip_addresses'][0]['address'], '10.0.0.1/24')
 
-        # Paths traverse forward relations too
-        data = self.get(f'{self.url}?fields=id,site&include=site.region&omit=site.slug')
-        self.assertEqual(
-            sorted(data['site']), sorted({*SiteSerializer.Meta.brief_fields, 'region'} - {'slug'})
-        )
-        self.assertEqual(data['site']['region']['name'], 'Region 1')
+        # Paths to omit traverse forward relations too
+        data = self.get(f'{self.url}?fields=id,site&omit=site.slug')
+        self.assertEqual(sorted(data['site']), sorted(set(SiteSerializer.Meta.brief_fields) - {'slug'}))
 
         # Omitting a field supersedes omitting the fields beneath it
         data = self.get(f'{self.url}?include=interfaces&omit=interfaces,interfaces.device')
@@ -883,11 +880,9 @@ class IncludeFieldsTestCase(APITestCase):
         self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth1'])
         self.assertEqual(data['interfaces'][0]['ip_addresses'], [])
 
-        # Likewise when named in fields, or beneath a forward relation
+        # Likewise when named in fields
         data = self.get(f'{self.url}?fields=id,interfaces')
         self.assertEqual([interface['name'] for interface in data['interfaces']], ['eth1'])
-        data = self.get(f'{self.url}?include=site.devices')
-        self.assertEqual([device['name'] for device in data['site']['devices']], ['Device 0'])
 
         # Likewise when the objects were not prefetched
         request = RequestFactory().get('/')
@@ -986,8 +981,12 @@ class IncludeFieldsTestCase(APITestCase):
             ('include=interfaces.ip_addresses.vrf.rd', 'include', 'interfaces.ip_addresses.vrf.rd'),
             ('include=services.parent.name', 'include', 'services.parent.name'),
             ('include=config_context.foo', 'include', 'config_context.foo'),
-            ('include=site.device_count', 'include', 'site.device_count'),
             ('include=replicate_components', 'include', 'replicate_components'),
+            # Fields can't be added to objects which aren't restricted to those the user may view
+            ('include=site.region', 'include', 'site.region'),
+            ('include=site.devices.interfaces', 'include', 'site.devices.interfaces'),
+            ('include=config_template.template_code', 'include', 'config_template.template_code'),
+            ('include=tags.color', 'include', 'tags.color'),
             ('omit=site.foo', 'omit', 'site.foo'),
         ):
             with self.subTest(params=params):
@@ -997,3 +996,63 @@ class IncludeFieldsTestCase(APITestCase):
 
         # Unrecognized top-level names to omit are ignored, as before
         self.assertIn('name', self.get(f'{self.url}?omit=foo'))
+
+        # Values which the viewset annotates aren't available on nested objects
+        self.add_permissions('dcim.view_site')
+        url = reverse('dcim-api:site-list')
+        data = self.get(f'{url}?include=locations.device_count', status_code=status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(data['include'][0].startswith('locations.device_count: '), data)
+
+        # A viewset which overrides initial() validates the paths too
+        url = reverse('core-api:objecttype-list')
+        data = self.get(f'{url}?include=display.foo', status_code=status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(data['include'][0].startswith('display.foo: '), data)
+
+    def test_serializer_rejects_unselectable_path(self):
+        request = RequestFactory().get('/')
+        request.user = self.user
+        serializer = DeviceSerializer(self.devices[0], include=['config_context.foo'], context={'request': request})
+        with self.assertRaises(ValidationError):
+            serializer.data
+
+    def test_included_config_context(self):
+        """
+        Included devices load their config context only where rendered, in a fixed number of queries.
+        """
+        self.add_permissions('dcim.view_site', 'dcim.view_device')
+        sites = []
+        for i, count in enumerate((1, 3)):
+            site = Site.objects.create(name=f'Config Context Site {i}', slug=f'config-context-site-{i}')
+            for _ in range(count):
+                Device.objects.create(site=site, device_type=self.device_type, role=self.role)
+            sites.append(site)
+        Device.objects.update(_config_context_data=None)
+
+        def get_queries(site, include):
+            url = reverse('dcim-api:site-detail', kwargs={'pk': site.pk})
+            with CaptureQueriesContext(connection) as queries:
+                data = self.get(f'{url}?include={include}')
+            self.assertEqual(len(data['devices']), site.devices.count())
+            # Token authentication refreshes last_used once a minute
+            return [query['sql'] for query in queries.captured_queries if '"users_token"' not in query['sql']]
+
+        queries = get_queries(sites[1], 'devices')
+        self.assertFalse(any('"dcim_device"."_config_context_data"' in query for query in queries), queries)
+
+        get_queries(sites[1], 'devices.config_context')
+        self.assertEqual(
+            len(get_queries(sites[0], 'devices.config_context')), len(get_queries(sites[1], 'devices.config_context'))
+        )
+
+    def test_export_skips_included_fields(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_interface', 'extras.view_exporttemplate')
+        export_template = ExportTemplate.objects.create(
+            name='Device Names', template_code='{% for device in queryset %}{{ device.name }}\n{% endfor %}'
+        )
+        export_template.object_types.set([ObjectType.objects.get_for_model(Device)])
+
+        url = f'{reverse("dcim-api:device-list")}?export=Device Names&include=interfaces'
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertFalse(any('"dcim_interface"' in query['sql'] for query in queries.captured_queries))

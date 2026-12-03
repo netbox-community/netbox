@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import tempfile
+from collections import Counter
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -168,28 +169,32 @@ class Mixins:
             get_queryset = viewset.get_queryset
 
             def spy(view):
-                querysets.append(get_queryset(view))
-                return querysets[-1]
+                queryset = get_queryset(view)
+                # Record the declared lookups applied, and those the queryset would carry without any
+                queryset.declared_lookups = view.get_field_prefetches()
+                with patch.object(view, 'field_prefetches', {}):
+                    queryset.undeclared_lookups = get_queryset(view)._prefetch_related_lookups
+                querysets.append(queryset)
+                return queryset
 
             with patch.object(viewset, 'get_queryset', spy):
                 yield querysets
 
         def assert_lookups(self, querysets, expected):
             """Assert each queryset leads with exactly these lookups, as these objects, and no other declared one."""
-            declared = [lookup for lookups in self.viewset.field_prefetches.values() for lookup in lookups]
             self.assertTrue(querysets)
             for queryset in querysets:
                 lookups = queryset._prefetch_related_lookups
                 paths = [self.lookup_path(lookup) for lookup in lookups]
                 self.assertEqual(paths[:len(expected)], [self.lookup_path(lookup) for lookup in expected], paths)
                 self.assertTrue(all(a is b for a, b in zip(lookups, expected)), paths)
-                # A declared string can be the very object a dynamic lookup names (Python interns identifier-like
-                # strings, e.g. 'virtual_chassis'), so only Prefetch objects can be told apart by identity
-                tail = [
-                    lookup for lookup in lookups[len(expected):]
-                    if not isinstance(lookup, str) and any(lookup is d for d in declared)
-                ]
-                self.assertFalse(tail, paths)
+                self.assertTrue(all(any(d is e for e in expected) for d in queryset.declared_lookups), paths)
+                # Each declared lookup is applied once, beside those the queryset carries without them
+                self.assertEqual(
+                    Counter(paths),
+                    Counter(map(self.lookup_path, (*queryset.declared_lookups, *queryset.undeclared_lookups))),
+                    paths,
+                )
 
         def test_list_objects_field_prefetches(self):
             """Narrowed responses keep the reference content within its queries, and brief ones skip unread lookups."""

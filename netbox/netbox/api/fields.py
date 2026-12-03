@@ -217,7 +217,7 @@ class RelatedObjectsField(FieldSelectionMixin, serializers.Field):
     """
     Represents the objects of a reverse relation (e.g. the interfaces of a device) as a read-only list of their nested
     representations. Declare it in the serializer's Meta.optional_fields, so that it is rendered only when requested.
-    The list includes only the objects the requesting user is permitted to view.
+    The list includes only the objects the requesting user is permitted to view (or all, without a request).
 
     :param relation: The name of a reverse relation, a many-to-many field, or a GenericRelation
     """

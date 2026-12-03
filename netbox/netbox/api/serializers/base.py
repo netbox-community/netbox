@@ -1,5 +1,6 @@
 from functools import cached_property
 
+from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -135,6 +136,10 @@ class BaseModelSerializer(serializers.ModelSerializer):
             if include or omit:
                 field = fields[field_name]
                 field = getattr(field, 'child', None) or getattr(field, 'child_relation', None) or field
+                if not hasattr(field, 'select_fields'):
+                    raise serializers.ValidationError(
+                        _("Cannot select fields beneath {name}.").format(name=field_name)
+                    )
                 field.select_fields(include=include, omit=omit)
 
         return fields

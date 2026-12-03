@@ -17,7 +17,7 @@ from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import BasePermission
 from rest_framework.relations import ManyRelatedField
-from rest_framework.serializers import ALL_FIELDS, ListSerializer, Serializer
+from rest_framework.serializers import ALL_FIELDS, ListSerializer, Serializer, SerializerMethodField
 from rest_framework.views import get_view_name as drf_get_view_name
 
 from extras.constants import HTTP_CONTENT_TYPE_JSON
@@ -239,10 +239,22 @@ def _get_serializer_fields(serializer: Serializer):
     return [field_name for field_name in fields if field_name not in omit]
 
 
-def get_field_path_error(serializer_class, path):
+def _is_annotated_field(field, name, model):
     """
-    Return the reason a dotted field path (e.g. "interfaces.ip_addresses") can't be selected on a serializer, or None
-    if it can.
+    Return True if a declared serializer field reads an attribute which only the model's viewset annotates.
+    """
+    if isinstance(field, RelatedObjectCountField):
+        return not field.fallback_source
+    if not field.read_only or isinstance(field, (SerializerMethodField, RelatedObjectsField)):
+        return False
+    source = field.source or name
+    return source != '*' and not hasattr(model, source.split('.')[0])
+
+
+def get_field_path_error(serializer_class, path, omit=False):
+    """
+    Return the reason a dotted field path (e.g. "interfaces.ip_addresses") can't be included in a serializer (or with
+    omit, omitted from it), or None if it can.
     """
     segments = path.split('.')
     if len(segments) > MAX_FIELD_PATH_DEPTH:
@@ -255,11 +267,14 @@ def get_field_path_error(serializer_class, path):
         if (
             name not in (*_get_default_field_names(serializer_class), *getattr(meta, 'optional_fields', ())) or
             getattr(field, 'write_only', False) or
-            # Related object counts are not annotated on nested objects
-            (nested and isinstance(field, RelatedObjectCountField) and not field.fallback_source)
+            getattr(meta, 'extra_kwargs', {}).get(name, {}).get('write_only') or
+            (nested and field is not None and _is_annotated_field(field, name, meta.model))
         ):
             return _("Unknown field: {name}").format(name=name or '""')
         if i < len(segments) - 1:
+            # Only the objects of a RelatedObjectsField are restricted to those the user may view
+            if not omit and not isinstance(field, RelatedObjectsField):
+                return _("Cannot include fields beneath {name}.").format(name=name)
             if (nested_serializer := _get_nested_serializer(field, meta.model)) is None:
                 return _("Cannot select fields beneath {name}.").format(name=name)
             serializer_class = type(nested_serializer)
@@ -314,6 +329,19 @@ def _get_declared_prefetches(model, fields):
     ]
 
 
+def _get_included_queryset(model, user, fields):
+    """
+    Return the objects of a model which the user may view, for a RelatedObjectsField rendering the given fields.
+    """
+    queryset = model._default_manager.restrict(user, 'view')
+    # Load the config context of config context models only where rendered, as their viewsets do
+    if hasattr(queryset, 'annotate_config_context_data'):
+        if 'config_context' in fields:
+            return queryset.annotate_config_context_data(only_invalidated=True)
+        return queryset.defer('_config_context_data')
+    return queryset
+
+
 def get_prefetches_for_serializer(
     serializer_class, fields=None, omit=None, include=None, user=None, _serializer_states=None
 ):
@@ -344,10 +372,6 @@ def get_prefetches_for_serializer(
             if user is None:
                 continue
             nested_serializer = _get_nested_serializer(serializer_field, model)
-            queryset = nested_serializer.Meta.model._default_manager.restrict(user, 'view')
-            prefetch_fields.append(
-                Prefetch(serializer_field.relation, queryset=queryset, to_attr=serializer_field.to_attr)
-            )
             prefix = serializer_field.to_attr
 
         else:
@@ -389,6 +413,11 @@ def get_prefetches_for_serializer(
             if nested_include or isinstance(serializer_field, RelatedObjectsField):
                 rendered = set(get_fields_for_serializer(nested_class, nested_fields, nested_omit, nested_include))
                 lookups = [*_get_declared_prefetches(nested_class.Meta.model, rendered), *lookups]
+            if isinstance(serializer_field, RelatedObjectsField):
+                queryset = _get_included_queryset(nested_class.Meta.model, user, rendered)
+                prefetch_fields.append(
+                    Prefetch(serializer_field.relation, queryset=queryset, to_attr=serializer_field.to_attr)
+                )
             prefetch_fields.extend(_prefix_lookup(prefix, lookup) for lookup in lookups)
 
     return prefetch_fields

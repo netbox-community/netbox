@@ -76,7 +76,7 @@ class MyModelSerializer(NetBoxModelSerializer):
         optional_fields = ('widgets',)
 ```
 
-`RelatedObjectsField` renders each related object in its brief format, using the serializer for the related model. It lists only the objects the requesting user is permitted to view, and the viewset prefetches them automatically.
+`RelatedObjectsField` renders each related object in its brief format, using the serializer for the related model. It lists only the objects the requesting user is permitted to view, and the viewset prefetches them automatically. (A serializer instantiated without a request in its context, such as in a script, lists every related object.)
 
 ## Viewsets
 

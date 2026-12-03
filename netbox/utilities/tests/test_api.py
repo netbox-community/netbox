@@ -20,6 +20,7 @@ from netbox.api.serializers import BaseModelSerializer
 from netbox.config import get_config
 from netbox.plugins import register_serializer_resolver
 from netbox.registry import registry
+from users.api.serializers import UserSerializer
 from users.models import Group, ObjectPermission, User
 from utilities.api import (
     get_field_path_error,
@@ -544,13 +545,15 @@ class GetFieldPathErrorTestCase(TestCase):
             'interfaces.mtu',
             'interfaces.ip_addresses',
             'interfaces.ip_addresses.vrf',
-            'site.region',
-            'site.slug',
-            'primary_ip4.vrf',
-            'tags.color',
         ):
             with self.subTest(path=path):
                 self.assertIsNone(get_field_path_error(DeviceSerializer, path))
+                self.assertIsNone(get_field_path_error(DeviceSerializer, path, omit=True))
+
+    def test_valid_paths_to_omit(self):
+        for path in ('site.slug', 'primary_ip4.vrf', 'tags.color', 'interfaces.device.name'):
+            with self.subTest(path=path):
+                self.assertIsNone(get_field_path_error(DeviceSerializer, path, omit=True))
 
     def test_invalid_paths(self):
         for path, error in (
@@ -558,17 +561,42 @@ class GetFieldPathErrorTestCase(TestCase):
             ('interfaces.foo', 'Unknown field: foo'),
             ('interfaces..mtu', 'Unknown field: ""'),
             ('interfaces.ip_addresses.vrf.rd', 'Field paths may not exceed 3 segments.'),
+            # Write-only fields are never rendered
+            ('replicate_components', 'Unknown field: replicate_components'),
+            # Only the objects of optional fields are restricted to those the user may view
+            ('site.region', 'Cannot include fields beneath site.'),
+            ('tags.color', 'Cannot include fields beneath tags.'),
+            ('interfaces.device.name', 'Cannot include fields beneath device.'),
+            ('config_context.foo', 'Cannot include fields beneath config_context.'),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(get_field_path_error(DeviceSerializer, path), error)
+
+    def test_invalid_paths_to_omit(self):
+        for path, error in (
+            ('site.foo', 'Unknown field: foo'),
             # Generic foreign keys and method fields have no fixed serializer
             ('services.parent.name', 'Cannot select fields beneath parent.'),
             ('config_context.foo', 'Cannot select fields beneath config_context.'),
             ('name.foo', 'Cannot select fields beneath name.'),
-            # Related object counts are not annotated on nested objects
-            ('site.device_count', 'Unknown field: device_count'),
-            # Write-only fields are never rendered
-            ('replicate_components', 'Unknown field: replicate_components'),
         ):
             with self.subTest(path=path):
-                self.assertEqual(get_field_path_error(DeviceSerializer, path), error)
+                self.assertEqual(get_field_path_error(DeviceSerializer, path, omit=True), error)
+
+    def test_annotated_fields_on_nested_objects(self):
+        # Values which the viewset annotates (whether as related object counts or plain fields) are unavailable
+        for path in ('locations.device_count', 'locations.rack_count'):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    get_field_path_error(SiteSerializer, path), f'Unknown field: {path.split(".")[1]}'
+                )
+        self.assertEqual(
+            get_field_path_error(DeviceSerializer, 'site.circuit_count', omit=True), 'Unknown field: circuit_count'
+        )
+
+    def test_write_only_fields(self):
+        # Declared write-only, or made so in Meta.extra_kwargs
+        self.assertEqual(get_field_path_error(UserSerializer, 'password'), 'Unknown field: password')
 
 
 class AllFieldsSerializerTestCase(TestCase):

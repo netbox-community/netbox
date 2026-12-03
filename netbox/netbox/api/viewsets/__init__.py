@@ -130,13 +130,18 @@ class BaseViewSet(GenericViewSet):
         if prefetch := self.get_field_prefetches():
             qs = qs.prefetch_related(*prefetch)
 
+        # Exports and deletions don't render any optional fields requested
+        field_kwargs = self.field_kwargs
+        if 'export' in self.request.query_params or self.request.method == 'DELETE':
+            field_kwargs = {name: value for name, value in field_kwargs.items() if name != 'include'}
+
         # Dynamically resolve prefetches for included serializer fields and attach them to the queryset
-        if prefetch := get_prefetches_for_serializer(serializer_class, **self.field_kwargs, user=self.request.user):
+        if prefetch := get_prefetches_for_serializer(serializer_class, **field_kwargs, user=self.request.user):
             qs = qs.prefetch_related(*prefetch)
 
         # Dynamically resolve annotations for RelatedObjectCountFields on the serializer and attach them to the queryset
         exclude = self.fallback_count_fields if self.renders_whole_objects else ()
-        if annotations := get_annotations_for_serializer(serializer_class, **self.field_kwargs, exclude=exclude):
+        if annotations := get_annotations_for_serializer(serializer_class, **field_kwargs, exclude=exclude):
             qs = qs.annotate(**annotations)
 
         return qs
@@ -206,7 +211,7 @@ class BaseViewSet(GenericViewSet):
             ('omit', [path for path in self.field_kwargs.get('omit', ()) if '.' in path]),
         ):
             for path in paths:
-                if error := get_field_path_error(serializer_class, path):
+                if error := get_field_path_error(serializer_class, path, omit=param == 'omit'):
                     errors.setdefault(param, []).append(f'{path}: {error}')
         if errors:
             raise APIValidationError(errors)

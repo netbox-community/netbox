@@ -114,6 +114,7 @@ class ObjectTypeViewSet(NetBoxReadOnlyModelViewSet):
         # which would try to call restrict() on the queryset
         from rest_framework.viewsets import GenericViewSet
         GenericViewSet.initial(self, request, *args, **kwargs)
+        self.validate_field_paths()
 
 
 class BaseRQViewSet(viewsets.ViewSet):

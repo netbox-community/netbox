@@ -361,7 +361,7 @@ The `include` and `omit` parameters also accept dotted paths, which add fields t
 * `include=interfaces.ip_addresses` includes the IP addresses assigned to each interface
 * `include=interfaces.mtu` adds `mtu` to each interface
 * `omit=interfaces.device` removes the parent device from each interface
-* `include=site.region` adds `region` to a device's site, and `omit=site.slug` removes its slug
+* `omit=site.slug` removes the slug from a device's site
 
 ```no-highlight
 GET /api/dcim/devices/123/?include=interfaces.mtu,interfaces.ip_addresses&omit=interfaces.device
@@ -398,9 +398,9 @@ GET /api/dcim/devices/123/?include=interfaces.mtu,interfaces.ip_addresses&omit=i
 }
 ```
 
-A path also includes the fields along it: `include=interfaces.ip_addresses` includes `interfaces` as well. Paths are limited to three segments (e.g. `interfaces.ip_addresses.vrf`). They can't pass through generic relations (such as an IP address's `assigned_object`) or other fields which don't represent a single type of object. Related object counts (such as a site's `device_count`) aren't available on nested objects.
+A path also includes the fields along it: `include=interfaces.ip_addresses` includes `interfaces` as well. Paths are limited to three segments (e.g. `interfaces.ip_addresses.vrf`). A path passed to `include` can pass only through optional fields (such as `interfaces`), whose objects are limited to those you have permission to view, so it can't add fields to a device's `site`, for example. Paths passed to `omit` can pass through other related objects as well, but not through generic relations (such as an IP address's `assigned_object`) or other fields which don't represent a single type of object. Related object counts and other values calculated for a list (such as a location's `device_count`) aren't available on nested objects.
 
-An invalid path passed to `include`, or a dotted path passed to `omit`, returns a 400 response naming it. (Unrecognized field names passed to `fields` or `omit` are ignored.)
+An invalid path passed to `include` or `omit` returns a 400 response naming it. (Unrecognized field names passed to `fields` or `omit` are ignored.)
 
 !!! note
     `include` applies to the REST API responses for listing, retrieving, creating, and updating objects, including the results stored for [background requests](#background-processing). It doesn't affect export templates, the data sent by event rules and webhooks, or change records.
