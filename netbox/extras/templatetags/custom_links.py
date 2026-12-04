@@ -41,13 +41,29 @@ def custom_links(context, obj):
         return ''
 
     # Pass select context data when rendering the CustomLink
-    link_context = {
-        'object': obj,
-        'debug': context.get('debug', False),  # django.template.context_processors.debug
-        'request': get_safe_request_context(context['request']),  # Sanitized subset of the request
-        'user': context['user'],  # django.contrib.auth.context_processors.auth
-        'perms': context['perms'],  # django.contrib.auth.context_processors.auth
-    }
+    render_state = CustomLink.get_render_state(context['request'])
+    context_error = None
+    if render_state is None:
+        link_context = {
+            'object': obj,
+            'debug': context.get('debug', False),  # django.template.context_processors.debug
+            'request': get_safe_request_context(context['request']),  # Sanitized subset of the request
+            'user': context['user'],  # django.contrib.auth.context_processors.auth
+            'perms': context['perms'],  # django.contrib.auth.context_processors.auth
+        }
+    else:
+        try:
+            link_context = CustomLink.get_restricted_context(
+                obj, render_state, context['request'], debug=context.get('debug', False)
+            )
+        except Exception as e:
+            link_context, context_error = None, e
+
+    def render_link(cl):
+        if context_error is not None:
+            raise context_error
+        return cl.render(link_context, restricted=render_state)
+
     template_code = ''
     group_names = {}
 
@@ -63,7 +79,7 @@ def custom_links(context, obj):
         else:
             button_class = 'outline-secondary' if cl.button_class == ButtonColorChoices.DEFAULT else cl.button_class
             try:
-                if rendered := cl.render(link_context):
+                if rendered := render_link(cl):
                     template_code += LINK_BUTTON.format(
                         rendered['link'], rendered['link_target'], button_class, rendered['text']
                     )
@@ -78,7 +94,7 @@ def custom_links(context, obj):
 
         for cl in links:
             try:
-                if rendered := cl.render(link_context):
+                if rendered := render_link(cl):
                     links_rendered.append(
                         GROUP_LINK.format(rendered['link'], rendered['link_target'], rendered['text'])
                     )

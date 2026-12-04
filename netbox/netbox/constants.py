@@ -28,7 +28,7 @@ TEMPLATE_RENDERING_DEFAULT = TEMPLATE_RENDERING_LEGACY
 # Features which render user-authored templates, mapped to the rendering modes each supports
 TEMPLATE_RENDERING_FEATURES = {
     'config_templates': (TEMPLATE_RENDERING_LEGACY,),
-    'custom_links': (TEMPLATE_RENDERING_LEGACY,),
+    'custom_links': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
     'export_templates': (TEMPLATE_RENDERING_LEGACY,),
     'webhooks': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
 }
