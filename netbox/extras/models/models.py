@@ -25,6 +25,7 @@ from extras.models.mixins import RenderTemplateMixin
 from extras.querysets import SharedObjectQuerySet
 from extras.utils import image_upload
 from netbox.config import get_config
+from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
 from netbox.event_rules import get_event_rule_action, get_event_rule_action_choices
 from netbox.events import get_event_type_choices
 from netbox.models import ChangeLoggedModel
@@ -40,7 +41,14 @@ from netbox.models.features import (
 from netbox.models.mixins import OwnerMixin
 from netbox.settings_utils import parse_job_timeout
 from utilities.html import clean_html
-from utilities.jinja2 import JINJA2_TEMPLATE_RE, render_jinja2, sanitize_http_header, validate_jinja2_syntax
+from utilities.jinja2 import (
+    JINJA2_TEMPLATE_RE,
+    RestrictedRenderState,
+    get_template_rendering_mode,
+    render_jinja2,
+    sanitize_http_header,
+    validate_jinja2_syntax,
+)
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.tables import get_table_for_model
@@ -386,7 +394,12 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         ret = {}
         # Expose the `header_safe` filter so template authors can sanitize interpolated values (e.g. user-controlled
         # object data) against HTTP header (CR/LF) injection. See utilities.jinja2.sanitize_http_header.
-        data = render_jinja2(self.additional_headers, context, filters={'header_safe': sanitize_http_header})
+        data = render_jinja2(
+            self.additional_headers,
+            context,
+            filters={'header_safe': sanitize_http_header},
+            restricted=self._get_render_state(),
+        )
         for line in data.splitlines():
             if ':' not in line:
                 continue
@@ -399,14 +412,23 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         Render the body template, if defined. Otherwise, jump the context as a JSON object.
         """
         if self.body_template:
-            return render_jinja2(self.body_template, context)
+            return render_jinja2(self.body_template, context, restricted=self._get_render_state())
         return json.dumps(context, cls=JSONEncoder)
 
     def render_payload_url(self, context):
         """
         Render the payload URL.
         """
-        return render_jinja2(self.payload_url, context)
+        return render_jinja2(self.payload_url, context, restricted=self._get_render_state())
+
+    @staticmethod
+    def _get_render_state():
+        """
+        Return the state for rendering webhook templates in restricted mode, or None if it isn't selected.
+        """
+        if get_template_rendering_mode('webhooks') == TEMPLATE_RENDERING_RESTRICTED:
+            return RestrictedRenderState()
+        return None
 
 
 class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
