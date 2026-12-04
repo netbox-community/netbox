@@ -1311,7 +1311,7 @@ class ObjectRenderConfigView(generic.ObjectView):
         rendered_config = None
         if config_template:
             try:
-                rendered_config = config_template.render(context=context_data)
+                rendered_config = config_template.render(context=context_data, user=request.user)
             except Exception as e:
                 error_message = config_template.format_render_error(e)
 
