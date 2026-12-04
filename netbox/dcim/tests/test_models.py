@@ -11,6 +11,7 @@ from django.db.models import ProtectedError
 from django.db.models.signals import post_save
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
+from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from jinja2 import TemplateSyntaxError
 from jinja2.sandbox import SecurityError
@@ -1730,13 +1731,14 @@ class DeviceRestrictedRenderConfigTestCase(TestCase):
             'interfaces': self.device.interfaces,
             'devices': [self.device],
             'sites': {self.device.site},
+            'banner': mark_safe('Banner'),
         }
         output = self.render(
             '{{ site.slug }} {{ interfaces | map(attribute="name") | join(",") }} {{ devices[0].name }} '
-            '{{ sites[0].slug }}',
+            '{{ sites[0].slug }} {{ banner.upper() }}',
             extra_context=extra_context,
         )
-        self.assertEqual(output, 'site-1 eth0,eth1 Device 1 site-1')
+        self.assertEqual(output, 'site-1 eth0,eth1 Device 1 site-1 BANNER')
 
     def test_extra_context_sliced_queryset(self):
         template_code = '{{ interfaces | map(attribute="name") | join(",") }}'
