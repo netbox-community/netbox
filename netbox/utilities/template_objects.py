@@ -576,5 +576,8 @@ def to_template_data(value, state=None):
         return value.isoformat()
     if value is None or type(value) in (str, int, float, Decimal, bool):
         return value
+    if isinstance(value, str):
+        # A str subclass (e.g. a SafeString) may return itself from str()
+        return str.__str__(value)
     # Anything else (e.g. a lazy translation string) is represented by its string value
     return str(value)
