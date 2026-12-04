@@ -60,8 +60,7 @@ class TestCase(_TestCase):
 
     def assertSnapshotsTaken(self):
         """
-        Context manager asserting that every object updated within a request had snapshot() called on it first,
-        rather than having its pre-change data read back from the database.
+        Assert that updates within a request do not require the database snapshot fallback.
         """
         return self.assertNoLogs('netbox.models.features', level='WARNING')
 
