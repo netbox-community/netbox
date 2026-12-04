@@ -22,6 +22,9 @@ VRF_RD_MAX_LENGTH = 21
 PREFIX_LENGTH_MIN = 1
 PREFIX_LENGTH_MAX = 127  # IPv6
 
+# Caps memory per query in get_first_available_prefix(). The walk usually stops within the first batch.
+FIRST_AVAILABLE_PREFIX_BATCH_SIZE = 2000
+
 
 #
 # IPAddresses
