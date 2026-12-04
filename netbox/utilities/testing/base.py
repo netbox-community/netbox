@@ -58,6 +58,12 @@ class TestCase(_TestCase):
         finally:
             transaction.savepoint_rollback(sid)
 
+    def assertSnapshotsTaken(self):
+        """
+        Assert that updates within a request do not require the database snapshot fallback.
+        """
+        return self.assertNoLogs('netbox.models.features', level='WARNING')
+
     #
     # Permissions management
     #
@@ -148,6 +154,10 @@ class ModelTestCase(TestCase):
     Parent class for TestCases which deal with models.
     """
     model = None
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(self.assertSnapshotsTaken())
 
     def _get_queryset(self):
         """

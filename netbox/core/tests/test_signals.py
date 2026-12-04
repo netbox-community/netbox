@@ -98,7 +98,14 @@ class HandleChangedObjectSignalTestCase(TestCase):
             changed_object_type=ContentType.objects.get_for_model(Site),
             changed_object_id=site.pk,
         ).order_by('-pk')
-        self.assertEqual(ocs.first().action, ObjectChangeActionChoices.ACTION_UPDATE)
+        oc = ocs.first()
+        self.assertEqual(oc.action, ObjectChangeActionChoices.ACTION_UPDATE)
+        self.assertEqual(oc.prechange_data['description'], '')
+        self.assertEqual(oc.postchange_data['description'], 'updated')
+        self.assertEqual(
+            {k: v for k, v in oc.prechange_data.items() if k not in ('description', 'last_updated')},
+            {k: v for k, v in oc.postchange_data.items() if k not in ('description', 'last_updated')},
+        )
 
     def test_update_without_snapshot_records_prechange_from_database(self):
         """An update saved without a snapshot records its pre-change data from the database. Ref: #23617"""
