@@ -7,7 +7,7 @@ from unittest.mock import PropertyMock, patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
-from django.test import tag
+from django.test import override_settings, tag
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.timezone import now
@@ -842,6 +842,20 @@ class ExportTemplateExportFlowTestCase(TestCase):
         # membership rather than line order so the test isn't coupled to Site's natural ordering.
         rendered_names = set(filter(None, response.content.decode().split('\n')))
         self.assertEqual(rendered_names, {'Site A', 'Site B'})
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'restricted'})
+    def test_restricted_export_template_invocation(self):
+        self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')
+        ExportTemplate.objects.filter(name='Sites Export').update(
+            template_code='{% for obj in objects %}{{ obj.name }}\n{% endfor %}{{ user.username }}'
+        )
+        for url in (reverse('dcim:site_list'), reverse('dcim-api:site-list')):
+            with self.subTest(url=url):
+                response = self.client.get(f'{url}?export=Sites Export')
+                self.assertEqual(response.status_code, 200)
+                lines = response.content.decode().split('\n')
+                self.assertEqual(set(lines[:-1]), {'Site A', 'Site B'})
+                self.assertEqual(lines[-1], self.user.username)
 
     def test_export_template_render_error_redirects(self):
         self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')

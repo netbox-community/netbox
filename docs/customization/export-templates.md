@@ -37,6 +37,30 @@ The `as_attachment` attribute of an export template controls its behavior when r
 
 A MIME type and file extension can optionally be defined for each export template. The default MIME type is `text/plain`.
 
+## Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for export templates, they're rendered in a restricted environment which permits access only to plain data, with the following context:
+
+| Variable  | Description |
+|-----------|-------------|
+| `objects` | The exported objects, each holding its REST API representation, in place of `queryset`. Related objects and reverse relations (e.g. `site.devices`) are fetched as they're accessed, limited to those the user is permitted to view. |
+| `user`    | A dictionary holding the `id` and `username` of the user exporting the objects |
+| `query()` | A function which returns the objects matching the given REST API filters (e.g. `query('ipam.ipaddress', parent=prefix.prefix)`), limited to those the user is permitted to view |
+
+Model classes (e.g. `dcim.Site`) aren't available, and each variable provided by a plugin is included only if its value can be serialized to JSON. A stored `finalize` environment parameter is ignored. Content which isn't served as an attachment is sent with a `Content-Security-Policy: sandbox; default-src 'none'` header, as image attachments are. Any scripts it contains don't run, and inline HTML output can't load images, stylesheets, or fonts.
+
+In legacy mode, `objects` and `user` are also provided, so templates can be migrated one at a time before switching modes. Common changes needed when migrating a template:
+
+| Legacy                                                                 | Restricted                                                                     |
+|------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `{% for d in queryset %}`                                              | `{% for d in objects %}`                                                       |
+| `{{ d.cf.foo }}`                                                       | `{{ d.custom_fields.foo }}`                                                    |
+| `{{ d.get_absolute_url() }}`                                           | `{{ d.display_url }}`                                                          |
+| `{{ d.get_status_display() }}`                                         | `{{ d.status.label }}`                                                         |
+| `{{ d.get_config_context() }}`                                         | `{{ d.config_context }}`                                                       |
+| `{{ prefix.get_child_ips().filter(interface__name='Bu1').first() }}`   | `{{ query('ipam.ipaddress', parent=prefix.prefix, interface='Bu1').first() }}` |
+| `{{ prefix.get_child_ranges().first() }}`                              | `{{ query('ipam.iprange', parent=prefix.prefix).first() }}`                    |
+| `{% if prefix.tags.contains(extras.Tag.objects.get(slug='static')) %}` | `{% if 'static' in prefix.tags \| map(attribute='slug') %}`                    |
 
 ## REST API Integration
 
