@@ -30,7 +30,7 @@ TEMPLATE_RENDERING_FEATURES = {
     'config_templates': (TEMPLATE_RENDERING_LEGACY,),
     'custom_links': (TEMPLATE_RENDERING_LEGACY,),
     'export_templates': (TEMPLATE_RENDERING_LEGACY,),
-    'webhooks': (TEMPLATE_RENDERING_LEGACY,),
+    'webhooks': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
 }
 
 # Keys for PostgreSQL advisory locks. These are arbitrary bigints used by the advisory_lock

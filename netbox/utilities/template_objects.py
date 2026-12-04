@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from copy import deepcopy
+from datetime import date, time
 from decimal import Decimal
 from importlib import import_module
 from types import SimpleNamespace
@@ -34,6 +35,7 @@ __all__ = (
     'get_template_object',
     'get_template_objects',
     'template_json_default',
+    'to_plain_data',
 )
 
 # The number of objects a TemplateObjectList loads at a time
@@ -537,17 +539,19 @@ def _load_objects(queryset, pks, state, cache=False):
 
 
 def _serialize(serializer_class, instance, many=False):
-    return _to_plain_data(serializer_class(instance, many=many, context={'request': None}).data)
+    return to_plain_data(serializer_class(instance, many=many, context={'request': None}).data)
 
 
-def _to_plain_data(value):
+def to_plain_data(value):
     """
-    Convert serializer output to plain dicts, lists, strings, numbers, booleans, and None.
+    Convert serializer output to plain dicts, lists, strings, numbers, booleans, and None, for rendering.
     """
     if isinstance(value, dict):
-        return {key: _to_plain_data(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_to_plain_data(item) for item in value]
+        return {key: to_plain_data(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [to_plain_data(item) for item in value]
+    if isinstance(value, (date, time)):
+        return value.isoformat()
     if value is None or type(value) in (str, int, float, Decimal, bool):
         return value
     # Anything else (e.g. a lazy translation string) is represented by its string value

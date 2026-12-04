@@ -443,7 +443,7 @@ TEMPLATE_RENDERING = {
 | Config templates | `config_templates` | No |
 | Custom links | `custom_links` | No |
 | Export templates | `export_templates` | No |
-| Webhooks | `webhooks` | No |
+| Webhooks | `webhooks` | Yes |
 
 NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
 

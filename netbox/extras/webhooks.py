@@ -1,16 +1,21 @@
 import hashlib
 import hmac
+import json
 import logging
 
 import requests
 from django.conf import settings
 from django_rq import job
 from jinja2.exceptions import TemplateError
+from rest_framework.utils.encoders import JSONEncoder
 
+from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
 from netbox.registry import registry
 from netbox.settings_utils import parse_job_timeout
+from utilities.jinja2 import get_template_rendering_mode
 from utilities.proxy import resolve_proxies
 from utilities.request import get_safe_request_context
+from utilities.template_objects import to_plain_data
 
 from .constants import WEBHOOK_EVENT_TYPES
 
@@ -68,16 +73,28 @@ def send_webhook(
         context['object_change_ids'] = object_change_ids
 
     # Add any additional context from plugins
+    restricted = get_template_rendering_mode('webhooks') == TEMPLATE_RENDERING_RESTRICTED
     callback_data = {}
     for callback in registry['webhook_callbacks']:
         try:
             if ret := callback(object_type, event_type, data, request):
+                if restricted:
+                    # Reduce the data to plain values, as for the default request body
+                    try:
+                        ret = json.loads(json.dumps(ret, cls=JSONEncoder))
+                    except (TypeError, ValueError) as e:
+                        logger.warning(f"Omitting data from callback {callback}, which can't be serialized: {e}")
+                        continue
                 callback_data.update(**ret)
         except Exception as e:
             logger.warning(f"Caught exception when processing callback {callback}: {e}")
             pass
     if callback_data:
         context['context'] = callback_data
+
+    # Restricted rendering permits access only to plain data (e.g. not lazy translation strings or QueryDicts)
+    if restricted:
+        context = to_plain_data(context)
 
     # Build the headers for the HTTP request
     headers = {
@@ -96,8 +113,14 @@ def send_webhook(
         logger.error(f"Error rendering request body for webhook {webhook}: {e}")
         raise e
 
+    # Render the payload URL
+    try:
+        url = webhook.render_payload_url(context)
+    except TemplateError as e:
+        logger.error(f"Error rendering payload URL for webhook {webhook}: {e}")
+        raise e
+
     # Prepare the HTTP request
-    url = webhook.render_payload_url(context)
     params = {
         'method': webhook.http_method,
         'url': url,
