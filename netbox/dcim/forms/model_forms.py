@@ -1781,6 +1781,10 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
             name=_('Component Assignment')
         )
     )
+    component_fields = (
+        'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
+        'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate',
+    )
 
     class Meta:
         model = InventoryItemTemplate
@@ -1817,18 +1821,28 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
         super().clean()
 
         # Handle object assignment
-        selected_objects = [
-            field for field in (
-                'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
-                'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate'
-            ) if self.cleaned_data[field]
-        ]
+        selected_objects = [field for field in self.component_fields if self.cleaned_data[field]]
         if len(selected_objects) > 1:
             raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
         if selected_objects:
             self.instance.component = self.cleaned_data[selected_objects[0]]
         else:
             self.instance.component = None
+
+    def _update_errors(self, errors):
+        """
+        Report a component on another device type against its selector, as the device type can't be changed
+        when editing.
+        """
+        selected = [field for field in self.component_fields if self.cleaned_data.get(field)]
+        if len(selected) == 1 and hasattr(errors, 'error_dict'):
+            remapped = {}
+            for field, error_list in errors.error_dict.items():
+                for error in error_list:
+                    key = selected[0] if error.code == 'component_device_type' else field
+                    remapped.setdefault(key, []).append(error)
+            errors = forms.ValidationError(remapped)
+        super()._update_errors(errors)
 
 
 #
