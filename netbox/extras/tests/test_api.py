@@ -397,6 +397,21 @@ class CustomFieldTestCase(APIViewTestCases.APIViewTestCase):
         for cf in custom_fields:
             cf.object_types.add(site_ct)
 
+    def test_create_with_unsupported_related_object_type(self):
+        self.add_permissions('extras.add_customfield')
+
+        for object_type in ('core.configrevision', 'extras.dashboard'):
+            with self.subTest(object_type=object_type):
+                data = {
+                    'object_types': ['dcim.site'],
+                    'name': 'object_field',
+                    'type': 'object',
+                    'related_object_type': object_type,
+                }
+                response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('related_object_type', response.data)
+
 
 class CustomFieldChoiceSetTestCase(APIViewTestCases.APIViewTestCase):
     model = CustomFieldChoiceSet

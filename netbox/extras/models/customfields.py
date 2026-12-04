@@ -19,6 +19,7 @@ from jsonschema.exceptions import ValidationError as JSONValidationError
 
 from core.models import ObjectType
 from extras.choices import *
+from extras.constants import CUSTOMFIELD_UNSUPPORTED_RELATED_MODELS
 from extras.data import CHOICE_SETS
 from extras.fields import ChoiceSetField
 from netbox.constants import ADVISORY_LOCK_KEYS
@@ -831,6 +832,17 @@ class CustomField(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMo
                             "scalars."
                         ).format(attr=attr)
                     })
+
+    @property
+    def has_unsupported_related_model(self):
+        """
+        Return True if the field references a model which custom fields don't support. (Such fields may have been
+        created before the restriction was introduced.)
+        """
+        return (
+            self.related_object_type is not None and
+            self.related_object_type.natural_key() in CUSTOMFIELD_UNSUPPORTED_RELATED_MODELS
+        )
 
     def serialize(self, value):
         """

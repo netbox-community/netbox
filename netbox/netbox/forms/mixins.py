@@ -66,10 +66,10 @@ class CustomFieldsMixin:
         return ObjectType.objects.get_for_model(self.model)
 
     def _get_custom_fields(self, content_type):
-        # Return only custom fields that are not hidden from the UI
+        # Return only custom fields that are not hidden from the UI, omitting any which reference an unsupported model
         return [
             cf for cf in CustomField.objects.get_for_model(content_type.model_class())
-            if cf.ui_editable != CustomFieldUIEditableChoices.HIDDEN
+            if cf.ui_editable != CustomFieldUIEditableChoices.HIDDEN and not cf.has_unsupported_related_model
         ]
 
     def _get_form_field(self, customfield):

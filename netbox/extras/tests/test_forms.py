@@ -7,20 +7,21 @@ from django.test import TestCase
 
 from core.choices import ManagedFileRootPathChoices
 from core.events import OBJECT_CREATED
-from core.models import DataSource, ObjectType
+from core.models import ConfigRevision, DataSource, ObjectType
 from dcim.forms import SiteForm
 from dcim.forms.filtersets import PowerOutletFilterForm
 from dcim.models import Site
 from extras.choices import CustomFieldTypeChoices, EventRuleActionChoices
 from extras.forms import SavedFilterForm, TableConfigBulkEditForm, TableConfigForm
 from extras.forms.bulk_edit import EventRuleBulkEditForm
-from extras.forms.bulk_import import EventRuleImportForm
+from extras.forms.bulk_import import CustomFieldImportForm, EventRuleImportForm
 from extras.forms.filtersets import EventRuleFilterForm
-from extras.forms.model_forms import CustomFieldChoiceSetForm, EventRuleForm, TagForm
+from extras.forms.model_forms import CustomFieldChoiceSetForm, CustomFieldForm, EventRuleForm, TagForm
 from extras.forms.scripts import ScriptFileForm
 from extras.models import (
     CustomField,
     CustomFieldChoiceSet,
+    Dashboard,
     EventRule,
     NotificationGroup,
     Script,
@@ -114,6 +115,14 @@ class CustomFieldModelFormTestCase(TestCase):
         for field_type, _ in CustomFieldTypeChoices.CHOICES:
             self.assertIn(field_type, instance.custom_field_data)
             self.assertIsNone(instance.custom_field_data[field_type])
+
+    def test_related_object_type_excludes_unsupported_models(self):
+        for form_class in (CustomFieldForm, CustomFieldImportForm):
+            with self.subTest(form=form_class.__name__):
+                queryset = form_class.base_fields['related_object_type'].queryset
+                self.assertIn(ObjectType.objects.get_for_model(Site), queryset)
+                for model in (ConfigRevision, Dashboard):
+                    self.assertNotIn(ObjectType.objects.get_for_model(model), queryset)
 
 
 class CustomFieldChoiceSetFormTestCase(TestCase):
