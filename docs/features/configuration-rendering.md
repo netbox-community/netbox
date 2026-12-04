@@ -39,11 +39,36 @@ When rendered for a specific NetBox device, the template's `device` variable wil
 
 ### Context Data
 
-The object for which the configuration is being rendered is made available as template context as `device` or `virtualmachine` for devices and virtual machines, respectively. Additionally, NetBox model classes can be accessed by the app or plugin in which they reside. For example:
+The object for which the configuration is being rendered is made available as template context as `device` or `virtualmachine` for devices and virtual machines, respectively. The object's [config context](./context-data.md) data is merged into the top level of the context, along with any data passed when rendering through the REST API.
+
+#### Legacy Rendering
+
+By default, `device` and `virtualmachine` are live object instances, and NetBox model classes can be accessed by the app or plugin in which they reside. For example:
 
 ```
 There are {{ dcim.Site.objects.count() }} sites.
 ```
+
+#### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, templates are rendered in a restricted environment which permits access only to plain data:
+
+* `device` and `virtualmachine` hold the object's REST API representation. Related objects and reverse relations (e.g. `device.interfaces`) are fetched as they're accessed, limited to those the requesting user is permitted to view.
+* Config context data and REST API request data are unchanged.
+* Model classes aren't available. Use the `query()` function instead, which returns the objects matching the given REST API filters, limited to those the user is permitted to view. For example:
+
+```
+There are {{ query('dcim.site').count() }} sites.
+```
+
+Each variable provided by a plugin is included only if its value can be serialized to JSON, and a stored `finalize` environment parameter is ignored. Common changes needed when migrating a template:
+
+| Legacy                                   | Restricted                                        |
+|------------------------------------------|---------------------------------------------------|
+| `{% for i in device.interfaces.all() %}` | Unchanged (or `{% for i in device.interfaces %}`) |
+| `{{ device.cf.foo }}`                    | `{{ device.custom_fields.foo }}`                  |
+| `{{ device.get_status_display() }}`      | `{{ device.status.label }}`                       |
+| `{{ dcim.Site.objects.count() }}`        | `{{ query('dcim.site').count() }}`                |
 
 ## Rendering Templates
 

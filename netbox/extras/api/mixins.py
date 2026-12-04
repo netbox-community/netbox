@@ -61,7 +61,7 @@ class ConfigTemplateRenderMixin:
     """
     def render_configtemplate(self, request, configtemplate, context):
         try:
-            output = configtemplate.render(context=context)
+            output = configtemplate.render(context=context, user=request.user)
         except Exception as e:
             detail = configtemplate.format_render_error(e)
             if request.accepted_renderer.format == 'txt':

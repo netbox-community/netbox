@@ -9,6 +9,7 @@ from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
+from django.db import models
 from django.utils.datastructures import MultiValueDict
 from jinja2.exceptions import TemplateRuntimeError
 
@@ -35,7 +36,7 @@ __all__ = (
     'get_template_object',
     'get_template_objects',
     'template_json_default',
-    'to_plain_data',
+    'to_template_data',
 )
 
 # The number of objects a TemplateObjectList loads at a time
@@ -67,11 +68,17 @@ def get_template_object(instance, state):
 def get_template_objects(queryset, state):
     """
     Return a lazy TemplateObjectList representing the objects in the given queryset which the rendering user is
-    permitted to view.
+    permitted to view. A sliced queryset is represented by the same slice of those objects.
     """
     _check_state(state)
     if _get_serializer_class(queryset.model) is None or not hasattr(queryset, 'restrict'):
         raise ValueError(f"{queryset.model._meta.label} does not support restricted rendering.")
+    if queryset.query.is_sliced:
+        # A sliced queryset (e.g. interfaces[:5]) can't be restricted, so take the same slice of the permitted objects
+        start, stop = queryset.query.low_mark, queryset.query.high_mark
+        queryset = queryset.all()
+        queryset.query.clear_limits()
+        return TemplateObjectList(queryset, state)[start:stop]
     return TemplateObjectList(queryset, state)
 
 
@@ -542,20 +549,35 @@ def _load_objects(model, pks, state, cache=False):
 
 
 def _serialize(serializer_class, instance, many=False):
-    return to_plain_data(serializer_class(instance, many=many, context={'request': None}).data)
+    return to_template_data(serializer_class(instance, many=many, context={'request': None}).data)
 
 
-def to_plain_data(value):
+def to_template_data(value, state=None):
     """
-    Convert serializer output to plain dicts, lists, strings, numbers, booleans, and None, for rendering.
+    Convert a value for restricted rendering to plain dicts, lists, strings, numbers, booleans, and None. Given a
+    render state, model instances are represented by TemplateObjects, and querysets and related managers by
+    TemplateObjectLists.
     """
+    if isinstance(value, (TemplateObject, TemplateObjectList)):
+        return value
+    if state is not None:
+        if isinstance(value, models.Model):
+            return get_template_object(value, state)
+        if isinstance(value, models.Manager):
+            # A related manager (e.g. device.interfaces) is represented by its objects
+            value = value.all()
+        if isinstance(value, models.QuerySet):
+            return get_template_objects(value, state)
     if isinstance(value, dict):
-        return {key: to_plain_data(item) for key, item in value.items()}
+        return {key: to_template_data(item, state) for key, item in value.items()}
     if isinstance(value, (list, tuple, set, frozenset)):
-        return [to_plain_data(item) for item in value]
+        return [to_template_data(item, state) for item in value]
     if isinstance(value, (date, time)):
         return value.isoformat()
     if value is None or type(value) in (str, int, float, Decimal, bool):
         return value
+    if isinstance(value, str):
+        # A str subclass (e.g. a SafeString) may return itself from str()
+        return str.__str__(value)
     # Anything else (e.g. a lazy translation string) is represented by its string value
     return str(value)

@@ -21,6 +21,7 @@ from netbox.models.features import CloningMixin, CustomLinksMixin, ExportTemplat
 from netbox.models.mixins import OwnerMixin
 from utilities.data import deepmerge
 from utilities.jsonschema import validate_schema
+from utilities.template_objects import to_template_data
 
 __all__ = (
     'ConfigContext',
@@ -452,6 +453,8 @@ class ConfigTemplate(
         )
     )
 
+    template_rendering_feature = 'config_templates'
+
     class Meta:
         ordering = ('name',)
         indexes = (
@@ -472,6 +475,15 @@ class ConfigTemplate(
         """
         self.template_code = self.validate_synced_value('template_code', self.data_file.data_as_string)
     sync_data.alters_data = True
+
+    def get_restricted_context(self, state, context=None, queryset=None):
+        """
+        In restricted mode, objects in the context (e.g. the device being rendered) are represented by TemplateObjects,
+        and everything else (e.g. config context data) by plain data. The caller is responsible for ensuring that the
+        user is permitted to view the objects.
+        """
+        context = to_template_data(context or {}, state)
+        return super().get_restricted_context(state, context=context, queryset=queryset)
 
     def get_environment_params(self, restricted=False):
         """
