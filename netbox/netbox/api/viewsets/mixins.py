@@ -433,7 +433,7 @@ class ExportTemplatesMixin:
             if et is None:
                 raise Http404
             queryset = self.filter_queryset(self.get_queryset())
-            return et.render_to_response(queryset=queryset)
+            return et.render_to_response(queryset=queryset, user=request.user)
 
         return super().list(request, *args, **kwargs)
 

@@ -18,6 +18,7 @@ from django.forms import ValidationError
 from django.test import TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from jinja2 import DebugUndefined, StrictUndefined, TemplateError, TemplateSyntaxError, UndefinedError
+from jinja2.sandbox import SecurityError
 from PIL import Image
 from rq.queue import Queue
 
@@ -39,6 +40,7 @@ from extras.models import (
 )
 from extras.models.mixins import RenderTemplateMixin
 from tenancy.models import Tenant, TenantGroup
+from users.models import User
 from utilities.exceptions import AbortRequest
 from utilities.jinja2 import env_filter, render_jinja2, sanitize_http_header
 from utilities.tables import get_table_for_model
@@ -1625,6 +1627,102 @@ class ExportTemplateRenderTestCase(TestCase):
         self.assertEqual(response['Content-Type'], DEFAULT_MIME_TYPE)
         self.assertEqual(response['Content-Disposition'], 'attachment; filename="netbox_sites.txt"')
         self.assertEqual(response.content.decode(), 'Site A\nSite B\nSite C\n')
+
+
+@override_settings(TEMPLATE_RENDERING={'export_templates': 'restricted'})
+class ExportTemplateRestrictedRenderTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        tenant = Tenant.objects.create(name='Tenant 1', slug='tenant-1')
+        Site.objects.bulk_create([
+            Site(name='Site A', slug='site-a', tenant=tenant),
+            Site(name='Site B', slug='site-b'),
+        ])
+        cls.user = User.objects.create_user(username='admin', is_superuser=True)
+
+    def render(self, template_code, **kwargs):
+        t = ExportTemplate(name='sites', template_code=template_code, **kwargs)
+        return t.render(queryset=Site.objects.order_by('name'), user=self.user)
+
+    def test_context(self):
+        cases = (
+            ('{% for s in objects %}{{ s.name }}:{{ s.tenant.name }} {% endfor %}', 'Site A:Tenant 1 Site B: '),
+            ('{{ objects | length }} {{ user.username }}', '2 admin'),
+            ('{{ query("tenancy.tenant").first().slug }}', 'tenant-1'),
+            ('{{ dummy_plugin_var }}', 'hello_from_dummy'),
+            ('{{ queryset is defined }} {{ dcim is defined }}', 'False False'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    def test_restricted_access(self):
+        with self.assertRaises(SecurityError):
+            self.render('{{ objects._queryset }}')
+
+    @patch('extras.models.mixins._plugin_context_warned', set())
+    def test_plugin_context_must_be_serializable(self):
+        plugin_context = {'site': Site(), 'name': 'x'}
+        with patch('netbox.tests.dummy_plugin.DummyPluginConfig.get_jinja_context', return_value=plugin_context):
+            with self.assertLogs('extras.models.mixins', level='WARNING') as logs:
+                # Only the value which can't be serialized is omitted
+                self.assertEqual(self.render('{{ site is defined }} {{ name }}'), 'False x')
+            self.assertIn("which can't be serialized: site", logs.output[0])
+            # The omission is logged only once
+            with self.assertNoLogs('extras.models.mixins', level='WARNING'):
+                self.render('{{ name }}')
+
+    def test_plugin_context_not_a_dict(self):
+        with (
+            patch('netbox.tests.dummy_plugin.DummyPluginConfig.get_jinja_context', return_value='not_a_dict'),
+            self.assertLogs('extras.models.mixins', level='ERROR'),
+        ):
+            self.assertEqual(self.render('{{ objects | length }}'), '2')
+
+    def test_finalize_is_ignored(self):
+        t = ExportTemplate.objects.create(name='sites', template_code='{{ 1 }}')
+        ExportTemplate.objects.filter(pk=t.pk).update(environment_params={'finalize': 'builtins.repr'})
+        t.refresh_from_db()
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            self.assertEqual(t.render(user=self.user), '1')
+
+    def test_requires_user(self):
+        t = ExportTemplate(name='sites', template_code='{{ objects | length }}')
+        with self.assertRaises(ValueError):
+            t.render(queryset=Site.objects.all())
+
+    def test_inline_output_is_sandboxed(self):
+        t = ExportTemplate(name='sites', template_code='<p>{{ objects | length }}</p>', as_attachment=False)
+        response = t.render_to_response(queryset=Site.objects.all(), user=self.user)
+        self.assertEqual(response['Content-Security-Policy'], "sandbox; default-src 'none'")
+        t.as_attachment = True
+        response = t.render_to_response(queryset=Site.objects.all(), user=self.user)
+        self.assertNotIn('Content-Security-Policy', response)
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'legacy'})
+    def test_legacy_context(self):
+        output = self.render(
+            '{% for s in queryset %}{{ s.name }} {% endfor %}{% for s in objects %}{{ s.tenant.slug }} {% endfor %}'
+            '{{ user.username }}'
+        )
+        self.assertEqual(output, 'Site A Site B tenant-1  admin')
+        t = ExportTemplate(name='sites', template_code='<p></p>', as_attachment=False)
+        self.assertNotIn('Content-Security-Policy', t.render_to_response(queryset=Site.objects.all()))
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'legacy'})
+    def test_legacy_context_without_objects_support(self):
+        # A model which restricted rendering doesn't support still renders in legacy mode, without objects
+        t = ExportTemplate(name='types', template_code='{{ queryset | length }} {{ objects is defined }}')
+        queryset = ContentType.objects.filter(app_label='dcim', model='site')
+        self.assertEqual(t.render(queryset=queryset, user=self.user), '1 False')
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'legacy'})
+    def test_legacy_context_names_in_use(self):
+        t = ExportTemplate(name='sites', template_code='{{ user }} {{ objects }}')
+        output = t.render(context={'user': 'u', 'objects': 'o'}, queryset=Site.objects.all(), user=self.user)
+        self.assertEqual(output, 'u o')
 
 
 class ExportTemplateStoredOnlyFinalizeTestCase(TestCase):
