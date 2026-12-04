@@ -2,9 +2,12 @@ import datetime
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.db.backends.postgresql.psycopg_any import NumericRange
 from django.test import RequestFactory, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django_tables2.data import TableQuerysetData
 from netaddr import IPNetwork
 
 from core.choices import ObjectChangeActionChoices
@@ -12,11 +15,12 @@ from core.models import ObjectChange, ObjectType
 from dcim.constants import InterfaceTypeChoices
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Region, Site
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField, SavedFilter
+from extras.models import CustomField, SavedFilter, TableConfig
 from ipam import filtersets
 from ipam.choices import *
 from ipam.models import *
-from ipam.utils import AvailableIPSpace
+from ipam.tables import PrefixTable
+from ipam.utils import AvailableIPSpace, get_requested_prefixes
 from ipam.views import AggregatePrefixesView, PrefixPrefixesView
 from netbox.choices import CSVDelimiterChoices, ImportFormatChoices
 from tenancy.models import Tenant
@@ -1909,7 +1913,7 @@ description: Test Site-Specific VLAN
 
 class ChildPrefixTabTestCase(TestCase):
     """
-    Pin the rows, order and pagination of the aggregate and prefix child prefix tabs.
+    The child prefix tabs' paths may differ in cost only, so pin their rows, order and pagination.
     """
 
     @classmethod
@@ -2020,7 +2024,7 @@ class ChildPrefixTabTestCase(TestCase):
     def test_sorted_by_column(self):
         for url, n in self.tabs():
             rows = {row[2]: row for row in self.expected_rows(n, show_available=False)}
-            # Equal prefixes keep their unsorted order (a, b1, b2)
+            # Equal prefixes keep their default order (global first, then pk)
             expected = [rows[key] for key in ('f', 'd', 'e', 'c', 'a', 'b1', 'b2')]
             with self.subTest(url=url):
                 self.assertEqual(self.get_rows(url, show_available='false', sort='-prefix'), expected)
@@ -2033,6 +2037,118 @@ class ChildPrefixTabTestCase(TestCase):
                     self.get_rows(url, sort='', show_available='false'),
                     self.expected_rows(n, show_available=False),
                 )
+
+    def test_table_config_ordering(self):
+        table_config = TableConfig.objects.create(
+            name='Prefixes by prefix, descending',
+            object_type=ObjectType.objects.get_for_model(Prefix),
+            table='PrefixTable',
+            columns=['prefix', 'status'],
+            ordering=['-prefix'],
+        )
+        for url, n in self.tabs():
+            rows = {row[2]: row for row in self.expected_rows(n, show_available=False)}
+            with self.subTest(url=url, show_available=False):
+                self.user.config.clear('tables.PrefixTable.ordering', commit=True)
+                self.assertEqual(
+                    self.get_rows(url, tableconfig_id=table_config.pk, show_available='false'),
+                    [rows[key] for key in ('f', 'd', 'e', 'c', 'a', 'b1', 'b2')],
+                )
+            with self.subTest(url=url, show_available=True):
+                self.user.config.clear('tables.PrefixTable.ordering', commit=True)
+                all_rows = self.get_rows(url, tableconfig_id=table_config.pk)
+                self.assertEqual(all_rows[0], rows['f'])
+                self.assertEqual(len(all_rows), len(self.expected_rows(n)))
+
+    def test_saved_empty_ordering(self):
+        self.user.config.set('tables.PrefixTable.ordering', [], commit=True)
+        for url, n in self.tabs():
+            with self.subTest(url=url):
+                self.assertEqual(self.get_rows(url), self.expected_rows(n))
+                self.assertEqual(
+                    self.get_rows(url, show_available='false'),
+                    self.expected_rows(n, show_available=False),
+                )
+
+    def test_same_network_different_masks(self):
+        # Python and PostgreSQL must agree on order when only the mask length differs (shorter mask first)
+        parent = Prefix.objects.create(prefix=IPNetwork('10.2.0.0/16'), status=PrefixStatusChoices.STATUS_CONTAINER)
+        Prefix.objects.bulk_create((
+            Prefix(prefix=IPNetwork('10.2.0.0/26'), description='h26'),
+            Prefix(prefix=IPNetwork('10.2.0.0/24'), description='h24'),
+            Prefix(prefix=IPNetwork('10.2.0.0/25'), description='h25'),
+        ))
+        url = reverse('ipam:prefix_prefixes', kwargs={'pk': parent.pk})
+        expected = [('10.2.0.0/24', None, 'h24'), ('10.2.0.0/25', None, 'h25'), ('10.2.0.0/26', None, 'h26')]
+
+        self.assertEqual(self.get_rows(url, show_available='false'), expected)
+        self.assertEqual(self.get_rows(url)[:3], expected)
+
+    def test_table_meta_ordering(self):
+        for url, n in self.tabs():
+            rows = {row[2]: row for row in self.expected_rows(n, show_available=False)}
+            with self.subTest(url=url), patch.object(PrefixTable._meta, 'order_by', ('-prefix',)):
+                self.assertEqual(
+                    self.get_rows(url, show_available='false'),
+                    [rows[key] for key in ('f', 'd', 'e', 'c', 'a', 'b1', 'b2')],
+                )
+                all_rows = self.get_rows(url)
+                self.assertEqual(all_rows[0], rows['f'])
+                self.assertEqual(len(all_rows), len(self.expected_rows(n)))
+
+    def test_low_ipv6_parent(self):
+        parent = Prefix.objects.create(prefix=IPNetwork('::/64'), status=PrefixStatusChoices.STATUS_CONTAINER)
+        Prefix.objects.create(prefix=IPNetwork('::1:0:0/96'), description='g')
+        url = reverse('ipam:prefix_prefixes', kwargs={'pk': parent.pk})
+
+        rows = self.get_rows(url, per_page=5)
+        self.assertEqual(rows[:3], [
+            ('::/96', None, 'available'),
+            ('::1:0:0/96', None, 'g'),
+            ('::2:0:0/95', None, 'available'),
+        ])
+
+    def test_missed_ordering_source_still_sorts(self):
+        # If table_will_sort() misses a source, the lazy rows must sort like the full list, not fail
+        for url, n in self.tabs():
+            with self.subTest(url=url):
+                expected = self.get_rows(url, sort='-prefix')
+                with patch('ipam.views.table_will_sort', return_value=False):
+                    self.assertEqual(self.get_rows(url, sort='-prefix'), expected)
+
+    def test_prefix_deleted_before_page_loads(self):
+        data = get_requested_prefixes(self.aggregate.prefix, self.aggregate.get_child_prefixes())
+        Prefix.objects.get(prefix=IPNetwork('10.0.0.128/25')).delete()
+
+        # A deleted prefix keeps its slot as free space, so pages stay full and the count stays right
+        rows = [(str(p.prefix), p.description if p.pk else 'available') for p in data[0:5]]
+        self.assertEqual(rows, [
+            ('10.0.0.0/24', 'a'), ('10.0.0.0/24', 'b1'), ('10.0.0.0/24', 'b2'),
+            ('10.0.0.128/25', 'available'), ('10.0.1.0/24', 'e'),
+        ])
+        self.assertIsNone(data[3].pk)
+        self.assertEqual(str(data[3].prefix), '10.0.0.128/25')
+
+    def test_show_assigned_paginates_in_database(self):
+        for url, n in self.tabs():
+            with self.subTest(url=url):
+                response = self.client.get(url, {'show_available': 'false'})
+                self.assertIsInstance(response.context['table'].data, TableQuerysetData)
+                # The queryset's own ordering must not show up as a sorted column
+                self.assertFalse(response.context['table'].order_by)
+
+    def test_show_all_loads_full_rows_for_page_only(self):
+        for url, n in self.tabs():
+            with self.subTest(url=url), CaptureQueriesContext(connection) as queries:
+                self.get_rows(url, per_page=5, page=2)
+            # Full child rows: every column, filtered to the parent's network
+            full_row_queries = [
+                q['sql'] for q in queries.captured_queries
+                if q['sql'].startswith('SELECT') and '"ipam_prefix"."description"' in q['sql'] and '<<' in q['sql']
+            ]
+            self.assertTrue(full_row_queries)
+            for sql in full_row_queries:
+                self.assertIn('"ipam_prefix"."id" IN', sql)
 
     def test_first_available_prefix(self):
         # A global container prefix considers only global children, so 10.1.1.0/24 (VRF B) counts as free
