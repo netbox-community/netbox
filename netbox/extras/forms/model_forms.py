@@ -10,7 +10,7 @@ from core.forms.mixins import SyncedDataMixin
 from core.models import ObjectType
 from dcim.models import DeviceRole, DeviceType, Location, Platform, Region, Site, SiteGroup
 from extras.choices import *
-from extras.constants import IMAGE_ATTACHMENT_IMAGE_FORMATS
+from extras.constants import CUSTOMFIELD_RELATED_OBJECT_TYPES, IMAGE_ATTACHMENT_IMAGE_FORMATS
 from extras.models import *
 from netbox.event_rules import get_event_rule_action, get_event_rule_action_choices
 from netbox.events import get_event_type_choices
@@ -96,7 +96,7 @@ class CustomFieldForm(ChangelogMessageMixin, OwnerMixin, forms.ModelForm):
     )
     related_object_type = ContentTypeChoiceField(
         label=_('Related object type'),
-        queryset=ObjectType.objects.public(),
+        queryset=ObjectType.objects.filter(CUSTOMFIELD_RELATED_OBJECT_TYPES),
         help_text=_("Type of the related object (for object/multi-object fields only)")
     )
     related_object_filter = JSONField(

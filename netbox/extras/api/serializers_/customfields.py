@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from core.models import ObjectType
 from extras.choices import *
+from extras.constants import CUSTOMFIELD_RELATED_OBJECT_TYPES
 from extras.models import CustomField, CustomFieldChoiceSet
 from netbox.api.fields import ChoiceField, ContentTypeField
 from netbox.api.serializers import ChangeLogMessageSerializer, ValidatedModelSerializer
@@ -50,7 +51,7 @@ class CustomFieldSerializer(OwnerMixin, ChangeLogMessageSerializer, ValidatedMod
     )
     type = ChoiceField(choices=CustomFieldTypeChoices)
     related_object_type = ContentTypeField(
-        queryset=ObjectType.objects.all(),
+        queryset=ObjectType.objects.filter(CUSTOMFIELD_RELATED_OBJECT_TYPES),
         required=False,
         allow_null=True
     )

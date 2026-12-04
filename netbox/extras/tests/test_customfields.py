@@ -17,7 +17,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from core.choices import ObjectChangeActionChoices
-from core.models import Job, ObjectChange, ObjectType
+from core.models import ConfigRevision, Job, ObjectChange, ObjectType
 from dcim.choices import InterfaceTypeChoices
 from dcim.filtersets import SiteFilterSet
 from dcim.forms import SiteImportForm
@@ -33,7 +33,7 @@ from extras.jobs import (
     provision_custom_field,
     purge_custom_field,
 )
-from extras.models import CustomField, CustomFieldChoiceSet, ImageAttachment, JournalEntry, Tag
+from extras.models import CustomField, CustomFieldChoiceSet, Dashboard, ImageAttachment, JournalEntry, Tag
 from ipam.api.serializers import VLANSerializer
 from ipam.models import VLAN, Service, ServiceTemplate
 from netbox.choices import CSVDelimiterChoices, ImportFormatChoices
@@ -1708,6 +1708,46 @@ class CustomFieldAPITestCase(APITestCase):
             {'Site 1': None, 'Site 2': None, 'Site 3': None},
         )
 
+    def test_object_fields_with_unsupported_related_models(self):
+        """
+        Existing fields which reference an unsupported model return null and reject new values.
+        """
+        site = Site.objects.first()
+        custom_field_data = {}
+        for target in (ConfigRevision.objects.create(data={}), Dashboard.objects.create(user=self.user)):
+            for field_type, value in (
+                (CustomFieldTypeChoices.TYPE_OBJECT, target.pk),
+                (CustomFieldTypeChoices.TYPE_MULTIOBJECT, [target.pk]),
+            ):
+                cf = CustomField.objects.create(
+                    name=f'{field_type}_{target._meta.model_name}',
+                    type=field_type,
+                    related_object_type=ObjectType.objects.get_for_model(target),
+                )
+                cf.object_types.set([ObjectType.objects.get_for_model(Site)])
+                custom_field_data[cf.name] = value
+        site.custom_field_data.update(custom_field_data)
+        site.save()
+        self.add_permissions('dcim.view_site', 'dcim.change_site')
+        detail_url = reverse('dcim-api:site-detail', kwargs={'pk': site.pk})
+
+        response = self.client.get(detail_url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        for name in custom_field_data:
+            self.assertIsNone(response.data['custom_fields'][name])
+
+        response = self.client.get(reverse('dcim-api:site-list'), {'id': site.pk}, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        for name in custom_field_data:
+            self.assertIsNone(response.data['results'][0]['custom_fields'][name])
+
+        for name, value in custom_field_data.items():
+            with self.subTest(field=name):
+                response = self.client.patch(
+                    detail_url, {'custom_fields': {name: value}}, format='json', **self.header
+                )
+                self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+
     def test_get_object_selection_field_representation(self):
         """
         Selection custom fields are rendered as an object exposing both the stored value and its
@@ -2674,6 +2714,45 @@ class CustomFieldImportTestCase(TestCase):
         form = SiteImportForm(data=form_data)
         self.assertFalse(form.is_valid())
         self.assertIn('cf_select', form.errors)
+
+
+class UnsupportedRelatedModelViewTestCase(TestCase):
+    """
+    Existing fields which reference an unsupported model are omitted from the UI forms of their objects.
+    """
+    user_permissions = ('dcim.view_site', 'dcim.change_site')
+
+    def test_views(self):
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        custom_field_data = {}
+        for target in (ConfigRevision.objects.create(data={}), Dashboard.objects.create(user=self.user)):
+            cf = CustomField.objects.create(
+                name=f'object_{target._meta.model_name}',
+                type=CustomFieldTypeChoices.TYPE_OBJECT,
+                related_object_type=ObjectType.objects.get_for_model(target),
+            )
+            cf.object_types.set([ObjectType.objects.get_for_model(Site)])
+            custom_field_data[cf.name] = target.pk
+        site.custom_field_data.update(custom_field_data)
+        site.save()
+        edit_url = reverse('dcim:site_edit', kwargs={'pk': site.pk})
+
+        response = self.client.get(edit_url)
+        self.assertHttpStatus(response, 200)
+        for name in custom_field_data:
+            self.assertNotIn(f'cf_{name}', response.context['form'].fields)
+        self.assertHttpStatus(self.client.get(site.get_absolute_url()), 200)
+        self.assertHttpStatus(self.client.get(reverse('dcim:site_list')), 200)
+        data = {'pk': [site.pk], '_edit': ''}
+        self.assertHttpStatus(self.client.post(reverse('dcim:site_bulk_edit'), data), 200)
+
+        # Saving the object leaves the existing values untouched
+        data = {'name': 'Site 2', 'slug': 'site-1', 'status': 'active'}
+        self.assertHttpStatus(self.client.post(edit_url, data), 302)
+        site.refresh_from_db()
+        self.assertEqual(site.name, 'Site 2')
+        for name, value in custom_field_data.items():
+            self.assertEqual(site.custom_field_data[name], value)
 
 
 class CustomFieldModelTestCase(TestCase):

@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core.models import DataFile, DataSource, ObjectType
 from extras.choices import *
+from extras.constants import CUSTOMFIELD_RELATED_OBJECT_TYPES
 from extras.models import *
 from netbox.event_rules import get_event_rule_action
 from netbox.events import get_event_type_choices
@@ -52,7 +53,7 @@ class CustomFieldImportForm(OwnerCSVMixin, CSVModelForm):
     )
     related_object_type = CSVContentTypeField(
         label=_('Object type'),
-        queryset=ObjectType.objects.public(),
+        queryset=ObjectType.objects.filter(CUSTOMFIELD_RELATED_OBJECT_TYPES),
         required=False,
         help_text=_("Object type (for object or multi-object fields)")
     )

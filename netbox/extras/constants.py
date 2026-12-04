@@ -1,3 +1,4 @@
+from django.db.models import Q
 from jinja2 import ChainableUndefined, DebugUndefined, StrictUndefined, Undefined
 
 from core.events import *
@@ -5,6 +6,18 @@ from extras.choices import LogLevelChoices
 
 # Custom fields
 CUSTOMFIELD_EMPTY_VALUES = (None, '', [])
+
+# Public models (app label, model name) which object & multi-object custom fields can't reference
+CUSTOMFIELD_UNSUPPORTED_RELATED_MODELS = (
+    ('core', 'configrevision'),
+    ('extras', 'dashboard'),
+)
+
+# Object types which object & multi-object custom fields may reference
+CUSTOMFIELD_RELATED_OBJECT_TYPES = Q(public=True) & ~Q(
+    *(Q(app_label=app_label, model=model) for app_label, model in CUSTOMFIELD_UNSUPPORTED_RELATED_MODELS),
+    _connector=Q.OR,
+)
 
 # Timeout (in seconds) applied to the background jobs which provision and purge custom field data.
 # These jobs exist precisely because the work is too large for the request which triggered it, so

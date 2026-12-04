@@ -70,6 +70,11 @@ class CustomFieldsDataField(Field):
         cache = self.parent.context.get('cf_object_cache')
 
         for cf in self._get_custom_fields():
+            # Objects of an unsupported type can't be represented
+            if cf.has_unsupported_related_model:
+                data[cf.name] = None
+                continue
+
             if cache is not None and cf.type in (
                 CustomFieldTypeChoices.TYPE_OBJECT,
                 CustomFieldTypeChoices.TYPE_MULTIOBJECT,
@@ -119,6 +124,8 @@ class CustomFieldsDataField(Field):
                     CustomFieldTypeChoices.TYPE_OBJECT,
                     CustomFieldTypeChoices.TYPE_MULTIOBJECT
             ):
+                if cf.has_unsupported_related_model:
+                    raise ValidationError(_("Unknown related object(s): {name}").format(name=data[cf.name]))
                 serializer_class = get_serializer_for_model(cf.related_object_type.model_class())
                 many = cf.type == CustomFieldTypeChoices.TYPE_MULTIOBJECT
                 serializer = serializer_class(data=data[cf.name], nested=True, many=many, context=self.parent.context)
@@ -154,6 +161,7 @@ class CustomFieldListSerializer(ListSerializer):
             object_type_cfs = [
                 cf for cf in cf_field._get_custom_fields()
                 if cf.type in (CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT)
+                and not cf.has_unsupported_related_model
             ]
             pks_by_model = {}
             for cf in object_type_cfs:
