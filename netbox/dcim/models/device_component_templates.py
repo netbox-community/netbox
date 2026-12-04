@@ -1092,6 +1092,15 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
         verbose_name = _('inventory item template')
         verbose_name_plural = _('inventory item templates')
 
+    def clean(self):
+        super().clean()
+
+        # A component template on a module type has no device type, so this check also rejects it
+        if self.device_type_id and self.component and self.component.device_type_id != self.device_type_id:
+            raise ValidationError({
+                'device_type': _("Cannot assign inventory item template to component template on another device type.")
+            })
+
     def instantiate(self, parent=None, **kwargs):
         """
         Instantiate a new InventoryItem. `parent` is the InventoryItem instantiated from this template's parent.

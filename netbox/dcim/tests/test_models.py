@@ -4773,6 +4773,43 @@ class InventoryItemTemplateTestCase(TestCase):
         self.assertEqual(paginated, expected)
         self.assertTrue(queryset.totally_ordered)
 
+    @tag('regression')  # Ref: #23748
+    def test_component_must_belong_to_device_type(self):
+        """
+        A component template on another device type would make creating any device of this type fail.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        module_type = ModuleType.objects.create(manufacturer=manufacturer, model='Module Type 1')
+
+        own_interface = InterfaceTemplate.objects.create(
+            device_type=device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        InventoryItemTemplate(device_type=device_type, name='Optic', component=own_interface).full_clean()
+
+        foreign_interfaces = (
+            InterfaceTemplate.objects.create(
+                device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+            ),
+            InterfaceTemplate.objects.create(
+                module_type=module_type, name='eth{module}', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+            ),
+        )
+        for interface in foreign_interfaces:
+            with self.subTest(interface=interface):
+                template = InventoryItemTemplate(device_type=device_type, name='Optic', component=interface)
+                with self.assertRaises(ValidationError) as cm:
+                    template.full_clean()
+                self.assertIn('device_type', cm.exception.message_dict)
+
+        template = InventoryItemTemplate(name='Optic', component=foreign_interfaces[0])
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(len(cm.exception.message_dict['device_type']), 1)
+
 
 class InventoryItemTemplateCycleTestCase(TestCase):
     """InventoryItemTemplate must likewise reject self/descendant as parent."""
