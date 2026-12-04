@@ -54,3 +54,5 @@ The following context variables are available in to the text and link templates.
 | `request` | The current WSGI request                                                    |
 | `user`    | The current user (if authenticated)                                         |
 | `perms`   | The [permissions](../../administration/permissions.md) assigned to the user |
+
+In [restricted mode](../../customization/custom-links.md#restricted-rendering), `object` and `user` hold plain data, and a `query()` function is available.

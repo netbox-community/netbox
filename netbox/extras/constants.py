@@ -226,3 +226,6 @@ CC_FIELDS_BY_MODEL = {
         'site_id', 'cluster_id', 'tenant_id', 'platform_id', 'role_id', 'local_context_data',
     ),
 }
+
+# The maximum number of objects a custom link's query() may return, if MAX_PAGE_SIZE is 0 (unlimited)
+CUSTOM_LINK_QUERY_MAX_RESULTS = 1000

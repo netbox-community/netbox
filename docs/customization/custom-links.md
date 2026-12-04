@@ -39,6 +39,28 @@ While most of the context variables listed above will have consistent attributes
 
 Checking the REST API representation of an object is generally a convenient way to determine what attributes are available. You can also reference the NetBox source code directly for a comprehensive list.
 
+### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for custom links, links are rendered in a restricted environment which permits access only to plain data, and the context changes as follows:
+
+| Variable  | Description                                                                                                       |
+|-----------|-------------------------------------------------------------------------------------------------------------------|
+| `object`  | The object's REST API representation. Related objects are fetched as they're accessed (e.g. `object.device.tenant.group.slug`), limited to those the user is permitted to view. |
+| `user`    | A dictionary holding the user's `id` and `username`                                                              |
+| `query()` | A function which returns objects matching the given REST API filters (e.g. `query('ipam.ipaddress', device_id=object.id)`), limited to those the user is permitted to view. A query matching more than `MAX_PAGE_SIZE` objects (1,000 if it's 0) raises an error, unless a smaller `limit` is passed. |
+
+`debug`, `perms`, and `request` are unchanged, except that `request.GET` holds the last value of each query parameter. In a table column, the objects on the current page are represented in a single batch.
+
+Most links work the same in both modes. Common changes needed when migrating a link:
+
+| Legacy                                  | Restricted                                    |
+|-----------------------------------------|-----------------------------------------------|
+| `{{ object.cf.foo }}`                   | `{{ object.custom_fields.foo }}`              |
+| `{{ object.get_absolute_url() }}`       | `{{ object.display_url }}`                    |
+| `{% if object.status == 'active' %}`    | `{% if object.status.value == 'active' %}`    |
+| `{{ object.get_status_display() }}`     | `{{ object.status.label }}`                   |
+| `{{ object.get_config_context() }}`     | `{{ object.config_context }}`                 |
+
 ## Conditional Rendering
 
 Only links which render with non-empty text are included on the page. You can employ conditional Jinja2 logic to control the conditions under which a link gets rendered.

@@ -4,6 +4,8 @@ import urllib.parse
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.auth.context_processors import PermWrapper
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
@@ -51,7 +53,9 @@ from utilities.jinja2 import (
 )
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
+from utilities.request import get_safe_request_context
 from utilities.tables import get_table_for_model
+from utilities.template_objects import TemplateObject, get_template_object, to_plain_data
 
 __all__ = (
     'Bookmark',
@@ -503,16 +507,52 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
     def docs_url(self):
         return f'{settings.STATIC_URL}docs/models/extras/customlink/'
 
-    def render(self, context):
+    @staticmethod
+    def get_render_state(request):
+        """
+        Return the state for rendering custom links in restricted mode on behalf of the request's user, or None if
+        restricted mode isn't selected.
+        """
+        if get_template_rendering_mode('custom_links') != TEMPLATE_RENDERING_RESTRICTED:
+            return None
+        # Render on behalf of the request's user, or an anonymous user if it has none
+        user = None if request is None else getattr(request, 'user', None) or AnonymousUser()
+        # Links render for every row of a table, so cap the objects a query() can return
+        return RestrictedRenderState(
+            user,
+            max_results=get_config().MAX_PAGE_SIZE or CUSTOM_LINK_QUERY_MAX_RESULTS,
+        )
+
+    @staticmethod
+    def get_restricted_context(obj, state, request=None, debug=False):
+        """
+        Return the context for rendering custom links for the given object in restricted mode. The object is
+        represented by a TemplateObject, and the user by plain data.
+        """
+        context = {
+            'object': obj if isinstance(obj, TemplateObject) else get_template_object(obj, state),
+            'debug': debug,
+        }
+        if request is not None:
+            user = state.user or AnonymousUser()
+            context.update({
+                'request': to_plain_data(get_safe_request_context(request)),
+                'user': {'id': user.pk, 'username': user.get_username()},
+                'perms': PermWrapper(user),
+            })
+        return context
+
+    def render(self, context, restricted=None):
         """
         Render the CustomLink given the provided context, and return the text, link, and link_target.
 
         :param context: The context passed to Jinja2
+        :param restricted: A RestrictedRenderState, to render in restricted mode
         """
-        text = render_jinja2(self.link_text, context).strip()
+        text = render_jinja2(self.link_text, context, restricted=restricted).strip()
         if not text:
             return {}
-        link = render_jinja2(self.link_url, context).strip()
+        link = render_jinja2(self.link_url, context, restricted=restricted).strip()
         link_target = ' target="_blank"' if self.new_window else ''
 
         # Sanitize link text
