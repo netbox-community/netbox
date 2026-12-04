@@ -52,10 +52,32 @@ class GetAvailablePrefixesMixin:
         """
         Return the first available child prefix within the prefix (or None).
         """
-        available_prefixes = self.get_available_prefixes()
-        if not available_prefixes:
-            return None
-        return available_prefixes.iter_cidrs()[0]
+        params = {
+            'prefix__net_contained': str(self.prefix)
+        }
+        if hasattr(self, 'vrf'):
+            params['vrf'] = self.vrf
+
+        def first_cidr(first, last):
+            # Pass the version: netaddr reads a bare integer below 2**32 as IPv4
+            version = self.prefix.version
+            return netaddr.IPRange(netaddr.IPAddress(first, version), netaddr.IPAddress(last, version)).cidrs()[0]
+
+        # Keyset batches, not iterator(): garbage collection closing an abandoned server-side cursor
+        # during a later query deadlocks psycopg
+        children = Prefix.objects.filter(**params).order_by('prefix').values_list('prefix', flat=True)
+        cursor = self.prefix.first
+        batch = list(children[:FIRST_AVAILABLE_PREFIX_BATCH_SIZE])
+        while batch:
+            for child in batch:
+                if child.first > cursor:
+                    return first_cidr(cursor, child.first - 1)
+                cursor = max(cursor, child.last + 1)
+                if cursor > self.prefix.last:
+                    return None
+            batch = list(children.filter(prefix__gt=batch[-1])[:FIRST_AVAILABLE_PREFIX_BATCH_SIZE])
+
+        return first_cidr(cursor, self.prefix.last)
 
 
 class RIR(OrganizationalModel):
