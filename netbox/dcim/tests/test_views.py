@@ -3426,6 +3426,19 @@ class DeviceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.remove_permissions('dcim.view_device')
         self.assertHttpStatus(self.client.get(url), 403)
 
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_device_renderconfig_restricted(self):
+        device = Device.objects.first()
+        device.config_template = ConfigTemplate.objects.create(
+            name='Test Config Template',
+            template_code='Config for device {{ device.name }} at {{ device.site.slug }}'
+        )
+        device.save()
+        self.add_permissions('dcim.view_device', 'dcim.render_config_device', 'dcim.view_site')
+        response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))
+        self.assertHttpStatus(response, 200)
+        self.assertIn(f'Config for device {device.name} at {device.site.slug}', response.content.decode())
+
     def test_device_renderconfig_matches_model(self):
         """
         The rendered config exported from the UI matches the output of Device.render_config().

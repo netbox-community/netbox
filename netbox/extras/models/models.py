@@ -55,7 +55,7 @@ from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.request import get_safe_request_context
 from utilities.tables import get_table_for_model
-from utilities.template_objects import TemplateObject, get_template_object, get_template_objects, to_plain_data
+from utilities.template_objects import TemplateObject, get_template_object, get_template_objects, to_template_data
 
 __all__ = (
     'Bookmark',
@@ -536,7 +536,7 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
         if request is not None:
             user = state.user or AnonymousUser()
             context.update({
-                'request': to_plain_data(get_safe_request_context(request)),
+                'request': to_template_data(get_safe_request_context(request)),
                 'user': _get_user_data(user),
                 'perms': PermWrapper(user),
             })

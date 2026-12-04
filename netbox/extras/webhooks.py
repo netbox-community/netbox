@@ -15,7 +15,7 @@ from netbox.settings_utils import parse_job_timeout
 from utilities.jinja2 import get_template_rendering_mode
 from utilities.proxy import resolve_proxies
 from utilities.request import get_safe_request_context
-from utilities.template_objects import to_plain_data
+from utilities.template_objects import to_template_data
 
 from .constants import WEBHOOK_EVENT_TYPES
 
@@ -94,7 +94,7 @@ def send_webhook(
 
     # Restricted rendering permits access only to plain data (e.g. not lazy translation strings or QueryDicts)
     if restricted:
-        context = to_plain_data(context)
+        context = to_template_data(context)
 
     # Build the headers for the HTTP request
     headers = {
