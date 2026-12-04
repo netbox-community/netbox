@@ -875,6 +875,84 @@ class PrefixTestCase(TestCase):
         Prefix.objects.create(prefix=IPNetwork('10.0.3.0/24'))
         self.assertEqual(prefixes[0].get_first_available_prefix(), IPNetwork('10.0.4.0/22'))
 
+    def test_get_first_available_prefix_gap_positions(self):
+        parent = Prefix.objects.create(prefix=IPNetwork('10.0.0.0/24'))
+
+        # Gap at the start
+        Prefix.objects.create(prefix=IPNetwork('10.0.0.128/25'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.0.0.0/25'))
+
+        # Gap in the middle, behind a nested child and a duplicate
+        Prefix.objects.bulk_create((
+            Prefix(prefix=IPNetwork('10.0.0.0/26')),
+            Prefix(prefix=IPNetwork('10.0.0.0/27')),
+            Prefix(prefix=IPNetwork('10.0.0.0/26')),
+        ))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.0.0.64/26'))
+
+        # Packed
+        Prefix.objects.create(prefix=IPNetwork('10.0.0.64/26'))
+        self.assertIsNone(parent.get_first_available_prefix())
+
+        # Gap at the end
+        Prefix.objects.filter(prefix=IPNetwork('10.0.0.128/25')).delete()
+        Prefix.objects.create(prefix=IPNetwork('10.0.0.128/26'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.0.0.192/26'))
+
+        # No children
+        self.assertEqual(
+            Prefix.objects.create(prefix=IPNetwork('10.0.1.0/24')).get_first_available_prefix(),
+            IPNetwork('10.0.1.0/24'),
+        )
+
+    def test_get_first_available_prefix_string_prefix(self):
+        # An instance created with a string keeps a str until reloaded. The IPSet code accepted that.
+        parent = Prefix.objects.create(prefix='10.9.0.0/24')
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.9.0.0/24'))
+
+        Prefix.objects.create(prefix='10.9.0.0/25')
+        aggregate = Aggregate.objects.create(prefix='10.9.0.0/16', rir=RIR.objects.create(name='RIR 1', slug='rir-1'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.9.0.128/25'))
+        self.assertEqual(aggregate.get_first_available_prefix(), IPNetwork('10.9.1.0/24'))
+
+    def test_get_first_available_prefix_low_ipv6(self):
+        # Integer offsets below 2**32 must still produce IPv6 prefixes
+        parent = Prefix.objects.create(prefix=IPNetwork('::/64'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('::/64'))
+
+        Prefix.objects.create(prefix=IPNetwork('::1:0:0/96'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('::/96'))
+
+        Prefix.objects.create(prefix=IPNetwork('::/96'))
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('::2:0:0/95'))
+
+    def test_get_first_available_prefix_vrf(self):
+        vrf = VRF.objects.create(name='VRF 1')
+        global_parent = Prefix.objects.create(
+            prefix=IPNetwork('10.0.0.0/24'),
+            status=PrefixStatusChoices.STATUS_CONTAINER,
+        )
+        vrf_parent = Prefix.objects.create(prefix=IPNetwork('10.0.0.0/24'), vrf=vrf)
+        rir = RIR.objects.create(name='RIR 1', slug='rir-1')
+        aggregate = Aggregate.objects.create(prefix=IPNetwork('10.0.0.0/23'), rir=rir)
+        Prefix.objects.create(prefix=IPNetwork('10.0.0.0/25'), vrf=vrf)
+
+        # A prefix considers only children in its own VRF, even a global container
+        self.assertEqual(global_parent.get_first_available_prefix(), IPNetwork('10.0.0.0/24'))
+        self.assertEqual(vrf_parent.get_first_available_prefix(), IPNetwork('10.0.0.128/25'))
+        # An aggregate considers children in every VRF
+        self.assertEqual(aggregate.get_first_available_prefix(), IPNetwork('10.0.1.0/24'))
+
+    def test_get_first_available_prefix_many_children(self):
+        parent = Prefix.objects.create(prefix=IPNetwork('10.0.0.0/16'))
+        start = parent.prefix.first
+        children = [Prefix(prefix=IPNetwork((start + i * 16, 28))) for i in range(2100)]
+        # A duplicate on the batch boundary must not make the next batch skip a child
+        children.append(Prefix(prefix=IPNetwork((start + 1999 * 16, 28))))
+        Prefix.objects.bulk_create(children)
+
+        self.assertEqual(parent.get_first_available_prefix(), IPNetwork('10.0.131.64/26'))
+
     def test_get_first_available_ip(self):
 
         parent_prefix = Prefix.objects.create(prefix=IPNetwork('10.0.0.0/24'))
