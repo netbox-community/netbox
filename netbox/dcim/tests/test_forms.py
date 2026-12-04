@@ -1939,3 +1939,41 @@ class FailedFieldCleanTestCase(TestCase):
             'interface': self.deleted_interface_pk,
         })
         self.assertOnlyInvalidChoice(form, 'interface')
+
+
+class InventoryItemTemplateFormTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23748
+    def test_foreign_component_error_on_component_field(self):
+        """
+        The device type can't be changed when editing, so the error must point at the component to change.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        # Saved without validation, as the REST API allowed before #23748
+        saved = InventoryItemTemplate.objects.create(device_type=device_type, name='Optic', component=interface)
+        data = {'device_type': device_type.pk, 'name': 'Optic', 'interfacetemplate': interface.pk}
+
+        for instance in (None, saved):
+            with self.subTest(editing=instance is not None):
+                form = InventoryItemTemplateForm(data=data, instance=instance)
+                self.assertFalse(form.is_valid())
+                self.assertNotIn('device_type', form.errors)
+                self.assertEqual(
+                    form.errors['interfacetemplate'],
+                    ['Component template (eth1) must belong to the same device type.']
+                )
+
+        # With two components selected, the saved component is still validated, so no selector gets its error
+        own_console_port = ConsolePortTemplate.objects.create(device_type=device_type, name='Console')
+        form = InventoryItemTemplateForm(
+            data={**data, 'consoleporttemplate': own_console_port.pk}, instance=saved
+        )
+        self.assertFalse(form.is_valid())
+        self.assertNotIn('consoleporttemplate', form.errors)

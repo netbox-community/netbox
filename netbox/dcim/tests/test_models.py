@@ -4790,25 +4790,30 @@ class InventoryItemTemplateTestCase(TestCase):
         )
         InventoryItemTemplate(device_type=device_type, name='Optic', component=own_interface).full_clean()
 
-        foreign_interfaces = (
-            InterfaceTemplate.objects.create(
-                device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
-            ),
-            InterfaceTemplate.objects.create(
-                module_type=module_type, name='eth{module}', type=InterfaceTypeChoices.TYPE_1GE_FIXED
-            ),
+        other_device_type_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
         )
-        for interface in foreign_interfaces:
+        module_type_interface = InterfaceTemplate.objects.create(
+            module_type=module_type, name='eth{module}', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        for interface, message in (
+            (other_device_type_interface, 'Component template (eth1) must belong to the same device type.'),
+            (module_type_interface, 'Component template (eth{module}) must belong to the same device type.'),
+        ):
             with self.subTest(interface=interface):
                 template = InventoryItemTemplate(device_type=device_type, name='Optic', component=interface)
                 with self.assertRaises(ValidationError) as cm:
                     template.full_clean()
-                self.assertIn('device_type', cm.exception.message_dict)
+                self.assertEqual(cm.exception.message_dict['device_type'], [message])
 
-        template = InventoryItemTemplate(name='Optic', component=foreign_interfaces[0])
+        # Without a device type, report only the missing field, not a mismatch
+        template = InventoryItemTemplate(name='Optic', component=other_device_type_interface)
         with self.assertRaises(ValidationError) as cm:
             template.full_clean()
-        self.assertEqual(len(cm.exception.message_dict['device_type']), 1)
+        self.assertNotIn(
+            'Component template (eth1) must belong to the same device type.',
+            cm.exception.message_dict['device_type']
+        )
 
 
 class InventoryItemTemplateCycleTestCase(TestCase):
