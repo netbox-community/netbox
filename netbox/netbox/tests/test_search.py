@@ -16,6 +16,7 @@ from dcim.models import Device, DeviceRole, DeviceType, Manufacturer, Site
 from dcim.search import SiteIndex
 from extras.models import CachedValue
 from ipam.models import Prefix
+from netbox.constants import RQ_QUEUE_DEFAULT
 from netbox.search import deferred
 from netbox.search.backends import SearchBackend, search_backend
 from netbox.search.jobs import SearchCacheJob
@@ -453,6 +454,54 @@ class DeferredCachingTestCase(RQQueueTestMixin, TestCase):
         # The object was buffered for a later drain rather than enqueued inline.
         buffered = deferred._connection().hgetall(deferred._pending_key(DEFAULT_DB_ALIAS))
         self.assertIn(f'{site_ct.pk}:{site.pk}', {k.decode() for k in buffered})
+
+    def test_flushes_share_tasks_client(self):
+        """
+        Consecutive flushes probe for workers and buffer through one shared tasks client.
+        """
+        site_ct = ContentType.objects.get_for_model(Site)
+        probe_clients = []
+        worker = mock.MagicMock()
+        worker.queue_names.return_value = [RQ_QUEUE_DEFAULT]
+
+        def all_keys(connection=None, queue=None):
+            probe_clients.append(connection)
+            return ['rq:worker:probe']
+
+        sites = []
+        with mock.patch('utilities.rqworker.Worker.all_keys', side_effect=all_keys):
+            with mock.patch('utilities.rqworker.Worker.find_by_key', return_value=worker):
+                with mock.patch.object(SearchCacheJob, 'enqueue'):
+                    for name, slug in (('Shared 1', 'shared-1'), ('Shared 2', 'shared-2')):
+                        with self.captureOnCommitCallbacks(execute=True):
+                            # Without its own savepoint, a save joins the earlier flush that already ran
+                            with transaction.atomic():
+                                sites.append(Site.objects.create(name=name, slug=slug))
+
+        self.assertEqual(len(probe_clients), 2)
+        self.assertIs(probe_clients[0], probe_clients[1])
+        self.assertIs(deferred._connection(), probe_clients[0])
+        buffered = {k.decode() for k in deferred._connection().hgetall(deferred._pending_key(DEFAULT_DB_ALIAS))}
+        for site in sites:
+            self.assertIn(f'{site_ct.pk}:{site.pk}', buffered)
+
+    def test_flush_recovers_after_dropped_connection(self):
+        """
+        A flush still buffers through the shared tasks client after Redis dropped its connection.
+        """
+        site_ct = ContentType.objects.get_for_model(Site)
+        client = deferred._connection()
+        client.ping()
+        self.assertEqual(client.client_kill_filter(_id=client.client_id(), skipme=False), 1)
+
+        with mock.patch('netbox.search.deferred.any_workers_for_queue', return_value=True):
+            with mock.patch.object(SearchCacheJob, 'enqueue'):
+                with self.captureOnCommitCallbacks(execute=True):
+                    site = Site.objects.create(name='Reconnected', slug='reconnected')
+
+        self.assertIs(deferred._connection(), client)
+        buffered = {k.decode() for k in client.hgetall(deferred._pending_key(DEFAULT_DB_ALIAS))}
+        self.assertIn(f'{site_ct.pk}:{site.pk}', buffered)
 
     def test_flush_falls_back_inline_when_broker_unreachable(self):
         """

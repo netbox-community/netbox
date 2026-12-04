@@ -30,6 +30,7 @@ from extras.signals import process_job_end_event_rules
 from extras.webhooks import generate_signature, send_webhook
 from ipam.choices import IPAddressStatusChoices
 from ipam.models import IPAddress, Prefix
+from netbox.constants import RQ_QUEUE_DEFAULT
 from netbox.context_managers import event_tracking
 from netbox.event_rules import (
     EventRuleAction,
@@ -40,6 +41,7 @@ from netbox.event_rules import (
 from netbox.registry import registry
 from netbox.tests.dummy_plugin.event_rules import DummyRaisingAction
 from users.models import ObjectPermission
+from utilities.rqworker import get_rq_connection
 from utilities.testing import APITestCase, create_test_device, disable_warnings
 from utilities.testing.mixins import RQQueueTestMixin
 
@@ -302,6 +304,20 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
             self.assertEqual(len(job.kwargs['data']['tags']), len(response.data[i]['tags']))
             self.assertEqual(job.kwargs['snapshots']['postchange']['name'], response.data[i]['name'])
             self.assertEqual(job.kwargs['snapshots']['postchange']['tags'], ['Bar', 'Foo'])
+
+    def test_bulk_create_reuses_tasks_client(self):
+        """
+        Webhook dispatch enqueues through the shared tasks client.
+        """
+        data = [{'name': 'Site 1', 'slug': 'site-1'}, {'name': 'Site 2', 'slug': 'site-2'}]
+        self.add_permissions('dcim.add_site')
+        with patch('extras.event_rules.get_queue', wraps=django_rq.get_queue) as get_queue:
+            response = self.client.post(reverse('dcim-api:site-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(self.queue.count, 2)
+        self.assertEqual(get_queue.call_count, 2)
+        for call in get_queue.call_args_list:
+            self.assertIs(call.kwargs.get('connection'), get_rq_connection(RQ_QUEUE_DEFAULT))
 
     def test_bulk_create_rollback_discards_events(self):
         """
