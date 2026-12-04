@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 05:01+0000\n"
+"POT-Creation-Date: 2026-12-04 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2848,7 +2848,7 @@ msgstr ""
 msgid "log entries"
 msgstr ""
 
-#: netbox/core/models/jobs.py:151 netbox/core/tests/test_models.py:675
+#: netbox/core/models/jobs.py:151 netbox/core/tests/test_models.py:687
 msgid "job"
 msgstr ""
 
@@ -2861,12 +2861,12 @@ msgstr ""
 msgid "Jobs cannot be assigned to this object type ({type})."
 msgstr ""
 
-#: netbox/core/models/jobs.py:261
+#: netbox/core/models/jobs.py:262
 #, python-brace-format
 msgid "Invalid status for job termination. Choices are: {choices}"
 msgstr ""
 
-#: netbox/core/models/jobs.py:340
+#: netbox/core/models/jobs.py:341
 msgid ""
 "enqueue() cannot be called with values for both schedule_at and immediate."
 msgstr ""
@@ -14879,7 +14879,7 @@ msgstr ""
 msgid "Lookup"
 msgstr ""
 
-#: netbox/netbox/jobs.py:216
+#: netbox/netbox/jobs.py:224
 #, python-brace-format
 msgid "Recurring job not rescheduled due to invalid configuration: {error}"
 msgstr ""
@@ -16695,16 +16695,6 @@ msgstr ""
 
 #: netbox/templates/core/system.html:188
 msgid "Loading database schema…"
-msgstr ""
-
-#: netbox/templates/dcim/attrs/total_weight.html:4
-#: netbox/templates/dcim/attrs/total_weight.html:8
-msgid "Pound"
-msgstr ""
-
-#: netbox/templates/dcim/attrs/total_weight.html:6
-#: netbox/templates/dcim/attrs/total_weight.html:8
-msgid "Kilogram"
 msgstr ""
 
 #: netbox/templates/dcim/bulk_disconnect.html:9
