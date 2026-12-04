@@ -1095,10 +1095,14 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
     def clean(self):
         super().clean()
 
-        # A component template on a module type has no device type, so this check also rejects it
         if self.device_type_id and self.component and self.component.device_type_id != self.device_type_id:
             raise ValidationError({
-                'device_type': _("Cannot assign inventory item template to component template on another device type.")
+                'device_type': ValidationError(
+                    _("Component template ({component}) must belong to the same device type.").format(
+                        component=self.component
+                    ),
+                    code='component_device_type',
+                )
             })
 
     def instantiate(self, parent=None, **kwargs):
