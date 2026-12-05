@@ -679,7 +679,7 @@ class VirtualMachineTestCase(APIViewTestCases.APIViewTestCase):
         response = self.client.get(f'{self._get_list_url()}?id={virtualmachine.pk}', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
-        result = response.data['results'][0]
+        result = response.json()['results'][0]
         for field in ('primary_ip', 'primary_ip4'):
             self.assertEqual(result[field]['address'], str(nat_ip.address))
             self.assertEqual(result[field]['nat_inside']['address'], str(real_ip.address))
@@ -706,10 +706,10 @@ class VirtualMachineTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
         for field in ('primary_ip', 'primary_ip4'):
-            self.assertEqual(response.data[field]['address'], str(real_ip.address))
-            self.assertIsNone(response.data[field]['nat_inside'])
+            self.assertEqual(response.json()[field]['address'], str(real_ip.address))
+            self.assertIsNone(response.json()[field]['nat_inside'])
             self.assertCountEqual(
-                [ip['address'] for ip in response.data[field]['nat_outside']],
+                [ip['address'] for ip in response.json()[field]['nat_outside']],
                 [str(nat_ip.address)],
             )
 

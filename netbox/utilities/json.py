@@ -1,15 +1,65 @@
+import datetime
 import decimal
 import json
 
 from django.core.serializers.json import DjangoJSONEncoder
+from netaddr import IPAddress, IPNetwork
+from rest_framework import ISO_8601, serializers
+from rest_framework.utils.encoders import JSONEncoder
 
 from utilities.datetime import datetime_from_timestamp
 
 __all__ = (
+    'API_NATIVE_VALUE_RENDERERS',
+    'APIJSONEncoder',
     'ConfigJSONEncoder',
     'CustomFieldJSONEncoder',
     'JobLogDecoder',
+    'render_native_values',
 )
+
+# Native values which REST API serializers return, mapped to the functions which render them for a response
+# (datetime precedes date, its base class.) Dates and times are rendered by REST framework's own fields, in the current
+# time zone.
+API_NATIVE_VALUE_RENDERERS = {
+    IPAddress: str,
+    IPNetwork: str,
+    datetime.datetime: serializers.DateTimeField(format=ISO_8601).to_representation,
+    datetime.date: serializers.DateField(format=ISO_8601).to_representation,
+    datetime.time: serializers.TimeField(format=ISO_8601).to_representation,
+}
+
+
+def _get_native_value_renderer(value):
+    for value_type, renderer in API_NATIVE_VALUE_RENDERERS.items():
+        if isinstance(value, value_type):
+            return renderer
+    return None
+
+
+def render_native_values(data):
+    """
+    Return a copy of serialized data with its native values (e.g. IP addresses) rendered as they appear in REST API
+    responses. Other values are unchanged.
+    """
+    if renderer := _get_native_value_renderer(data):
+        return renderer(data)
+    if isinstance(data, dict):
+        return {key: render_native_values(value) for key, value in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [render_native_values(item) for item in data]
+    return data
+
+
+class APIJSONEncoder(JSONEncoder):
+    """
+    Extend REST framework's JSON encoder to render the native values which serializers return (see
+    API_NATIVE_VALUE_RENDERERS).
+    """
+    def default(self, obj):
+        if renderer := _get_native_value_renderer(obj):
+            return renderer(obj)
+        return super().default(obj)
 
 
 class CustomFieldJSONEncoder(DjangoJSONEncoder):
