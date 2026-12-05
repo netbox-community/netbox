@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 05:01+0000\n"
+"POT-Creation-Date: 2026-12-05 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -247,11 +247,14 @@ msgstr ""
 #: netbox/dcim/tables/devices.py:163 netbox/dcim/tables/power.py:26
 #: netbox/dcim/tables/power.py:90 netbox/dcim/tables/racks.py:141
 #: netbox/dcim/tables/racks.py:235 netbox/dcim/tables/sites.py:102
-#: netbox/extras/filtersets.py:751 netbox/ipam/forms/bulk_edit.py:398
-#: netbox/ipam/forms/bulk_import.py:515 netbox/ipam/forms/filtersets.py:176
-#: netbox/ipam/forms/filtersets.py:256 netbox/ipam/forms/filtersets.py:487
-#: netbox/ipam/forms/filtersets.py:594 netbox/ipam/forms/model_forms.py:723
-#: netbox/ipam/tables/vlans.py:94
+#: netbox/dcim/ui/panels.py:46 netbox/dcim/ui/panels.py:69
+#: netbox/dcim/ui/panels.py:117 netbox/dcim/ui/panels.py:397
+#: netbox/dcim/ui/panels.py:432 netbox/extras/filtersets.py:751
+#: netbox/ipam/forms/bulk_edit.py:398 netbox/ipam/forms/bulk_import.py:515
+#: netbox/ipam/forms/filtersets.py:176 netbox/ipam/forms/filtersets.py:256
+#: netbox/ipam/forms/filtersets.py:487 netbox/ipam/forms/filtersets.py:594
+#: netbox/ipam/forms/model_forms.py:723 netbox/ipam/tables/vlans.py:94
+#: netbox/ipam/ui/panels.py:197
 #: netbox/templates/dcim/inc/cable_termination.html:8
 #: netbox/templates/dcim/inc/cable_termination.html:36
 #: netbox/templates/ipam/vlan_edit.html:56
@@ -263,7 +266,8 @@ msgstr ""
 #: netbox/virtualization/forms/model_forms.py:120
 #: netbox/virtualization/forms/model_forms.py:242
 #: netbox/virtualization/tables/virtualmachines.py:77
-#: netbox/vpn/forms/filtersets.py:288 netbox/wireless/forms/filtersets.py:94
+#: netbox/virtualization/ui/panels.py:68 netbox/vpn/forms/filtersets.py:288
+#: netbox/wireless/forms/filtersets.py:94
 #: netbox/wireless/forms/model_forms.py:121
 #: netbox/wireless/forms/model_forms.py:163
 msgid "Site"
@@ -391,7 +395,8 @@ msgstr ""
 #: netbox/circuits/forms/model_forms.py:181
 #: netbox/circuits/forms/model_forms.py:208
 #: netbox/circuits/tables/circuits.py:105
-#: netbox/circuits/tables/circuits.py:202 netbox/dcim/forms/connections.py:86
+#: netbox/circuits/tables/circuits.py:202 netbox/circuits/ui/panels.py:86
+#: netbox/dcim/forms/connections.py:86
 #: netbox/templates/dcim/inc/cable_termination.html:62
 #: netbox/templates/dcim/trace/circuit.html:4
 msgid "Circuit"
@@ -453,6 +458,7 @@ msgstr ""
 #: netbox/circuits/forms/model_forms.py:325
 #: netbox/circuits/forms/model_forms.py:340
 #: netbox/circuits/tables/virtual_circuits.py:90
+#: netbox/circuits/ui/panels.py:174
 msgid "Virtual circuit"
 msgstr ""
 
@@ -498,6 +504,10 @@ msgstr ""
 #: netbox/circuits/tables/providers.py:95
 #: netbox/circuits/tables/virtual_circuits.py:46
 #: netbox/circuits/tables/virtual_circuits.py:95
+#: netbox/circuits/ui/panels.py:87 netbox/circuits/ui/panels.py:112
+#: netbox/circuits/ui/panels.py:118 netbox/circuits/ui/panels.py:142
+#: netbox/circuits/ui/panels.py:149 netbox/circuits/ui/panels.py:160
+#: netbox/circuits/ui/panels.py:171
 #: netbox/templates/dcim/inc/cable_termination.html:58
 #: netbox/templates/dcim/panels/interface_virtual_circuit.html:7
 msgid "Provider"
@@ -536,9 +546,11 @@ msgstr ""
 #: netbox/circuits/forms/filtersets.py:370
 #: netbox/circuits/tables/circuits.py:64 netbox/circuits/tables/circuits.py:199
 #: netbox/circuits/tables/virtual_circuits.py:58
-#: netbox/core/forms/bulk_edit.py:19 netbox/core/forms/filtersets.py:38
-#: netbox/core/tables/change_logging.py:33 netbox/core/tables/data.py:22
-#: netbox/core/tables/jobs.py:23 netbox/dcim/forms/bulk_edit.py:910
+#: netbox/circuits/ui/panels.py:121 netbox/circuits/ui/panels.py:164
+#: netbox/circuits/ui/panels.py:183 netbox/core/forms/bulk_edit.py:19
+#: netbox/core/forms/filtersets.py:38 netbox/core/tables/change_logging.py:33
+#: netbox/core/tables/data.py:22 netbox/core/tables/jobs.py:23
+#: netbox/core/ui/panels.py:9 netbox/dcim/forms/bulk_edit.py:910
 #: netbox/dcim/forms/bulk_edit.py:1042 netbox/dcim/forms/bulk_edit.py:1128
 #: netbox/dcim/forms/bulk_edit.py:1232 netbox/dcim/forms/bulk_edit.py:1255
 #: netbox/dcim/forms/bulk_edit.py:1278 netbox/dcim/forms/bulk_edit.py:1320
@@ -576,7 +588,13 @@ msgstr ""
 #: netbox/dcim/forms/object_import.py:189 netbox/dcim/tables/cooling.py:47
 #: netbox/dcim/tables/cooling.py:141 netbox/dcim/tables/cooling.py:186
 #: netbox/dcim/tables/devices.py:188 netbox/dcim/tables/power.py:74
-#: netbox/dcim/tables/racks.py:161 netbox/extras/forms/bulk_import.py:49
+#: netbox/dcim/tables/racks.py:161 netbox/dcim/ui/panels.py:243
+#: netbox/dcim/ui/panels.py:253 netbox/dcim/ui/panels.py:263
+#: netbox/dcim/ui/panels.py:274 netbox/dcim/ui/panels.py:287
+#: netbox/dcim/ui/panels.py:299 netbox/dcim/ui/panels.py:310
+#: netbox/dcim/ui/panels.py:321 netbox/dcim/ui/panels.py:379
+#: netbox/dcim/ui/panels.py:405 netbox/dcim/ui/panels.py:434
+#: netbox/dcim/ui/panels.py:579 netbox/extras/forms/bulk_import.py:49
 #: netbox/extras/forms/model_forms.py:62 netbox/extras/tables/tables.py:436
 #: netbox/extras/tables/tables.py:527 netbox/extras/tables/tables.py:609
 #: netbox/extras/ui/panels.py:130 netbox/extras/ui/panels.py:392
@@ -591,10 +609,11 @@ msgstr ""
 #: netbox/virtualization/forms/model_forms.py:234
 #: netbox/virtualization/tables/clusters.py:67
 #: netbox/virtualization/tables/virtualmachines.py:67
-#: netbox/virtualization/ui/panels.py:44 netbox/vpn/forms/bulk_edit.py:226
-#: netbox/vpn/forms/bulk_import.py:268 netbox/vpn/forms/filtersets.py:239
-#: netbox/vpn/forms/model_forms.py:97 netbox/vpn/forms/model_forms.py:132
-#: netbox/vpn/forms/model_forms.py:249 netbox/vpn/forms/model_forms.py:450
+#: netbox/virtualization/ui/panels.py:12 netbox/virtualization/ui/panels.py:44
+#: netbox/vpn/forms/bulk_edit.py:226 netbox/vpn/forms/bulk_import.py:268
+#: netbox/vpn/forms/filtersets.py:239 netbox/vpn/forms/model_forms.py:97
+#: netbox/vpn/forms/model_forms.py:132 netbox/vpn/forms/model_forms.py:249
+#: netbox/vpn/forms/model_forms.py:450 netbox/vpn/ui/panels.py:94
 #: netbox/wireless/forms/model_forms.py:104 netbox/wireless/ui/panels.py:23
 msgid "Type"
 msgstr ""
@@ -606,7 +625,8 @@ msgstr ""
 #: netbox/circuits/forms/filtersets.py:159
 #: netbox/circuits/forms/filtersets.py:357
 #: netbox/circuits/forms/model_forms.py:159
-#: netbox/circuits/forms/model_forms.py:313
+#: netbox/circuits/forms/model_forms.py:313 netbox/circuits/ui/panels.py:119
+#: netbox/circuits/ui/panels.py:162 netbox/circuits/ui/panels.py:173
 msgid "Provider account"
 msgstr ""
 
@@ -617,9 +637,11 @@ msgstr ""
 #: netbox/circuits/forms/filtersets.py:170
 #: netbox/circuits/forms/filtersets.py:373
 #: netbox/circuits/forms/model_forms.py:143
-#: netbox/circuits/forms/model_forms.py:303 netbox/core/forms/filtersets.py:43
+#: netbox/circuits/forms/model_forms.py:303 netbox/circuits/ui/panels.py:122
+#: netbox/circuits/ui/panels.py:165 netbox/core/forms/filtersets.py:43
 #: netbox/core/forms/filtersets.py:92 netbox/core/tables/data.py:25
 #: netbox/core/tables/jobs.py:31 netbox/core/tables/tasks.py:90
+#: netbox/core/ui/panels.py:11 netbox/core/ui/panels.py:54
 #: netbox/dcim/forms/bulk_edit.py:125 netbox/dcim/forms/bulk_edit.py:199
 #: netbox/dcim/forms/bulk_edit.py:387 netbox/dcim/forms/bulk_edit.py:508
 #: netbox/dcim/forms/bulk_edit.py:808 netbox/dcim/forms/bulk_edit.py:872
@@ -650,8 +672,15 @@ msgstr ""
 #: netbox/dcim/tables/devices.py:1208 netbox/dcim/tables/modules.py:142
 #: netbox/dcim/tables/power.py:71 netbox/dcim/tables/racks.py:149
 #: netbox/dcim/tables/racks.py:261 netbox/dcim/tables/sites.py:62
-#: netbox/dcim/tables/sites.py:106 netbox/extras/forms/filtersets.py:75
-#: netbox/extras/tables/tables.py:91 netbox/ipam/forms/bulk_edit.py:208
+#: netbox/dcim/tables/sites.py:106 netbox/dcim/ui/panels.py:35
+#: netbox/dcim/ui/panels.py:47 netbox/dcim/ui/panels.py:75
+#: netbox/dcim/ui/panels.py:101 netbox/dcim/ui/panels.py:135
+#: netbox/dcim/ui/panels.py:200 netbox/dcim/ui/panels.py:275
+#: netbox/dcim/ui/panels.py:364 netbox/dcim/ui/panels.py:380
+#: netbox/dcim/ui/panels.py:406 netbox/dcim/ui/panels.py:435
+#: netbox/dcim/ui/panels.py:444 netbox/dcim/ui/panels.py:460
+#: netbox/extras/forms/filtersets.py:75 netbox/extras/tables/tables.py:91
+#: netbox/extras/ui/panels.py:129 netbox/ipam/forms/bulk_edit.py:208
 #: netbox/ipam/forms/bulk_edit.py:252 netbox/ipam/forms/bulk_edit.py:299
 #: netbox/ipam/forms/bulk_edit.py:420 netbox/ipam/forms/bulk_import.py:209
 #: netbox/ipam/forms/bulk_import.py:269 netbox/ipam/forms/bulk_import.py:305
@@ -663,7 +692,9 @@ msgstr ""
 #: netbox/ipam/forms/model_forms.py:705 netbox/ipam/tables/ip.py:187
 #: netbox/ipam/tables/ip.py:266 netbox/ipam/tables/ip.py:319
 #: netbox/ipam/tables/ip.py:394 netbox/ipam/tables/ip.py:421
-#: netbox/ipam/tables/vlans.py:102 netbox/templates/core/rq_task.html:81
+#: netbox/ipam/tables/vlans.py:102 netbox/ipam/ui/panels.py:105
+#: netbox/ipam/ui/panels.py:114 netbox/ipam/ui/panels.py:149
+#: netbox/ipam/ui/panels.py:202 netbox/templates/core/rq_task.html:81
 #: netbox/templates/core/system.html:20
 #: netbox/templates/extras/inc/script_list_content.html:35
 #: netbox/users/forms/filtersets.py:36 netbox/users/forms/model_forms.py:233
@@ -677,11 +708,13 @@ msgstr ""
 #: netbox/virtualization/forms/model_forms.py:224
 #: netbox/virtualization/tables/clusters.py:75
 #: netbox/virtualization/tables/virtualmachines.py:71
+#: netbox/virtualization/ui/panels.py:13 netbox/virtualization/ui/panels.py:45
 #: netbox/vpn/forms/bulk_edit.py:33 netbox/vpn/forms/bulk_edit.py:222
 #: netbox/vpn/forms/bulk_import.py:36 netbox/vpn/forms/bulk_import.py:263
 #: netbox/vpn/forms/filtersets.py:57 netbox/vpn/forms/filtersets.py:234
 #: netbox/vpn/forms/model_forms.py:52 netbox/vpn/forms/model_forms.py:454
 #: netbox/vpn/tables/l2vpn.py:27 netbox/vpn/tables/tunnels.py:49
+#: netbox/vpn/ui/panels.py:12 netbox/vpn/ui/panels.py:95
 #: netbox/wireless/forms/bulk_edit.py:40 netbox/wireless/forms/bulk_edit.py:97
 #: netbox/wireless/forms/bulk_import.py:44
 #: netbox/wireless/forms/bulk_import.py:131
@@ -690,7 +723,8 @@ msgstr ""
 #: netbox/wireless/forms/model_forms.py:49
 #: netbox/wireless/forms/model_forms.py:99
 #: netbox/wireless/tables/wirelesslan.py:45
-#: netbox/wireless/tables/wirelesslink.py:19
+#: netbox/wireless/tables/wirelesslink.py:19 netbox/wireless/ui/panels.py:13
+#: netbox/wireless/ui/panels.py:47
 msgid "Status"
 msgstr ""
 
@@ -702,21 +736,27 @@ msgstr ""
 #: netbox/circuits/forms/bulk_import.py:231
 #: netbox/circuits/forms/filtersets.py:138
 #: netbox/circuits/forms/filtersets.py:286
-#: netbox/circuits/forms/filtersets.py:342 netbox/dcim/forms/bulk_edit.py:141
-#: netbox/dcim/forms/bulk_edit.py:205 netbox/dcim/forms/bulk_edit.py:382
-#: netbox/dcim/forms/bulk_edit.py:519 netbox/dcim/forms/bulk_edit.py:798
-#: netbox/dcim/forms/bulk_edit.py:928 netbox/dcim/forms/bulk_edit.py:2257
-#: netbox/dcim/forms/bulk_import.py:136 netbox/dcim/forms/bulk_import.py:181
-#: netbox/dcim/forms/bulk_import.py:284 netbox/dcim/forms/bulk_import.py:418
-#: netbox/dcim/forms/bulk_import.py:679 netbox/dcim/forms/bulk_import.py:1871
-#: netbox/dcim/forms/bulk_import.py:2450 netbox/dcim/forms/filtersets.py:157
-#: netbox/dcim/forms/filtersets.py:216 netbox/dcim/forms/filtersets.py:249
-#: netbox/dcim/forms/filtersets.py:398 netbox/dcim/forms/filtersets.py:483
-#: netbox/dcim/forms/filtersets.py:504 netbox/dcim/forms/filtersets.py:948
-#: netbox/dcim/forms/filtersets.py:1145 netbox/dcim/forms/filtersets.py:1268
-#: netbox/dcim/forms/filtersets.py:1311 netbox/dcim/forms/filtersets.py:1447
-#: netbox/dcim/forms/filtersets.py:1599 netbox/dcim/tables/cooling.py:105
-#: netbox/dcim/tables/power.py:85 netbox/extras/filtersets.py:838
+#: netbox/circuits/forms/filtersets.py:342 netbox/circuits/ui/panels.py:107
+#: netbox/circuits/ui/panels.py:124 netbox/circuits/ui/panels.py:166
+#: netbox/dcim/forms/bulk_edit.py:141 netbox/dcim/forms/bulk_edit.py:205
+#: netbox/dcim/forms/bulk_edit.py:382 netbox/dcim/forms/bulk_edit.py:519
+#: netbox/dcim/forms/bulk_edit.py:798 netbox/dcim/forms/bulk_edit.py:928
+#: netbox/dcim/forms/bulk_edit.py:2257 netbox/dcim/forms/bulk_import.py:136
+#: netbox/dcim/forms/bulk_import.py:181 netbox/dcim/forms/bulk_import.py:284
+#: netbox/dcim/forms/bulk_import.py:418 netbox/dcim/forms/bulk_import.py:679
+#: netbox/dcim/forms/bulk_import.py:1871 netbox/dcim/forms/bulk_import.py:2450
+#: netbox/dcim/forms/filtersets.py:157 netbox/dcim/forms/filtersets.py:216
+#: netbox/dcim/forms/filtersets.py:249 netbox/dcim/forms/filtersets.py:398
+#: netbox/dcim/forms/filtersets.py:483 netbox/dcim/forms/filtersets.py:504
+#: netbox/dcim/forms/filtersets.py:948 netbox/dcim/forms/filtersets.py:1145
+#: netbox/dcim/forms/filtersets.py:1268 netbox/dcim/forms/filtersets.py:1311
+#: netbox/dcim/forms/filtersets.py:1447 netbox/dcim/forms/filtersets.py:1599
+#: netbox/dcim/tables/cooling.py:105 netbox/dcim/tables/power.py:85
+#: netbox/dcim/ui/panels.py:36 netbox/dcim/ui/panels.py:48
+#: netbox/dcim/ui/panels.py:74 netbox/dcim/ui/panels.py:102
+#: netbox/dcim/ui/panels.py:123 netbox/dcim/ui/panels.py:382
+#: netbox/dcim/ui/panels.py:408 netbox/dcim/ui/panels.py:446
+#: netbox/dcim/ui/panels.py:471 netbox/extras/filtersets.py:838
 #: netbox/extras/forms/filtersets.py:450 netbox/extras/forms/filtersets.py:529
 #: netbox/ipam/forms/bulk_edit.py:48 netbox/ipam/forms/bulk_edit.py:67
 #: netbox/ipam/forms/bulk_edit.py:100 netbox/ipam/forms/bulk_edit.py:129
@@ -733,7 +773,12 @@ msgstr ""
 #: netbox/ipam/forms/filtersets.py:155 netbox/ipam/forms/filtersets.py:201
 #: netbox/ipam/forms/filtersets.py:302 netbox/ipam/forms/filtersets.py:356
 #: netbox/ipam/forms/filtersets.py:470 netbox/ipam/forms/filtersets.py:573
-#: netbox/ipam/tables/ip.py:424 netbox/tenancy/forms/filtersets.py:55
+#: netbox/ipam/tables/ip.py:424 netbox/ipam/ui/panels.py:43
+#: netbox/ipam/ui/panels.py:50 netbox/ipam/ui/panels.py:62
+#: netbox/ipam/ui/panels.py:70 netbox/ipam/ui/panels.py:82
+#: netbox/ipam/ui/panels.py:106 netbox/ipam/ui/panels.py:113
+#: netbox/ipam/ui/panels.py:141 netbox/ipam/ui/panels.py:165
+#: netbox/ipam/ui/panels.py:201 netbox/tenancy/forms/filtersets.py:55
 #: netbox/tenancy/forms/forms.py:26 netbox/tenancy/forms/forms.py:50
 #: netbox/tenancy/forms/model_forms.py:58 netbox/tenancy/tables/columns.py:50
 #: netbox/virtualization/forms/bulk_edit.py:68
@@ -742,24 +787,27 @@ msgstr ""
 #: netbox/virtualization/forms/bulk_import.py:154
 #: netbox/virtualization/forms/filtersets.py:58
 #: netbox/virtualization/forms/filtersets.py:168
+#: netbox/virtualization/ui/panels.py:16 netbox/virtualization/ui/panels.py:51
 #: netbox/vpn/forms/bulk_edit.py:53 netbox/vpn/forms/bulk_edit.py:231
 #: netbox/vpn/forms/bulk_import.py:58 netbox/vpn/forms/bulk_import.py:257
-#: netbox/vpn/forms/filtersets.py:229 netbox/wireless/forms/bulk_edit.py:60
+#: netbox/vpn/forms/filtersets.py:229 netbox/vpn/ui/panels.py:18
+#: netbox/vpn/ui/panels.py:97 netbox/wireless/forms/bulk_edit.py:60
 #: netbox/wireless/forms/bulk_edit.py:102
 #: netbox/wireless/forms/bulk_import.py:56
 #: netbox/wireless/forms/bulk_import.py:136
 #: netbox/wireless/forms/filtersets.py:44
-#: netbox/wireless/forms/filtersets.py:110
+#: netbox/wireless/forms/filtersets.py:110 netbox/wireless/ui/panels.py:17
+#: netbox/wireless/ui/panels.py:49
 msgid "Tenant"
 msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:140
-#: netbox/circuits/forms/filtersets.py:199
+#: netbox/circuits/forms/filtersets.py:199 netbox/circuits/ui/panels.py:125
 msgid "Install date"
 msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:145
-#: netbox/circuits/forms/filtersets.py:204
+#: netbox/circuits/forms/filtersets.py:204 netbox/circuits/ui/panels.py:126
 msgid "Termination date"
 msgstr ""
 
@@ -770,10 +818,10 @@ msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:157
 #: netbox/circuits/forms/filtersets.py:217
-#: netbox/circuits/forms/model_forms.py:178
+#: netbox/circuits/forms/model_forms.py:178 netbox/circuits/ui/panels.py:123
 #: netbox/wireless/forms/bulk_edit.py:121
 #: netbox/wireless/forms/filtersets.py:137
-#: netbox/wireless/forms/model_forms.py:209
+#: netbox/wireless/forms/model_forms.py:209 netbox/wireless/ui/panels.py:51
 msgid "Distance"
 msgstr ""
 
@@ -871,34 +919,76 @@ msgid "Tenancy"
 msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:182
-#: netbox/circuits/forms/bulk_edit.py:308 netbox/dcim/forms/bulk_create.py:39
+#: netbox/circuits/forms/bulk_edit.py:308 netbox/circuits/ui/panels.py:103
+#: netbox/circuits/ui/panels.py:128 netbox/circuits/ui/panels.py:138
+#: netbox/circuits/ui/panels.py:145 netbox/circuits/ui/panels.py:152
+#: netbox/circuits/ui/panels.py:167 netbox/circuits/ui/panels.py:184
+#: netbox/core/ui/panels.py:14 netbox/dcim/forms/bulk_create.py:39
 #: netbox/dcim/forms/bulk_edit.py:896 netbox/dcim/forms/bulk_edit.py:1237
 #: netbox/dcim/forms/bulk_edit.py:1260 netbox/dcim/forms/bulk_edit.py:1295
 #: netbox/dcim/forms/bulk_edit.py:1339 netbox/dcim/forms/bulk_edit.py:1393
 #: netbox/dcim/forms/bulk_edit.py:1449 netbox/dcim/forms/bulk_edit.py:1510
 #: netbox/dcim/forms/bulk_edit.py:1555 netbox/dcim/forms/bulk_edit.py:1582
 #: netbox/dcim/forms/bulk_edit.py:1605 netbox/dcim/forms/bulk_edit.py:1642
-#: netbox/dcim/forms/bulk_edit.py:1665 netbox/extras/forms/bulk_edit.py:43
-#: netbox/extras/forms/bulk_edit.py:165 netbox/extras/forms/bulk_edit.py:198
-#: netbox/extras/forms/bulk_edit.py:226 netbox/extras/forms/bulk_edit.py:256
-#: netbox/extras/forms/bulk_edit.py:310 netbox/extras/forms/bulk_edit.py:333
-#: netbox/extras/forms/bulk_edit.py:378 netbox/extras/forms/bulk_edit.py:395
-#: netbox/extras/forms/bulk_edit.py:437 netbox/extras/forms/bulk_edit.py:462
-#: netbox/extras/tables/tables.py:100 netbox/ipam/tables/vlans.py:218
-#: netbox/ipam/tables/vlans.py:245 netbox/netbox/forms/bulk_edit.py:83
-#: netbox/netbox/forms/bulk_edit.py:95 netbox/netbox/forms/bulk_edit.py:107
-#: netbox/netbox/ui/panels.py:223 netbox/netbox/ui/panels.py:232
+#: netbox/dcim/forms/bulk_edit.py:1665 netbox/dcim/ui/panels.py:38
+#: netbox/dcim/ui/panels.py:78 netbox/dcim/ui/panels.py:104
+#: netbox/dcim/ui/panels.py:110 netbox/dcim/ui/panels.py:124
+#: netbox/dcim/ui/panels.py:183 netbox/dcim/ui/panels.py:201
+#: netbox/dcim/ui/panels.py:210 netbox/dcim/ui/panels.py:215
+#: netbox/dcim/ui/panels.py:223 netbox/dcim/ui/panels.py:245
+#: netbox/dcim/ui/panels.py:255 netbox/dcim/ui/panels.py:264
+#: netbox/dcim/ui/panels.py:276 netbox/dcim/ui/panels.py:291
+#: netbox/dcim/ui/panels.py:302 netbox/dcim/ui/panels.py:313
+#: netbox/dcim/ui/panels.py:324 netbox/dcim/ui/panels.py:333
+#: netbox/dcim/ui/panels.py:350 netbox/dcim/ui/panels.py:371
+#: netbox/dcim/ui/panels.py:385 netbox/dcim/ui/panels.py:393
+#: netbox/dcim/ui/panels.py:399 netbox/dcim/ui/panels.py:407
+#: netbox/dcim/ui/panels.py:438 netbox/dcim/ui/panels.py:445
+#: netbox/dcim/ui/panels.py:476 netbox/dcim/ui/panels.py:586
+#: netbox/extras/forms/bulk_edit.py:43 netbox/extras/forms/bulk_edit.py:165
+#: netbox/extras/forms/bulk_edit.py:198 netbox/extras/forms/bulk_edit.py:226
+#: netbox/extras/forms/bulk_edit.py:256 netbox/extras/forms/bulk_edit.py:310
+#: netbox/extras/forms/bulk_edit.py:333 netbox/extras/forms/bulk_edit.py:378
+#: netbox/extras/forms/bulk_edit.py:395 netbox/extras/forms/bulk_edit.py:437
+#: netbox/extras/forms/bulk_edit.py:462 netbox/extras/tables/tables.py:100
+#: netbox/extras/ui/panels.py:133 netbox/extras/ui/panels.py:198
+#: netbox/extras/ui/panels.py:240 netbox/extras/ui/panels.py:255
+#: netbox/extras/ui/panels.py:275 netbox/extras/ui/panels.py:314
+#: netbox/extras/ui/panels.py:335 netbox/extras/ui/panels.py:375
+#: netbox/extras/ui/panels.py:409 netbox/extras/ui/panels.py:442
+#: netbox/extras/ui/panels.py:455 netbox/extras/ui/panels.py:478
+#: netbox/extras/ui/panels.py:502 netbox/ipam/tables/vlans.py:218
+#: netbox/ipam/tables/vlans.py:245 netbox/ipam/ui/panels.py:45
+#: netbox/ipam/ui/panels.py:51 netbox/ipam/ui/panels.py:63
+#: netbox/ipam/ui/panels.py:71 netbox/ipam/ui/panels.py:84
+#: netbox/ipam/ui/panels.py:107 netbox/ipam/ui/panels.py:117
+#: netbox/ipam/ui/panels.py:151 netbox/ipam/ui/panels.py:157
+#: netbox/ipam/ui/panels.py:170 netbox/ipam/ui/panels.py:177
+#: netbox/ipam/ui/panels.py:184 netbox/ipam/ui/panels.py:204
+#: netbox/ipam/ui/panels.py:240 netbox/ipam/ui/panels.py:252
+#: netbox/netbox/forms/bulk_edit.py:83 netbox/netbox/forms/bulk_edit.py:95
+#: netbox/netbox/forms/bulk_edit.py:107 netbox/netbox/ui/panels.py:223
+#: netbox/netbox/ui/panels.py:232
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:89
 #: netbox/templates/core/plugin.html:80
 #: netbox/templates/dcim/cablebundle.html:17
 #: netbox/templates/extras/dashboard/widget_add.html:14
 #: netbox/templates/extras/inc/script_list_content.html:33
-#: netbox/templates/generic/bulk_import.html:152
-#: netbox/users/forms/bulk_edit.py:62 netbox/users/forms/bulk_edit.py:80
-#: netbox/users/forms/bulk_edit.py:115 netbox/users/forms/bulk_edit.py:143
-#: netbox/users/forms/bulk_edit.py:166
-#: netbox/virtualization/forms/bulk_edit.py:247
+#: netbox/templates/generic/bulk_import.html:152 netbox/tenancy/ui/panels.py:8
+#: netbox/tenancy/ui/panels.py:19 netbox/users/forms/bulk_edit.py:62
+#: netbox/users/forms/bulk_edit.py:80 netbox/users/forms/bulk_edit.py:115
+#: netbox/users/forms/bulk_edit.py:143 netbox/users/forms/bulk_edit.py:166
+#: netbox/users/ui/panels.py:12 netbox/users/ui/panels.py:44
+#: netbox/users/ui/panels.py:73 netbox/virtualization/forms/bulk_edit.py:247
 #: netbox/virtualization/forms/bulk_edit.py:365
+#: netbox/virtualization/ui/panels.py:14 netbox/virtualization/ui/panels.py:34
+#: netbox/virtualization/ui/panels.py:49 netbox/virtualization/ui/panels.py:83
+#: netbox/virtualization/ui/panels.py:97 netbox/vpn/ui/panels.py:14
+#: netbox/vpn/ui/panels.py:33 netbox/vpn/ui/panels.py:43
+#: netbox/vpn/ui/panels.py:55 netbox/vpn/ui/panels.py:64
+#: netbox/vpn/ui/panels.py:70 netbox/vpn/ui/panels.py:77
+#: netbox/vpn/ui/panels.py:86 netbox/vpn/ui/panels.py:96
+#: netbox/wireless/ui/panels.py:15 netbox/wireless/ui/panels.py:50
 msgid "Description"
 msgstr ""
 
@@ -946,7 +1036,8 @@ msgstr ""
 #: netbox/circuits/forms/bulk_import.py:188
 #: netbox/circuits/forms/filtersets.py:314
 #: netbox/circuits/forms/model_forms.py:259
-#: netbox/circuits/tables/circuits.py:207 netbox/dcim/forms/model_forms.py:879
+#: netbox/circuits/tables/circuits.py:207 netbox/circuits/ui/panels.py:114
+#: netbox/dcim/forms/model_forms.py:879
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:11
 #: netbox/templates/dcim/virtualchassis_edit.html:68
 #: netbox/templates/ipam/inc/panels/fhrp_groups.html:26
@@ -965,21 +1056,24 @@ msgstr ""
 #: netbox/circuits/forms/model_forms.py:308
 #: netbox/circuits/tables/virtual_circuits.py:51
 #: netbox/circuits/tables/virtual_circuits.py:101
+#: netbox/circuits/ui/panels.py:161 netbox/circuits/ui/panels.py:172
 msgid "Provider network"
 msgstr ""
 
 #: netbox/circuits/forms/bulk_edit.py:302
 #: netbox/circuits/forms/bulk_import.py:253
 #: netbox/circuits/forms/filtersets.py:393
-#: netbox/circuits/forms/model_forms.py:346 netbox/dcim/forms/bulk_edit.py:393
-#: netbox/dcim/forms/bulk_edit.py:1669 netbox/dcim/forms/bulk_edit.py:2198
-#: netbox/dcim/forms/bulk_import.py:303 netbox/dcim/forms/bulk_import.py:1535
-#: netbox/dcim/forms/filtersets.py:445 netbox/dcim/forms/filtersets.py:1004
-#: netbox/dcim/forms/filtersets.py:2385 netbox/dcim/forms/filtersets.py:2425
-#: netbox/dcim/forms/model_forms.py:376 netbox/dcim/forms/model_forms.py:1699
-#: netbox/dcim/forms/model_forms.py:2315 netbox/dcim/forms/object_import.py:314
-#: netbox/dcim/tables/devices.py:179 netbox/dcim/tables/devices.py:1084
-#: netbox/dcim/tables/devicetypes.py:340 netbox/dcim/tables/racks.py:152
+#: netbox/circuits/forms/model_forms.py:346 netbox/circuits/ui/panels.py:175
+#: netbox/dcim/forms/bulk_edit.py:393 netbox/dcim/forms/bulk_edit.py:1669
+#: netbox/dcim/forms/bulk_edit.py:2198 netbox/dcim/forms/bulk_import.py:303
+#: netbox/dcim/forms/bulk_import.py:1535 netbox/dcim/forms/filtersets.py:445
+#: netbox/dcim/forms/filtersets.py:1004 netbox/dcim/forms/filtersets.py:2385
+#: netbox/dcim/forms/filtersets.py:2425 netbox/dcim/forms/model_forms.py:376
+#: netbox/dcim/forms/model_forms.py:1699 netbox/dcim/forms/model_forms.py:2315
+#: netbox/dcim/forms/object_import.py:314 netbox/dcim/tables/devices.py:179
+#: netbox/dcim/tables/devices.py:1084 netbox/dcim/tables/devicetypes.py:340
+#: netbox/dcim/tables/racks.py:152 netbox/dcim/ui/panels.py:77
+#: netbox/dcim/ui/panels.py:136 netbox/dcim/ui/panels.py:365
 #: netbox/extras/filtersets.py:778 netbox/ipam/forms/bulk_edit.py:126
 #: netbox/ipam/forms/bulk_edit.py:213 netbox/ipam/forms/bulk_edit.py:257
 #: netbox/ipam/forms/bulk_edit.py:304 netbox/ipam/forms/bulk_edit.py:425
@@ -994,6 +1088,9 @@ msgstr ""
 #: netbox/ipam/forms/model_forms.py:738 netbox/ipam/tables/asn.py:75
 #: netbox/ipam/tables/ip.py:213 netbox/ipam/tables/ip.py:270
 #: netbox/ipam/tables/ip.py:323 netbox/ipam/tables/vlans.py:106
+#: netbox/ipam/ui/panels.py:69 netbox/ipam/ui/panels.py:104
+#: netbox/ipam/ui/panels.py:115 netbox/ipam/ui/panels.py:150
+#: netbox/ipam/ui/panels.py:203
 #: netbox/templates/dcim/inc/panels/inventory_items.html:20
 #: netbox/templates/dcim/panels/component_inventory_items.html:10
 #: netbox/templates/dcim/panels/interface_virtual_circuit.html:19
@@ -1006,10 +1103,11 @@ msgstr ""
 #: netbox/virtualization/forms/filtersets.py:227
 #: netbox/virtualization/forms/model_forms.py:275
 #: netbox/virtualization/tables/virtualmachines.py:89
-#: netbox/vpn/forms/bulk_edit.py:75 netbox/vpn/forms/bulk_import.py:80
-#: netbox/vpn/forms/filtersets.py:95 netbox/vpn/forms/model_forms.py:91
-#: netbox/vpn/forms/model_forms.py:126 netbox/vpn/forms/model_forms.py:239
-#: netbox/vpn/tables/tunnels.py:81
+#: netbox/virtualization/ui/panels.py:47 netbox/vpn/forms/bulk_edit.py:75
+#: netbox/vpn/forms/bulk_import.py:80 netbox/vpn/forms/filtersets.py:95
+#: netbox/vpn/forms/model_forms.py:91 netbox/vpn/forms/model_forms.py:126
+#: netbox/vpn/forms/model_forms.py:239 netbox/vpn/tables/tunnels.py:81
+#: netbox/vpn/ui/panels.py:23
 msgid "Role"
 msgstr ""
 
@@ -1095,15 +1193,15 @@ msgstr ""
 #: netbox/circuits/forms/bulk_import.py:258
 #: netbox/circuits/forms/model_forms.py:349
 #: netbox/circuits/tables/virtual_circuits.py:115
-#: netbox/circuits/ui/panels.py:179 netbox/dcim/forms/bulk_import.py:1666
-#: netbox/dcim/forms/model_forms.py:1773 netbox/dcim/forms/model_forms.py:2158
-#: netbox/dcim/forms/model_forms.py:2356 netbox/dcim/forms/model_forms.py:2391
-#: netbox/dcim/forms/model_forms.py:2520 netbox/dcim/tables/connections.py:66
-#: netbox/dcim/tables/devices.py:1306 netbox/dcim/views.py:4175
-#: netbox/dcim/views.py:4283 netbox/ipam/forms/bulk_import.py:330
-#: netbox/ipam/forms/model_forms.py:340 netbox/ipam/forms/model_forms.py:349
-#: netbox/ipam/tables/fhrp.py:61 netbox/ipam/tables/ip.py:328
-#: netbox/ipam/tables/vlans.py:149
+#: netbox/circuits/ui/panels.py:179 netbox/circuits/ui/panels.py:182
+#: netbox/dcim/forms/bulk_import.py:1666 netbox/dcim/forms/model_forms.py:1773
+#: netbox/dcim/forms/model_forms.py:2158 netbox/dcim/forms/model_forms.py:2356
+#: netbox/dcim/forms/model_forms.py:2391 netbox/dcim/forms/model_forms.py:2520
+#: netbox/dcim/tables/connections.py:66 netbox/dcim/tables/devices.py:1306
+#: netbox/dcim/views.py:4175 netbox/dcim/views.py:4283
+#: netbox/ipam/forms/bulk_import.py:330 netbox/ipam/forms/model_forms.py:340
+#: netbox/ipam/forms/model_forms.py:349 netbox/ipam/tables/fhrp.py:61
+#: netbox/ipam/tables/ip.py:328 netbox/ipam/tables/vlans.py:149
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:40
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:56
 #: netbox/templates/dcim/panels/interface_connection.html:83
@@ -1147,7 +1245,9 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:1098 netbox/dcim/forms/model_forms.py:1179
 #: netbox/dcim/tables/cooling.py:40 netbox/dcim/tables/devices.py:167
 #: netbox/dcim/tables/power.py:30 netbox/dcim/tables/racks.py:137
-#: netbox/dcim/tables/racks.py:240 netbox/extras/filtersets.py:762
+#: netbox/dcim/tables/racks.py:240 netbox/dcim/ui/panels.py:70
+#: netbox/dcim/ui/panels.py:118 netbox/dcim/ui/panels.py:398
+#: netbox/dcim/ui/panels.py:433 netbox/extras/filtersets.py:762
 #: netbox/extras/forms/filtersets.py:447 netbox/ipam/forms/filtersets.py:261
 #: netbox/ipam/forms/filtersets.py:467 netbox/ipam/forms/filtersets.py:492
 #: netbox/ipam/forms/filtersets.py:570
@@ -1266,10 +1366,12 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:2499 netbox/dcim/forms/filtersets.py:2523
 #: netbox/dcim/forms/filtersets.py:2547 netbox/dcim/forms/model_forms.py:150
 #: netbox/dcim/forms/object_create.py:325 netbox/dcim/tables/devices.py:153
-#: netbox/dcim/tables/sites.py:65 netbox/extras/filtersets.py:729
-#: netbox/ipam/forms/bulk_edit.py:388 netbox/ipam/forms/filtersets.py:246
-#: netbox/ipam/forms/filtersets.py:477 netbox/ipam/forms/filtersets.py:580
-#: netbox/ipam/ui/panels.py:196 netbox/virtualization/forms/filtersets.py:71
+#: netbox/dcim/tables/sites.py:65 netbox/dcim/ui/panels.py:32
+#: netbox/dcim/ui/panels.py:68 netbox/dcim/ui/panels.py:116
+#: netbox/extras/filtersets.py:729 netbox/ipam/forms/bulk_edit.py:388
+#: netbox/ipam/forms/filtersets.py:246 netbox/ipam/forms/filtersets.py:477
+#: netbox/ipam/forms/filtersets.py:580 netbox/ipam/ui/panels.py:196
+#: netbox/virtualization/forms/filtersets.py:71
 #: netbox/virtualization/forms/filtersets.py:203
 #: netbox/virtualization/forms/model_forms.py:108
 #: netbox/vpn/forms/filtersets.py:279 netbox/wireless/forms/filtersets.py:79
@@ -1301,6 +1403,7 @@ msgstr ""
 #: netbox/circuits/tables/providers.py:61
 #: netbox/circuits/tables/virtual_circuits.py:55
 #: netbox/circuits/tables/virtual_circuits.py:106
+#: netbox/circuits/ui/panels.py:143
 msgid "Account"
 msgstr ""
 
@@ -1309,10 +1412,10 @@ msgid "Term Side"
 msgstr ""
 
 #: netbox/circuits/forms/filtersets.py:296 netbox/dcim/forms/bulk_edit.py:2034
-#: netbox/extras/forms/model_forms.py:820 netbox/extras/ui/panels.py:461
-#: netbox/ipam/forms/filtersets.py:154 netbox/ipam/forms/filtersets.py:680
-#: netbox/ipam/forms/model_forms.py:386 netbox/ipam/ui/panels.py:122
-#: netbox/templates/ipam/vlan_edit.html:46
+#: netbox/dcim/ui/panels.py:477 netbox/extras/forms/model_forms.py:820
+#: netbox/extras/ui/panels.py:461 netbox/ipam/forms/filtersets.py:154
+#: netbox/ipam/forms/filtersets.py:680 netbox/ipam/forms/model_forms.py:386
+#: netbox/ipam/ui/panels.py:122 netbox/templates/ipam/vlan_edit.html:46
 #: netbox/tenancy/forms/filtersets.py:116 netbox/users/forms/model_forms.py:388
 #: netbox/users/forms/model_forms.py:430
 msgid "Assignment"
@@ -1320,14 +1423,15 @@ msgstr ""
 
 #: netbox/circuits/forms/filtersets.py:311
 #: netbox/circuits/forms/model_forms.py:264
-#: netbox/circuits/tables/circuits.py:189 netbox/dcim/forms/bulk_edit.py:136
-#: netbox/dcim/forms/bulk_edit.py:377 netbox/dcim/forms/bulk_import.py:129
-#: netbox/dcim/forms/model_forms.py:156 netbox/dcim/tables/racks.py:145
-#: netbox/dcim/tables/racks.py:245 netbox/dcim/tables/sites.py:69
+#: netbox/circuits/tables/circuits.py:189 netbox/circuits/ui/panels.py:111
+#: netbox/dcim/forms/bulk_edit.py:136 netbox/dcim/forms/bulk_edit.py:377
+#: netbox/dcim/forms/bulk_import.py:129 netbox/dcim/forms/model_forms.py:156
+#: netbox/dcim/tables/racks.py:145 netbox/dcim/tables/racks.py:245
+#: netbox/dcim/tables/sites.py:69 netbox/dcim/ui/panels.py:33
 #: netbox/extras/forms/filtersets.py:650 netbox/ipam/filtersets.py:1062
 #: netbox/ipam/forms/bulk_edit.py:407 netbox/ipam/forms/bulk_import.py:522
 #: netbox/ipam/forms/model_forms.py:645 netbox/ipam/tables/fhrp.py:64
-#: netbox/ipam/tables/vlans.py:98
+#: netbox/ipam/tables/vlans.py:98 netbox/ipam/ui/panels.py:198
 #: netbox/templates/dcim/panels/interface_wireless_lans.html:8
 #: netbox/templates/ipam/inc/panels/fhrp_groups.html:23
 #: netbox/templates/ipam/panels/fhrp_groups.html:9
@@ -1335,23 +1439,25 @@ msgstr ""
 #: netbox/tenancy/forms/filtersets.py:63 netbox/tenancy/forms/filtersets.py:126
 #: netbox/tenancy/forms/model_forms.py:52
 #: netbox/tenancy/forms/model_forms.py:134 netbox/tenancy/tables/tenants.py:39
-#: netbox/users/filtersets.py:77 netbox/users/filtersets.py:228
-#: netbox/users/forms/bulk_edit.py:161 netbox/users/forms/filtersets.py:35
-#: netbox/users/forms/filtersets.py:41 netbox/users/forms/filtersets.py:76
-#: netbox/users/forms/filtersets.py:165 netbox/users/forms/filtersets.py:171
-#: netbox/users/forms/model_forms.py:561 netbox/users/tables.py:186
+#: netbox/tenancy/ui/panels.py:7 netbox/users/filtersets.py:77
+#: netbox/users/filtersets.py:228 netbox/users/forms/bulk_edit.py:161
+#: netbox/users/forms/filtersets.py:35 netbox/users/forms/filtersets.py:41
+#: netbox/users/forms/filtersets.py:76 netbox/users/forms/filtersets.py:165
+#: netbox/users/forms/filtersets.py:171 netbox/users/forms/model_forms.py:561
+#: netbox/users/tables.py:186 netbox/users/ui/panels.py:72
 #: netbox/virtualization/forms/bulk_edit.py:57
 #: netbox/virtualization/forms/bulk_import.py:50
 #: netbox/virtualization/forms/filtersets.py:102
 #: netbox/virtualization/forms/model_forms.py:87
 #: netbox/virtualization/tables/clusters.py:71
-#: netbox/vpn/forms/bulk_edit.py:100 netbox/vpn/forms/bulk_import.py:157
-#: netbox/vpn/forms/filtersets.py:127 netbox/vpn/tables/crypto.py:31
-#: netbox/vpn/tables/tunnels.py:45 netbox/wireless/forms/bulk_edit.py:45
+#: netbox/virtualization/ui/panels.py:15 netbox/vpn/forms/bulk_edit.py:100
+#: netbox/vpn/forms/bulk_import.py:157 netbox/vpn/forms/filtersets.py:127
+#: netbox/vpn/tables/crypto.py:31 netbox/vpn/tables/tunnels.py:45
+#: netbox/vpn/ui/panels.py:13 netbox/wireless/forms/bulk_edit.py:45
 #: netbox/wireless/forms/bulk_import.py:37
 #: netbox/wireless/forms/filtersets.py:55
 #: netbox/wireless/forms/model_forms.py:64
-#: netbox/wireless/tables/wirelesslan.py:41
+#: netbox/wireless/tables/wirelesslan.py:41 netbox/wireless/ui/panels.py:12
 msgid "Group"
 msgstr ""
 
@@ -1376,7 +1482,7 @@ msgstr ""
 msgid "Circuit Group"
 msgstr ""
 
-#: netbox/circuits/forms/model_forms.py:268
+#: netbox/circuits/forms/model_forms.py:268 netbox/circuits/ui/panels.py:113
 msgid "Member"
 msgstr ""
 
@@ -1674,26 +1780,38 @@ msgstr ""
 #: netbox/circuits/tables/providers.py:18
 #: netbox/circuits/tables/providers.py:64
 #: netbox/circuits/tables/providers.py:91
-#: netbox/circuits/tables/virtual_circuits.py:18 netbox/core/tables/data.py:18
+#: netbox/circuits/tables/virtual_circuits.py:18
+#: netbox/circuits/ui/panels.py:136 netbox/circuits/ui/panels.py:144
+#: netbox/circuits/ui/panels.py:150 netbox/core/tables/data.py:18
 #: netbox/core/tables/jobs.py:19 netbox/core/tables/plugins.py:46
 #: netbox/core/tables/tasks.py:12 netbox/core/tables/tasks.py:117
-#: netbox/dcim/forms/filtersets.py:96 netbox/dcim/forms/object_create.py:56
-#: netbox/dcim/tables/cables.py:155 netbox/dcim/tables/cooling.py:32
-#: netbox/dcim/tables/cooling.py:81 netbox/dcim/tables/cooling.py:271
-#: netbox/dcim/tables/cooling.py:290 netbox/dcim/tables/devices.py:145
-#: netbox/dcim/tables/devices.py:313 netbox/dcim/tables/devices.py:437
-#: netbox/dcim/tables/devices.py:478 netbox/dcim/tables/devices.py:526
-#: netbox/dcim/tables/devices.py:580 netbox/dcim/tables/devices.py:603
-#: netbox/dcim/tables/devices.py:743 netbox/dcim/tables/devices.py:765
-#: netbox/dcim/tables/devices.py:845 netbox/dcim/tables/devices.py:899
-#: netbox/dcim/tables/devices.py:977 netbox/dcim/tables/devices.py:1056
-#: netbox/dcim/tables/devices.py:1124 netbox/dcim/tables/devices.py:1143
-#: netbox/dcim/tables/devices.py:1172 netbox/dcim/tables/devices.py:1199
-#: netbox/dcim/tables/devicetypes.py:32 netbox/dcim/tables/devicetypes.py:239
-#: netbox/dcim/tables/modules.py:19 netbox/dcim/tables/modules.py:46
-#: netbox/dcim/tables/power.py:22 netbox/dcim/tables/power.py:59
-#: netbox/dcim/tables/racks.py:22 netbox/dcim/tables/racks.py:45
-#: netbox/dcim/tables/racks.py:133 netbox/dcim/tables/sites.py:58
+#: netbox/core/tests/test_management_commands.py:125 netbox/core/ui/panels.py:8
+#: netbox/core/ui/panels.py:53 netbox/dcim/forms/filtersets.py:96
+#: netbox/dcim/forms/object_create.py:56 netbox/dcim/tables/cables.py:155
+#: netbox/dcim/tables/cooling.py:32 netbox/dcim/tables/cooling.py:81
+#: netbox/dcim/tables/cooling.py:271 netbox/dcim/tables/cooling.py:290
+#: netbox/dcim/tables/devices.py:145 netbox/dcim/tables/devices.py:313
+#: netbox/dcim/tables/devices.py:437 netbox/dcim/tables/devices.py:478
+#: netbox/dcim/tables/devices.py:526 netbox/dcim/tables/devices.py:580
+#: netbox/dcim/tables/devices.py:603 netbox/dcim/tables/devices.py:743
+#: netbox/dcim/tables/devices.py:765 netbox/dcim/tables/devices.py:845
+#: netbox/dcim/tables/devices.py:899 netbox/dcim/tables/devices.py:977
+#: netbox/dcim/tables/devices.py:1056 netbox/dcim/tables/devices.py:1124
+#: netbox/dcim/tables/devices.py:1143 netbox/dcim/tables/devices.py:1172
+#: netbox/dcim/tables/devices.py:1199 netbox/dcim/tables/devicetypes.py:32
+#: netbox/dcim/tables/devicetypes.py:239 netbox/dcim/tables/modules.py:19
+#: netbox/dcim/tables/modules.py:46 netbox/dcim/tables/power.py:22
+#: netbox/dcim/tables/power.py:59 netbox/dcim/tables/racks.py:22
+#: netbox/dcim/tables/racks.py:45 netbox/dcim/tables/racks.py:133
+#: netbox/dcim/tables/sites.py:58 netbox/dcim/ui/panels.py:34
+#: netbox/dcim/ui/panels.py:72 netbox/dcim/ui/panels.py:208
+#: netbox/dcim/ui/panels.py:214 netbox/dcim/ui/panels.py:241
+#: netbox/dcim/ui/panels.py:251 netbox/dcim/ui/panels.py:261
+#: netbox/dcim/ui/panels.py:272 netbox/dcim/ui/panels.py:285
+#: netbox/dcim/ui/panels.py:297 netbox/dcim/ui/panels.py:308
+#: netbox/dcim/ui/panels.py:319 netbox/dcim/ui/panels.py:330
+#: netbox/dcim/ui/panels.py:348 netbox/dcim/ui/panels.py:362
+#: netbox/dcim/ui/panels.py:457 netbox/dcim/ui/panels.py:577
 #: netbox/extras/forms/filtersets.py:254 netbox/extras/tables/tables.py:76
 #: netbox/extras/tables/tables.py:157 netbox/extras/tables/tables.py:194
 #: netbox/extras/tables/tables.py:223 netbox/extras/tables/tables.py:282
@@ -1701,13 +1819,24 @@ msgstr ""
 #: netbox/extras/tables/tables.py:476 netbox/extras/tables/tables.py:493
 #: netbox/extras/tables/tables.py:523 netbox/extras/tables/tables.py:579
 #: netbox/extras/tables/tables.py:627 netbox/extras/tables/tables.py:669
-#: netbox/extras/tables/tables.py:699 netbox/ipam/forms/bulk_edit.py:346
+#: netbox/extras/tables/tables.py:699 netbox/extras/ui/panels.py:128
+#: netbox/extras/ui/panels.py:197 netbox/extras/ui/panels.py:224
+#: netbox/extras/ui/panels.py:239 netbox/extras/ui/panels.py:254
+#: netbox/extras/ui/panels.py:274 netbox/extras/ui/panels.py:313
+#: netbox/extras/ui/panels.py:334 netbox/extras/ui/panels.py:373
+#: netbox/extras/ui/panels.py:408 netbox/extras/ui/panels.py:441
+#: netbox/extras/ui/panels.py:452 netbox/extras/ui/panels.py:477
+#: netbox/extras/ui/panels.py:501 netbox/ipam/forms/bulk_edit.py:346
 #: netbox/ipam/forms/filtersets.py:439 netbox/ipam/forms/filtersets.py:537
 #: netbox/ipam/tables/asn.py:16 netbox/ipam/tables/ip.py:33
 #: netbox/ipam/tables/ip.py:105 netbox/ipam/tables/services.py:16
 #: netbox/ipam/tables/services.py:41 netbox/ipam/tables/vlans.py:33
 #: netbox/ipam/tables/vlans.py:90 netbox/ipam/tables/vlans.py:209
 #: netbox/ipam/tables/vrfs.py:26 netbox/ipam/tables/vrfs.py:65
+#: netbox/ipam/ui/panels.py:49 netbox/ipam/ui/panels.py:59
+#: netbox/ipam/ui/panels.py:156 netbox/ipam/ui/panels.py:169
+#: netbox/ipam/ui/panels.py:183 netbox/ipam/ui/panels.py:200
+#: netbox/ipam/ui/panels.py:238 netbox/ipam/ui/panels.py:244
 #: netbox/netbox/tables/tables.py:437 netbox/netbox/ui/panels.py:222
 #: netbox/netbox/ui/panels.py:231
 #: netbox/templates/core/htmx/system_db_schema.html:99
@@ -1719,9 +1848,11 @@ msgstr ""
 #: netbox/templates/dcim/panels/interface_connection.html:64
 #: netbox/templates/extras/inc/script_list_content.html:32
 #: netbox/tenancy/tables/contacts.py:38 netbox/tenancy/tables/contacts.py:53
-#: netbox/tenancy/tables/tenants.py:35 netbox/users/tables.py:92
-#: netbox/users/tables.py:106 netbox/users/tables.py:160
-#: netbox/users/tables.py:182 netbox/virtualization/forms/bulk_create.py:21
+#: netbox/tenancy/tables/tenants.py:35 netbox/tenancy/ui/panels.py:13
+#: netbox/users/tables.py:92 netbox/users/tables.py:106
+#: netbox/users/tables.py:160 netbox/users/tables.py:182
+#: netbox/users/ui/panels.py:43 netbox/users/ui/panels.py:71
+#: netbox/virtualization/forms/bulk_create.py:21
 #: netbox/virtualization/forms/object_create.py:15
 #: netbox/virtualization/forms/object_create.py:25
 #: netbox/virtualization/tables/clusters.py:17
@@ -1731,10 +1862,17 @@ msgstr ""
 #: netbox/virtualization/tables/virtualmachines.py:63
 #: netbox/virtualization/tables/virtualmachines.py:154
 #: netbox/virtualization/tables/virtualmachines.py:210
-#: netbox/vpn/tables/crypto.py:18 netbox/vpn/tables/crypto.py:54
-#: netbox/vpn/tables/crypto.py:87 netbox/vpn/tables/crypto.py:120
-#: netbox/vpn/tables/crypto.py:146 netbox/vpn/tables/l2vpn.py:23
-#: netbox/vpn/tables/tunnels.py:18 netbox/vpn/tables/tunnels.py:41
+#: netbox/virtualization/ui/panels.py:11 netbox/virtualization/ui/panels.py:26
+#: netbox/virtualization/ui/panels.py:43 netbox/virtualization/ui/panels.py:81
+#: netbox/virtualization/ui/panels.py:93 netbox/vpn/tables/crypto.py:18
+#: netbox/vpn/tables/crypto.py:54 netbox/vpn/tables/crypto.py:87
+#: netbox/vpn/tables/crypto.py:120 netbox/vpn/tables/crypto.py:146
+#: netbox/vpn/tables/l2vpn.py:23 netbox/vpn/tables/tunnels.py:18
+#: netbox/vpn/tables/tunnels.py:41 netbox/vpn/ui/panels.py:11
+#: netbox/vpn/ui/panels.py:32 netbox/vpn/ui/panels.py:42
+#: netbox/vpn/ui/panels.py:54 netbox/vpn/ui/panels.py:63
+#: netbox/vpn/ui/panels.py:69 netbox/vpn/ui/panels.py:76
+#: netbox/vpn/ui/panels.py:85 netbox/vpn/ui/panels.py:92
 #: netbox/wireless/tables/wirelesslan.py:78
 msgid "Name"
 msgstr ""
@@ -1816,44 +1954,52 @@ msgid "Terminations"
 msgstr ""
 
 #: netbox/circuits/tables/virtual_circuits.py:112
-#: netbox/dcim/forms/bulk_edit.py:843 netbox/dcim/forms/bulk_edit.py:1693
-#: netbox/dcim/forms/bulk_edit.py:2193 netbox/dcim/forms/bulk_edit.py:2247
-#: netbox/dcim/forms/bulk_import.py:849 netbox/dcim/forms/bulk_import.py:910
-#: netbox/dcim/forms/bulk_import.py:936 netbox/dcim/forms/bulk_import.py:962
-#: netbox/dcim/forms/bulk_import.py:983 netbox/dcim/forms/bulk_import.py:1039
-#: netbox/dcim/forms/bulk_import.py:1120 netbox/dcim/forms/bulk_import.py:1176
-#: netbox/dcim/forms/bulk_import.py:1333 netbox/dcim/forms/bulk_import.py:1439
-#: netbox/dcim/forms/bulk_import.py:1458 netbox/dcim/forms/bulk_import.py:1476
-#: netbox/dcim/forms/bulk_import.py:1530 netbox/dcim/forms/bulk_import.py:1652
-#: netbox/dcim/forms/bulk_import.py:2444 netbox/dcim/forms/connections.py:35
-#: netbox/dcim/forms/filtersets.py:170 netbox/dcim/forms/filtersets.py:1151
-#: netbox/dcim/forms/filtersets.py:1188 netbox/dcim/forms/filtersets.py:1355
-#: netbox/dcim/forms/filtersets.py:1715 netbox/dcim/forms/filtersets.py:1738
-#: netbox/dcim/forms/filtersets.py:1755 netbox/dcim/forms/filtersets.py:1778
-#: netbox/dcim/forms/filtersets.py:1795 netbox/dcim/forms/filtersets.py:1813
-#: netbox/dcim/forms/filtersets.py:1830 netbox/dcim/forms/filtersets.py:1857
-#: netbox/dcim/forms/filtersets.py:1877 netbox/dcim/forms/filtersets.py:1920
-#: netbox/dcim/forms/filtersets.py:1957 netbox/dcim/forms/filtersets.py:1988
-#: netbox/dcim/forms/filtersets.py:2027 netbox/dcim/forms/filtersets.py:2157
-#: netbox/dcim/forms/filtersets.py:2202 netbox/dcim/forms/filtersets.py:2225
-#: netbox/dcim/forms/filtersets.py:2246 netbox/dcim/forms/filtersets.py:2268
-#: netbox/dcim/forms/filtersets.py:2289 netbox/dcim/forms/filtersets.py:2315
-#: netbox/dcim/forms/filtersets.py:2341 netbox/dcim/forms/filtersets.py:2358
-#: netbox/dcim/forms/filtersets.py:2378 netbox/dcim/forms/filtersets.py:2420
-#: netbox/dcim/forms/filtersets.py:2515 netbox/dcim/forms/filtersets.py:2539
-#: netbox/dcim/forms/filtersets.py:2563 netbox/dcim/forms/model_forms.py:967
-#: netbox/dcim/forms/model_forms.py:1303 netbox/dcim/forms/model_forms.py:1840
-#: netbox/dcim/forms/model_forms.py:2471 netbox/dcim/forms/model_forms.py:2544
-#: netbox/dcim/forms/object_create.py:254 netbox/dcim/tables/connections.py:23
-#: netbox/dcim/tables/connections.py:42 netbox/dcim/tables/connections.py:61
-#: netbox/dcim/tables/cooling.py:134 netbox/dcim/tables/cooling.py:179
-#: netbox/dcim/tables/devices.py:309 netbox/dcim/tables/devices.py:415
-#: netbox/dcim/tables/devices.py:456 netbox/dcim/tables/devices.py:498
-#: netbox/dcim/tables/devices.py:548 netbox/dcim/tables/devices.py:665
-#: netbox/dcim/tables/devices.py:813 netbox/dcim/tables/devices.py:867
-#: netbox/dcim/tables/devices.py:921 netbox/dcim/tables/devices.py:999
-#: netbox/dcim/tables/devices.py:1077 netbox/dcim/tables/devices.py:1203
-#: netbox/dcim/tables/modules.py:120 netbox/extras/forms/filtersets.py:448
+#: netbox/circuits/ui/panels.py:181 netbox/dcim/forms/bulk_edit.py:843
+#: netbox/dcim/forms/bulk_edit.py:1693 netbox/dcim/forms/bulk_edit.py:2193
+#: netbox/dcim/forms/bulk_edit.py:2247 netbox/dcim/forms/bulk_import.py:849
+#: netbox/dcim/forms/bulk_import.py:910 netbox/dcim/forms/bulk_import.py:936
+#: netbox/dcim/forms/bulk_import.py:962 netbox/dcim/forms/bulk_import.py:983
+#: netbox/dcim/forms/bulk_import.py:1039 netbox/dcim/forms/bulk_import.py:1120
+#: netbox/dcim/forms/bulk_import.py:1176 netbox/dcim/forms/bulk_import.py:1333
+#: netbox/dcim/forms/bulk_import.py:1439 netbox/dcim/forms/bulk_import.py:1458
+#: netbox/dcim/forms/bulk_import.py:1476 netbox/dcim/forms/bulk_import.py:1530
+#: netbox/dcim/forms/bulk_import.py:1652 netbox/dcim/forms/bulk_import.py:2444
+#: netbox/dcim/forms/connections.py:35 netbox/dcim/forms/filtersets.py:170
+#: netbox/dcim/forms/filtersets.py:1151 netbox/dcim/forms/filtersets.py:1188
+#: netbox/dcim/forms/filtersets.py:1355 netbox/dcim/forms/filtersets.py:1715
+#: netbox/dcim/forms/filtersets.py:1738 netbox/dcim/forms/filtersets.py:1755
+#: netbox/dcim/forms/filtersets.py:1778 netbox/dcim/forms/filtersets.py:1795
+#: netbox/dcim/forms/filtersets.py:1813 netbox/dcim/forms/filtersets.py:1830
+#: netbox/dcim/forms/filtersets.py:1857 netbox/dcim/forms/filtersets.py:1877
+#: netbox/dcim/forms/filtersets.py:1920 netbox/dcim/forms/filtersets.py:1957
+#: netbox/dcim/forms/filtersets.py:1988 netbox/dcim/forms/filtersets.py:2027
+#: netbox/dcim/forms/filtersets.py:2157 netbox/dcim/forms/filtersets.py:2202
+#: netbox/dcim/forms/filtersets.py:2225 netbox/dcim/forms/filtersets.py:2246
+#: netbox/dcim/forms/filtersets.py:2268 netbox/dcim/forms/filtersets.py:2289
+#: netbox/dcim/forms/filtersets.py:2315 netbox/dcim/forms/filtersets.py:2341
+#: netbox/dcim/forms/filtersets.py:2358 netbox/dcim/forms/filtersets.py:2378
+#: netbox/dcim/forms/filtersets.py:2420 netbox/dcim/forms/filtersets.py:2515
+#: netbox/dcim/forms/filtersets.py:2539 netbox/dcim/forms/filtersets.py:2563
+#: netbox/dcim/forms/model_forms.py:967 netbox/dcim/forms/model_forms.py:1303
+#: netbox/dcim/forms/model_forms.py:1840 netbox/dcim/forms/model_forms.py:2471
+#: netbox/dcim/forms/model_forms.py:2544 netbox/dcim/forms/object_create.py:254
+#: netbox/dcim/tables/connections.py:23 netbox/dcim/tables/connections.py:42
+#: netbox/dcim/tables/connections.py:61 netbox/dcim/tables/cooling.py:134
+#: netbox/dcim/tables/cooling.py:179 netbox/dcim/tables/devices.py:309
+#: netbox/dcim/tables/devices.py:415 netbox/dcim/tables/devices.py:456
+#: netbox/dcim/tables/devices.py:498 netbox/dcim/tables/devices.py:548
+#: netbox/dcim/tables/devices.py:665 netbox/dcim/tables/devices.py:813
+#: netbox/dcim/tables/devices.py:867 netbox/dcim/tables/devices.py:921
+#: netbox/dcim/tables/devices.py:999 netbox/dcim/tables/devices.py:1077
+#: netbox/dcim/tables/devices.py:1203 netbox/dcim/tables/modules.py:120
+#: netbox/dcim/ui/panels.py:197 netbox/dcim/ui/panels.py:239
+#: netbox/dcim/ui/panels.py:249 netbox/dcim/ui/panels.py:259
+#: netbox/dcim/ui/panels.py:270 netbox/dcim/ui/panels.py:283
+#: netbox/dcim/ui/panels.py:295 netbox/dcim/ui/panels.py:306
+#: netbox/dcim/ui/panels.py:317 netbox/dcim/ui/panels.py:328
+#: netbox/dcim/ui/panels.py:347 netbox/dcim/ui/panels.py:355
+#: netbox/dcim/ui/panels.py:360 netbox/dcim/ui/panels.py:458
+#: netbox/dcim/ui/panels.py:575 netbox/extras/forms/filtersets.py:448
 #: netbox/ipam/forms/bulk_import.py:316 netbox/ipam/forms/filtersets.py:687
 #: netbox/ipam/forms/model_forms.py:382 netbox/ipam/tables/vlans.py:160
 #: netbox/templates/dcim/device_edit.html:12
@@ -1866,7 +2012,8 @@ msgstr ""
 #: netbox/virtualization/forms/bulk_import.py:138
 #: netbox/virtualization/forms/filtersets.py:198
 #: netbox/virtualization/forms/model_forms.py:261
-#: netbox/virtualization/tables/virtualmachines.py:85 netbox/vpn/choices.py:65
+#: netbox/virtualization/tables/virtualmachines.py:85
+#: netbox/virtualization/ui/panels.py:71 netbox/vpn/choices.py:65
 #: netbox/vpn/forms/bulk_import.py:85 netbox/vpn/forms/bulk_import.py:288
 #: netbox/vpn/forms/filtersets.py:297 netbox/vpn/forms/model_forms.py:103
 #: netbox/vpn/forms/model_forms.py:138 netbox/vpn/forms/model_forms.py:254
@@ -1904,6 +2051,7 @@ msgstr ""
 #: netbox/dcim/forms/bulk_import.py:921 netbox/dcim/forms/bulk_import.py:947
 #: netbox/dcim/forms/filtersets.py:1726 netbox/dcim/forms/filtersets.py:1766
 #: netbox/dcim/forms/filtersets.py:2060 netbox/dcim/tables/devices.py:678
+#: netbox/dcim/ui/panels.py:244 netbox/dcim/ui/panels.py:254
 #: netbox/dcim/ui/panels.py:581
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:68
 msgid "Speed"
@@ -1917,6 +2065,10 @@ msgstr ""
 #: netbox/circuits/ui/panels.py:102
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:85
 msgid "Patch Panel/Port"
+msgstr ""
+
+#: netbox/circuits/ui/panels.py:127
+msgid "Commit rate"
 msgstr ""
 
 #: netbox/core/api/schema.py:219
@@ -2021,7 +2173,7 @@ msgid "Synchronization in progress"
 msgstr ""
 
 #: netbox/core/choices.py:21 netbox/core/choices.py:57
-#: netbox/core/tables/jobs.py:46
+#: netbox/core/tables/jobs.py:46 netbox/core/ui/panels.py:64
 msgid "Completed"
 msgstr ""
 
@@ -2065,6 +2217,7 @@ msgstr ""
 
 #: netbox/core/choices.py:55 netbox/core/constants.py:24
 #: netbox/core/tables/jobs.py:37 netbox/core/tables/tasks.py:39
+#: netbox/core/ui/panels.py:62
 msgid "Scheduled"
 msgstr ""
 
@@ -2146,9 +2299,9 @@ msgid "30 days"
 msgstr ""
 
 #: netbox/core/choices.py:114 netbox/core/tables/jobs.py:34
-#: netbox/core/tables/tasks.py:80 netbox/extras/tables/tables.py:450
-#: netbox/extras/tables/tables.py:777
-#: netbox/templates/core/configrevision.html:20
+#: netbox/core/tables/tasks.py:80 netbox/core/ui/panels.py:61
+#: netbox/extras/tables/tables.py:450 netbox/extras/tables/tables.py:777
+#: netbox/extras/ui/panels.py:523 netbox/templates/core/configrevision.html:20
 #: netbox/templates/core/configrevision_restore.html:12
 #: netbox/templates/core/rq_task.html:16 netbox/templates/core/rq_task.html:73
 #: netbox/templates/core/rq_worker.html:14
@@ -2171,6 +2324,7 @@ msgid "Finished"
 msgstr ""
 
 #: netbox/core/constants.py:22 netbox/core/tables/jobs.py:43
+#: netbox/core/ui/panels.py:63
 #: netbox/templates/extras/htmx/script_result.html:8
 msgid "Started"
 msgstr ""
@@ -2189,7 +2343,7 @@ msgstr ""
 
 #: netbox/core/constants.py:30 netbox/extras/choices.py:227
 #: netbox/extras/forms/bulk_edit.py:419 netbox/extras/forms/filtersets.py:587
-#: netbox/extras/tables/tables.py:732
+#: netbox/extras/tables/tables.py:732 netbox/extras/ui/panels.py:483
 msgid "Debug"
 msgstr ""
 
@@ -2203,7 +2357,8 @@ msgstr ""
 msgid "Warning"
 msgstr ""
 
-#: netbox/core/constants.py:33 netbox/netbox/tables/columns.py:740
+#: netbox/core/constants.py:33 netbox/core/ui/panels.py:55
+#: netbox/netbox/tables/columns.py:740
 msgid "Error"
 msgstr ""
 
@@ -2215,6 +2370,7 @@ msgstr ""
 
 #: netbox/core/data_backends.py:63 netbox/core/tables/change_logging.py:21
 #: netbox/templates/account/profile.html:13 netbox/users/tables.py:64
+#: netbox/users/ui/panels.py:29
 msgid "Username"
 msgstr ""
 
@@ -2261,7 +2417,7 @@ msgstr ""
 msgid "Data source (name)"
 msgstr ""
 
-#: netbox/core/filtersets.py:135
+#: netbox/core/filtersets.py:135 netbox/core/ui/panels.py:65
 msgid "Execution time"
 msgstr ""
 
@@ -2286,29 +2442,34 @@ msgid "User name"
 msgstr ""
 
 #: netbox/core/forms/bulk_edit.py:26 netbox/core/forms/filtersets.py:48
-#: netbox/core/tables/data.py:28 netbox/dcim/choices.py:2167
-#: netbox/dcim/forms/bulk_edit.py:1500 netbox/dcim/forms/bulk_edit.py:1609
-#: netbox/dcim/forms/bulk_edit.py:1646 netbox/dcim/forms/bulk_edit.py:1880
-#: netbox/dcim/forms/bulk_edit.py:2148 netbox/dcim/forms/bulk_edit.py:2176
-#: netbox/dcim/forms/filtersets.py:2072 netbox/dcim/forms/filtersets.py:2165
-#: netbox/dcim/forms/filtersets.py:2298 netbox/dcim/forms/filtersets.py:2322
-#: netbox/dcim/forms/filtersets.py:2346 netbox/dcim/forms/filtersets.py:2361
-#: netbox/dcim/tables/devices.py:608 netbox/dcim/tables/devices.py:928
-#: netbox/dcim/tables/devices.py:983 netbox/dcim/tables/devices.py:1006
-#: netbox/dcim/tables/devices.py:1060 netbox/dcim/tables/devicetypes.py:243
-#: netbox/dcim/tables/devicetypes.py:305 netbox/dcim/tables/devicetypes.py:323
+#: netbox/core/tables/data.py:28 netbox/core/ui/panels.py:10
+#: netbox/dcim/choices.py:2167 netbox/dcim/forms/bulk_edit.py:1500
+#: netbox/dcim/forms/bulk_edit.py:1609 netbox/dcim/forms/bulk_edit.py:1646
+#: netbox/dcim/forms/bulk_edit.py:1880 netbox/dcim/forms/bulk_edit.py:2148
+#: netbox/dcim/forms/bulk_edit.py:2176 netbox/dcim/forms/filtersets.py:2072
+#: netbox/dcim/forms/filtersets.py:2165 netbox/dcim/forms/filtersets.py:2298
+#: netbox/dcim/forms/filtersets.py:2322 netbox/dcim/forms/filtersets.py:2346
+#: netbox/dcim/forms/filtersets.py:2361 netbox/dcim/tables/devices.py:608
+#: netbox/dcim/tables/devices.py:928 netbox/dcim/tables/devices.py:983
+#: netbox/dcim/tables/devices.py:1006 netbox/dcim/tables/devices.py:1060
+#: netbox/dcim/tables/devicetypes.py:243 netbox/dcim/tables/devicetypes.py:305
+#: netbox/dcim/tables/devicetypes.py:323 netbox/dcim/ui/panels.py:584
 #: netbox/extras/forms/bulk_edit.py:139 netbox/extras/forms/bulk_edit.py:207
 #: netbox/extras/forms/bulk_edit.py:235 netbox/extras/forms/bulk_edit.py:300
 #: netbox/extras/forms/filtersets.py:176 netbox/extras/forms/filtersets.py:272
 #: netbox/extras/forms/filtersets.py:303 netbox/extras/forms/filtersets.py:391
 #: netbox/extras/tables/tables.py:201 netbox/extras/tables/tables.py:332
 #: netbox/extras/tables/tables.py:369 netbox/extras/tables/tables.py:538
+#: netbox/extras/ui/panels.py:225 netbox/extras/ui/panels.py:257
+#: netbox/extras/ui/panels.py:279 netbox/extras/ui/panels.py:374
 #: netbox/netbox/preferences.py:47 netbox/netbox/preferences.py:72
 #: netbox/users/forms/bulk_edit.py:87 netbox/users/forms/bulk_edit.py:105
 #: netbox/users/forms/filtersets.py:67 netbox/users/forms/filtersets.py:133
 #: netbox/users/tables.py:30 netbox/users/tables.py:113
+#: netbox/users/ui/panels.py:13 netbox/users/ui/panels.py:45
 #: netbox/virtualization/forms/bulk_edit.py:236
 #: netbox/virtualization/forms/filtersets.py:293
+#: netbox/virtualization/ui/panels.py:94
 msgid "Enabled"
 msgstr ""
 
@@ -2351,7 +2512,7 @@ msgstr ""
 #: netbox/extras/forms/bulk_import.py:188
 #: netbox/extras/forms/bulk_import.py:245 netbox/extras/forms/filtersets.py:206
 #: netbox/extras/forms/filtersets.py:429 netbox/extras/forms/filtersets.py:461
-#: netbox/extras/forms/filtersets.py:549
+#: netbox/extras/forms/filtersets.py:549 netbox/extras/ui/panels.py:484
 msgid "Data source"
 msgstr ""
 
@@ -2412,13 +2573,15 @@ msgstr ""
 #: netbox/core/forms/filtersets.py:143 netbox/core/forms/filtersets.py:182
 #: netbox/core/ui/panels.py:74 netbox/dcim/forms/bulk_edit.py:514
 #: netbox/dcim/forms/filtersets.py:559 netbox/dcim/forms/model_forms.py:473
-#: netbox/extras/forms/filtersets.py:625 netbox/extras/forms/filtersets.py:645
-#: netbox/extras/tables/tables.py:416 netbox/extras/tables/tables.py:457
-#: netbox/templates/inc/user_menu.html:31
+#: netbox/dcim/ui/panels.py:103 netbox/extras/forms/filtersets.py:625
+#: netbox/extras/forms/filtersets.py:645 netbox/extras/tables/tables.py:416
+#: netbox/extras/tables/tables.py:457 netbox/extras/ui/panels.py:256
+#: netbox/extras/ui/panels.py:278 netbox/templates/inc/user_menu.html:31
 #: netbox/templates/users/token_edit.html:15 netbox/users/filtersets.py:135
 #: netbox/users/filtersets.py:217 netbox/users/forms/filtersets.py:81
 #: netbox/users/forms/filtersets.py:126 netbox/users/forms/model_forms.py:174
 #: netbox/users/forms/model_forms.py:231 netbox/users/tables.py:22
+#: netbox/users/ui/panels.py:11
 msgid "User"
 msgstr ""
 
@@ -2427,8 +2590,8 @@ msgid "Seconds, or HH:MM:SS"
 msgstr ""
 
 #: netbox/core/forms/filtersets.py:161 netbox/core/tables/change_logging.py:16
-#: netbox/core/tables/jobs.py:87 netbox/extras/tables/tables.py:823
-#: netbox/extras/tables/tables.py:878
+#: netbox/core/tables/jobs.py:87 netbox/core/ui/panels.py:71
+#: netbox/extras/tables/tables.py:823 netbox/extras/tables/tables.py:878
 msgid "Time"
 msgstr ""
 
@@ -2441,7 +2604,8 @@ msgid "Before"
 msgstr ""
 
 #: netbox/core/forms/filtersets.py:175 netbox/core/tables/change_logging.py:30
-#: netbox/extras/forms/model_forms.py:630 netbox/extras/ui/panels.py:390
+#: netbox/core/ui/panels.py:77 netbox/extras/forms/model_forms.py:630
+#: netbox/extras/ui/panels.py:390
 msgid "Action"
 msgstr ""
 
@@ -2450,7 +2614,7 @@ msgid "Object ID"
 msgstr ""
 
 #: netbox/core/forms/model_forms.py:56 netbox/core/tables/data.py:57
-#: netbox/templates/extras/report/base.html:33
+#: netbox/core/ui/panels.py:34 netbox/templates/extras/report/base.html:33
 #: netbox/templates/extras/script/base.html:32
 msgid "Source"
 msgstr ""
@@ -2926,7 +3090,8 @@ msgid "Request ID"
 msgstr ""
 
 #: netbox/core/tables/change_logging.py:46 netbox/core/tables/jobs.py:94
-#: netbox/extras/tables/tables.py:834 netbox/extras/tables/tables.py:891
+#: netbox/core/ui/panels.py:87 netbox/extras/tables/tables.py:834
+#: netbox/extras/tables/tables.py:891
 msgid "Message"
 msgstr ""
 
@@ -2943,11 +3108,11 @@ msgstr ""
 msgid "Files"
 msgstr ""
 
-#: netbox/core/tables/data.py:61
+#: netbox/core/tables/data.py:61 netbox/core/ui/panels.py:35
 msgid "Path"
 msgstr ""
 
-#: netbox/core/tables/data.py:65
+#: netbox/core/tables/data.py:65 netbox/core/ui/panels.py:36
 #: netbox/templates/extras/inc/result_pending.html:7
 #: netbox/templates/generic/object.html:66
 msgid "Last updated"
@@ -2984,8 +3149,9 @@ msgstr ""
 msgid "No log entries"
 msgstr ""
 
-#: netbox/core/tables/plugins.py:16 netbox/vpn/forms/bulk_edit.py:123
-#: netbox/vpn/forms/bulk_import.py:171 netbox/vpn/tables/crypto.py:58
+#: netbox/core/tables/plugins.py:16 netbox/users/ui/panels.py:7
+#: netbox/vpn/forms/bulk_edit.py:123 netbox/vpn/forms/bulk_import.py:171
+#: netbox/vpn/tables/crypto.py:58
 msgid "Version"
 msgstr ""
 
@@ -3103,6 +3269,16 @@ msgstr ""
 msgid "Data File"
 msgstr ""
 
+#: netbox/core/ui/panels.py:37 netbox/extras/tables/tables.py:305
+#: netbox/ipam/ui/panels.py:95
+#: netbox/templates/extras/panels/imageattachment_file.html:18
+#: netbox/virtualization/forms/bulk_edit.py:362
+#: netbox/virtualization/forms/filtersets.py:340
+#: netbox/virtualization/tables/virtualmachines.py:214
+#: netbox/virtualization/ui/panels.py:82
+msgid "Size"
+msgstr ""
+
 #: netbox/core/ui/panels.py:38
 msgid "SHA256 hash"
 msgstr ""
@@ -3120,14 +3296,14 @@ msgstr ""
 #: netbox/extras/forms/bulk_import.py:54 netbox/extras/forms/filtersets.py:249
 #: netbox/extras/forms/filtersets.py:369 netbox/extras/forms/model_forms.py:448
 #: netbox/extras/forms/model_forms.py:527
-#: netbox/extras/forms/model_forms.py:564
+#: netbox/extras/forms/model_forms.py:564 netbox/extras/ui/panels.py:276
 #: netbox/tenancy/forms/filtersets.py:121
 #: netbox/utilities/templates/widgets/generic_object.html:6
 msgid "Object type"
 msgstr ""
 
 #: netbox/core/ui/panels.py:56 netbox/extras/tables/tables.py:782
-#: netbox/extras/tests/test_tables.py:215
+#: netbox/extras/tests/test_tables.py:215 netbox/extras/ui/panels.py:524
 msgid "Created by"
 msgstr ""
 
@@ -3475,9 +3651,10 @@ msgstr ""
 #: netbox/dcim/forms/object_import.py:309 netbox/dcim/tables/devices.py:738
 #: netbox/dcim/tables/devices.py:773 netbox/dcim/tables/devices.py:1010
 #: netbox/dcim/tables/devices.py:1104 netbox/dcim/tables/devices.py:1312
-#: netbox/ipam/forms/bulk_import.py:638 netbox/ipam/forms/model_forms.py:837
-#: netbox/ipam/tables/fhrp.py:56 netbox/ipam/tables/ip.py:334
-#: netbox/ipam/tables/services.py:45 netbox/netbox/tables/tables.py:441
+#: netbox/dcim/ui/panels.py:600 netbox/ipam/forms/bulk_import.py:638
+#: netbox/ipam/forms/model_forms.py:837 netbox/ipam/tables/fhrp.py:56
+#: netbox/ipam/tables/ip.py:334 netbox/ipam/tables/services.py:45
+#: netbox/ipam/ui/panels.py:245 netbox/netbox/tables/tables.py:441
 #: netbox/netbox/ui/panels.py:230 netbox/tenancy/forms/bulk_edit.py:33
 #: netbox/tenancy/forms/bulk_edit.py:62 netbox/tenancy/forms/bulk_import.py:31
 #: netbox/tenancy/forms/bulk_import.py:64
@@ -3486,7 +3663,8 @@ msgstr ""
 #: netbox/virtualization/forms/bulk_edit.py:226
 #: netbox/virtualization/forms/bulk_import.py:191
 #: netbox/virtualization/tables/virtualmachines.py:177
-#: netbox/vpn/ui/panels.py:25 netbox/wireless/forms/bulk_edit.py:26
+#: netbox/virtualization/ui/panels.py:95 netbox/vpn/ui/panels.py:25
+#: netbox/wireless/forms/bulk_edit.py:26
 #: netbox/wireless/forms/bulk_import.py:23
 #: netbox/wireless/forms/model_forms.py:31
 msgid "Parent"
@@ -3630,10 +3808,11 @@ msgstr ""
 
 #: netbox/dcim/choices.py:1205 netbox/dcim/forms/bulk_edit.py:1893
 #: netbox/dcim/forms/bulk_import.py:1188 netbox/dcim/forms/model_forms.py:1557
-#: netbox/dcim/tables/devices.py:777
+#: netbox/dcim/tables/devices.py:777 netbox/dcim/ui/panels.py:602
 #: netbox/virtualization/forms/bulk_edit.py:231
 #: netbox/virtualization/forms/bulk_import.py:198
 #: netbox/virtualization/tables/virtualmachines.py:181
+#: netbox/virtualization/ui/panels.py:96
 msgid "Bridge"
 msgstr ""
 
@@ -3709,7 +3888,7 @@ msgstr ""
 
 #: netbox/dcim/choices.py:1511 netbox/dcim/forms/filtersets.py:466
 #: netbox/dcim/forms/filtersets.py:1041 netbox/dcim/forms/filtersets.py:1253
-#: netbox/dcim/forms/filtersets.py:2393
+#: netbox/dcim/forms/filtersets.py:2393 netbox/dcim/ui/panels.py:369
 #: netbox/templates/dcim/virtualchassis_edit.html:66
 msgid "Serial"
 msgstr ""
@@ -4816,6 +4995,7 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:807 netbox/dcim/forms/model_forms.py:874
 #: netbox/dcim/forms/object_create.py:185
 #: netbox/dcim/forms/object_create.py:303 netbox/dcim/tables/devices.py:175
+#: netbox/dcim/ui/panels.py:332
 #: netbox/templates/dcim/panels/front_port_mappings.html:9
 #: netbox/templates/dcim/panels/rear_port_mappings.html:9
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:9
@@ -4830,7 +5010,8 @@ msgid ""
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:146 netbox/dcim/forms/bulk_edit.py:210
-#: netbox/dcim/forms/filtersets.py:287
+#: netbox/dcim/forms/filtersets.py:287 netbox/dcim/ui/panels.py:37
+#: netbox/dcim/ui/panels.py:49
 msgid "Facility"
 msgstr ""
 
@@ -4873,22 +5054,25 @@ msgstr ""
 #: netbox/dcim/tables/devicetypes.py:87 netbox/dcim/tables/devicetypes.py:344
 #: netbox/dcim/tables/modules.py:23 netbox/dcim/tables/modules.py:75
 #: netbox/dcim/tables/modules.py:128 netbox/dcim/tables/racks.py:75
-#: netbox/dcim/tables/racks.py:155
-#: netbox/templates/dcim/panels/module_type.html:7
+#: netbox/dcim/tables/racks.py:155 netbox/dcim/ui/panels.py:108
+#: netbox/dcim/ui/panels.py:159 netbox/dcim/ui/panels.py:179
+#: netbox/dcim/ui/panels.py:207 netbox/dcim/ui/panels.py:220
+#: netbox/dcim/ui/panels.py:234 netbox/dcim/ui/panels.py:340
+#: netbox/dcim/ui/panels.py:367 netbox/templates/dcim/panels/module_type.html:7
 msgid "Manufacturer"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:250 netbox/dcim/forms/bulk_edit.py:413
 #: netbox/dcim/forms/bulk_import.py:228 netbox/dcim/forms/bulk_import.py:320
 #: netbox/dcim/forms/filtersets.py:313 netbox/dcim/forms/model_forms.py:287
-#: netbox/dcim/forms/model_forms.py:338
+#: netbox/dcim/forms/model_forms.py:338 netbox/dcim/ui/panels.py:53
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:6
 msgid "Form factor"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:255 netbox/dcim/forms/bulk_edit.py:418
 #: netbox/dcim/forms/bulk_import.py:236 netbox/dcim/forms/bulk_import.py:323
-#: netbox/dcim/forms/filtersets.py:318
+#: netbox/dcim/forms/filtersets.py:318 netbox/dcim/ui/panels.py:54
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:10
 msgid "Width"
 msgstr ""
@@ -4904,14 +5088,17 @@ msgid "Descending units"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:273 netbox/dcim/forms/bulk_edit.py:432
+#: netbox/dcim/ui/panels.py:56
 msgid "Outer width"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:278 netbox/dcim/forms/bulk_edit.py:437
+#: netbox/dcim/ui/panels.py:57
 msgid "Outer height"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:283 netbox/dcim/forms/bulk_edit.py:442
+#: netbox/dcim/ui/panels.py:58
 msgid "Outer depth"
 msgstr ""
 
@@ -4922,6 +5109,7 @@ msgid "Outer unit"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:293 netbox/dcim/forms/bulk_edit.py:452
+#: netbox/dcim/ui/panels.py:59
 msgid "Mounting depth"
 msgstr ""
 
@@ -4937,13 +5125,17 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:315 netbox/dcim/forms/model_forms.py:447
 #: netbox/dcim/tables/devicetypes.py:110 netbox/dcim/tables/modules.py:90
 #: netbox/dcim/tables/racks.py:95 netbox/dcim/tables/racks.py:196
-#: netbox/dcim/views.py:1007 netbox/dcim/views.py:1143
-#: netbox/extras/forms/bulk_edit.py:57 netbox/extras/forms/bulk_edit.py:149
-#: netbox/extras/forms/bulk_edit.py:203 netbox/extras/forms/bulk_edit.py:231
-#: netbox/extras/forms/bulk_edit.py:338 netbox/extras/forms/bulk_edit.py:364
-#: netbox/extras/forms/filtersets.py:82 netbox/extras/forms/filtersets.py:190
-#: netbox/extras/forms/filtersets.py:286 netbox/extras/forms/filtersets.py:317
-#: netbox/ipam/forms/bulk_edit.py:166
+#: netbox/dcim/ui/panels.py:89 netbox/dcim/ui/panels.py:187
+#: netbox/dcim/ui/panels.py:226 netbox/dcim/views.py:1007
+#: netbox/dcim/views.py:1143 netbox/extras/forms/bulk_edit.py:57
+#: netbox/extras/forms/bulk_edit.py:149 netbox/extras/forms/bulk_edit.py:203
+#: netbox/extras/forms/bulk_edit.py:231 netbox/extras/forms/bulk_edit.py:338
+#: netbox/extras/forms/bulk_edit.py:364 netbox/extras/forms/filtersets.py:82
+#: netbox/extras/forms/filtersets.py:190 netbox/extras/forms/filtersets.py:286
+#: netbox/extras/forms/filtersets.py:317 netbox/extras/ui/panels.py:227
+#: netbox/extras/ui/panels.py:259 netbox/extras/ui/panels.py:281
+#: netbox/extras/ui/panels.py:411 netbox/extras/ui/panels.py:453
+#: netbox/ipam/forms/bulk_edit.py:166 netbox/ipam/ui/panels.py:88
 msgid "Weight"
 msgstr ""
 
@@ -4966,14 +5158,17 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:314 netbox/dcim/forms/bulk_edit.py:462
 #: netbox/dcim/forms/bulk_import.py:253 netbox/dcim/forms/bulk_import.py:256
 #: netbox/dcim/forms/bulk_import.py:345 netbox/dcim/forms/bulk_import.py:348
-#: netbox/dcim/forms/filtersets.py:353
+#: netbox/dcim/forms/filtersets.py:353 netbox/dcim/ui/panels.py:82
+#: netbox/dcim/ui/panels.py:111
 msgid "Cooling capability"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:319 netbox/dcim/forms/bulk_edit.py:467
 #: netbox/dcim/forms/bulk_edit.py:1146 netbox/dcim/forms/bulk_edit.py:1179
 #: netbox/dcim/forms/filtersets.py:358 netbox/dcim/forms/filtersets.py:1584
-#: netbox/dcim/forms/filtersets.py:1644
+#: netbox/dcim/forms/filtersets.py:1644 netbox/dcim/ui/panels.py:83
+#: netbox/dcim/ui/panels.py:112 netbox/dcim/ui/panels.py:437
+#: netbox/dcim/ui/panels.py:452
 msgid "Cooling capacity"
 msgstr ""
 
@@ -5015,7 +5210,7 @@ msgid "Cooling"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:398 netbox/dcim/forms/bulk_import.py:310
-#: netbox/dcim/forms/filtersets.py:458
+#: netbox/dcim/forms/filtersets.py:458 netbox/dcim/ui/panels.py:76
 msgid "Rack type"
 msgstr ""
 
@@ -5026,7 +5221,9 @@ msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:408 netbox/dcim/forms/filtersets.py:470
 #: netbox/dcim/forms/filtersets.py:1045 netbox/dcim/forms/filtersets.py:1257
-#: netbox/dcim/forms/filtersets.py:2397
+#: netbox/dcim/forms/filtersets.py:2397 netbox/dcim/ui/panels.py:80
+#: netbox/dcim/ui/panels.py:128 netbox/dcim/ui/panels.py:203
+#: netbox/dcim/ui/panels.py:343 netbox/dcim/ui/panels.py:370
 msgid "Asset tag"
 msgstr ""
 
@@ -5037,7 +5234,9 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:626 netbox/dcim/forms/filtersets.py:859
 #: netbox/dcim/forms/filtersets.py:1031 netbox/dcim/forms/model_forms.py:348
 #: netbox/dcim/forms/model_forms.py:512 netbox/dcim/forms/model_forms.py:611
-#: netbox/dcim/forms/model_forms.py:777
+#: netbox/dcim/forms/model_forms.py:777 netbox/dcim/ui/panels.py:81
+#: netbox/dcim/ui/panels.py:126 netbox/dcim/ui/panels.py:190
+#: netbox/dcim/ui/panels.py:225
 msgid "Airflow"
 msgstr ""
 
@@ -5056,7 +5255,8 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:1208 netbox/dcim/forms/object_create.py:350
 #: netbox/dcim/tables/cooling.py:89 netbox/dcim/tables/devices.py:171
 #: netbox/dcim/tables/power.py:67 netbox/dcim/tables/racks.py:250
-#: netbox/ipam/forms/filtersets.py:502
+#: netbox/dcim/ui/panels.py:119 netbox/dcim/ui/panels.py:404
+#: netbox/dcim/ui/panels.py:443 netbox/ipam/forms/filtersets.py:502
 #: netbox/templates/dcim/inc/cable_termination.html:16
 #: netbox/templates/dcim/rack/base.html:4
 #: netbox/virtualization/forms/model_forms.py:129
@@ -5075,16 +5275,18 @@ msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:546 netbox/dcim/forms/bulk_import.py:461
 #: netbox/dcim/forms/filtersets.py:609 netbox/dcim/forms/model_forms.py:527
-#: netbox/virtualization/forms/bulk_edit.py:85
+#: netbox/dcim/ui/panels.py:182 netbox/virtualization/forms/bulk_edit.py:85
 #: netbox/virtualization/forms/bulk_import.py:89
 #: netbox/virtualization/forms/filtersets.py:124
 #: netbox/virtualization/forms/model_forms.py:195
 #: netbox/virtualization/tables/virtualmachines.py:32
+#: netbox/virtualization/ui/panels.py:27
 msgid "Default platform"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:551 netbox/dcim/forms/bulk_edit.py:653
 #: netbox/dcim/forms/filtersets.py:612 netbox/dcim/forms/filtersets.py:800
+#: netbox/dcim/ui/panels.py:181 netbox/dcim/ui/panels.py:222
 msgid "Part number"
 msgstr ""
 
@@ -5093,6 +5295,7 @@ msgid "U height"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:567 netbox/dcim/tables/devicetypes.py:106
+#: netbox/dcim/ui/panels.py:185
 msgid "Exclude from utilization"
 msgstr ""
 
@@ -5101,10 +5304,13 @@ msgstr ""
 #: netbox/dcim/forms/bulk_import.py:540 netbox/dcim/forms/bulk_import.py:786
 #: netbox/dcim/forms/bulk_import.py:789 netbox/dcim/forms/filtersets.py:631
 #: netbox/dcim/forms/filtersets.py:864 netbox/dcim/forms/filtersets.py:1036
+#: netbox/dcim/ui/panels.py:125 netbox/dcim/ui/panels.py:189
+#: netbox/dcim/ui/panels.py:224
 msgid "Cooling method"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:591 netbox/dcim/forms/bulk_edit.py:678
+#: netbox/dcim/ui/panels.py:191 netbox/dcim/ui/panels.py:227
 msgid "End of life"
 msgstr ""
 
@@ -5140,9 +5346,10 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:1236 netbox/dcim/forms/filtersets.py:1368
 #: netbox/dcim/forms/model_forms.py:599 netbox/dcim/forms/model_forms.py:622
 #: netbox/dcim/forms/model_forms.py:1056 netbox/dcim/tables/modules.py:71
-#: netbox/dcim/tables/modules.py:133 netbox/extras/forms/filtersets.py:456
+#: netbox/dcim/tables/modules.py:133 netbox/dcim/ui/panels.py:219
+#: netbox/dcim/ui/panels.py:381 netbox/extras/forms/filtersets.py:456
 #: netbox/extras/forms/model_forms.py:740 netbox/extras/tables/tables.py:658
-#: netbox/templates/account/base.html:7
+#: netbox/extras/ui/panels.py:454 netbox/templates/account/base.html:7
 #: netbox/templates/dcim/panels/module_type.html:15
 #: netbox/templates/inc/user_menu.html:38 netbox/vpn/forms/bulk_edit.py:213
 #: netbox/vpn/forms/filtersets.py:203 netbox/vpn/forms/model_forms.py:433
@@ -5192,11 +5399,13 @@ msgstr ""
 #: netbox/dcim/forms/bulk_import.py:796 netbox/dcim/forms/filtersets.py:899
 #: netbox/dcim/forms/filtersets.py:930 netbox/dcim/forms/filtersets.py:1055
 #: netbox/dcim/forms/model_forms.py:711 netbox/dcim/forms/model_forms.py:748
-#: netbox/dcim/forms/model_forms.py:883
+#: netbox/dcim/forms/model_forms.py:883 netbox/dcim/ui/panels.py:129
+#: netbox/dcim/ui/panels.py:175 netbox/dcim/ui/panels.py:235
 #: netbox/virtualization/forms/bulk_import.py:171
 #: netbox/virtualization/forms/bulk_import.py:172
 #: netbox/virtualization/forms/filtersets.py:263
 #: netbox/virtualization/forms/model_forms.py:296
+#: netbox/virtualization/ui/panels.py:52
 msgid "Config template"
 msgstr ""
 
@@ -5204,7 +5413,8 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:1417 netbox/dcim/forms/bulk_import.py:692
 #: netbox/dcim/forms/filtersets.py:147 netbox/dcim/forms/filtersets.py:1667
 #: netbox/dcim/forms/model_forms.py:828 netbox/dcim/forms/model_forms.py:1326
-#: netbox/dcim/forms/model_forms.py:1343 netbox/extras/filtersets.py:773
+#: netbox/dcim/forms/model_forms.py:1343 netbox/dcim/ui/panels.py:198
+#: netbox/dcim/ui/panels.py:356 netbox/extras/filtersets.py:773
 msgid "Device type"
 msgstr ""
 
@@ -5216,21 +5426,22 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:803 netbox/dcim/forms/bulk_import.py:698
 #: netbox/dcim/forms/filtersets.py:913 netbox/dcim/forms/filtersets.py:1023
 #: netbox/dcim/forms/model_forms.py:759 netbox/dcim/forms/model_forms.py:841
-#: netbox/dcim/tables/devices.py:197 netbox/extras/filtersets.py:789
-#: netbox/virtualization/forms/bulk_edit.py:172
+#: netbox/dcim/tables/devices.py:197 netbox/dcim/ui/panels.py:137
+#: netbox/extras/filtersets.py:789 netbox/virtualization/forms/bulk_edit.py:172
 #: netbox/virtualization/forms/bulk_import.py:161
 #: netbox/virtualization/forms/filtersets.py:243
 #: netbox/virtualization/forms/model_forms.py:283
 #: netbox/virtualization/tables/virtualmachines.py:93
+#: netbox/virtualization/ui/panels.py:48
 msgid "Platform"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:833 netbox/dcim/forms/bulk_import.py:717
 #: netbox/dcim/forms/filtersets.py:955 netbox/dcim/forms/filtersets.py:1130
 #: netbox/dcim/forms/model_forms.py:850 netbox/dcim/tables/devices.py:217
-#: netbox/extras/filtersets.py:822 netbox/extras/forms/filtersets.py:449
-#: netbox/ipam/forms/filtersets.py:468 netbox/ipam/forms/filtersets.py:507
-#: netbox/virtualization/filtersets.py:205
+#: netbox/dcim/ui/panels.py:153 netbox/extras/filtersets.py:822
+#: netbox/extras/forms/filtersets.py:449 netbox/ipam/forms/filtersets.py:468
+#: netbox/ipam/forms/filtersets.py:507 netbox/virtualization/filtersets.py:205
 #: netbox/virtualization/filtersets.py:346
 #: netbox/virtualization/forms/bulk_edit.py:140
 #: netbox/virtualization/forms/bulk_import.py:131
@@ -5240,6 +5451,7 @@ msgstr ""
 #: netbox/virtualization/forms/model_forms.py:94
 #: netbox/virtualization/forms/model_forms.py:251
 #: netbox/virtualization/tables/virtualmachines.py:81
+#: netbox/virtualization/ui/panels.py:69
 msgid "Cluster"
 msgstr ""
 
@@ -5256,12 +5468,13 @@ msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:861 netbox/dcim/forms/bulk_import.py:861
 #: netbox/dcim/forms/model_forms.py:984 netbox/dcim/forms/model_forms.py:1351
+#: netbox/dcim/ui/panels.py:341
 msgid "Module type"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:933 netbox/dcim/forms/bulk_import.py:1878
 #: netbox/dcim/forms/filtersets.py:1395 netbox/dcim/forms/model_forms.py:1080
-#: netbox/dcim/tables/cables.py:134
+#: netbox/dcim/tables/cables.py:134 netbox/dcim/ui/panels.py:383
 msgid "Bundle"
 msgstr ""
 
@@ -5272,7 +5485,14 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:1541 netbox/dcim/forms/bulk_edit.py:1568
 #: netbox/dcim/forms/bulk_edit.py:1595 netbox/dcim/forms/bulk_edit.py:1637
 #: netbox/dcim/forms/bulk_edit.py:1660 netbox/dcim/forms/filtersets.py:100
-#: netbox/dcim/forms/object_create.py:59
+#: netbox/dcim/forms/object_create.py:59 netbox/dcim/ui/panels.py:242
+#: netbox/dcim/ui/panels.py:252 netbox/dcim/ui/panels.py:262
+#: netbox/dcim/ui/panels.py:273 netbox/dcim/ui/panels.py:286
+#: netbox/dcim/ui/panels.py:298 netbox/dcim/ui/panels.py:309
+#: netbox/dcim/ui/panels.py:320 netbox/dcim/ui/panels.py:331
+#: netbox/dcim/ui/panels.py:349 netbox/dcim/ui/panels.py:363
+#: netbox/dcim/ui/panels.py:384 netbox/dcim/ui/panels.py:578
+#: netbox/extras/ui/panels.py:131
 #: netbox/templates/dcim/inc/panels/inventory_items.html:19
 #: netbox/templates/dcim/panels/component_inventory_items.html:9
 #: netbox/templates/extras/panels/customfieldchoiceset_choices.html:10
@@ -5281,6 +5501,7 @@ msgid "Label"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:947 netbox/dcim/forms/filtersets.py:1377
+#: netbox/dcim/ui/panels.py:387
 msgid "Length"
 msgstr ""
 
@@ -5290,39 +5511,45 @@ msgstr ""
 msgid "Length unit"
 msgstr ""
 
-#: netbox/dcim/forms/bulk_edit.py:970
+#: netbox/dcim/forms/bulk_edit.py:970 netbox/dcim/ui/panels.py:391
 msgid "Domain"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1026 netbox/dcim/forms/bulk_import.py:2247
 #: netbox/dcim/forms/filtersets.py:1483 netbox/dcim/forms/model_forms.py:1139
+#: netbox/dcim/ui/panels.py:403
 msgid "Power panel"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1048 netbox/dcim/forms/bulk_import.py:2283
 #: netbox/dcim/forms/filtersets.py:1505 netbox/dcim/forms/model_forms.py:1129
+#: netbox/dcim/ui/panels.py:424
 msgid "Supply"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1054 netbox/dcim/forms/bulk_import.py:2288
 #: netbox/dcim/forms/filtersets.py:1510 netbox/dcim/forms/model_forms.py:1134
+#: netbox/dcim/ui/panels.py:427
 msgid "Phase"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1060 netbox/dcim/forms/filtersets.py:1515
+#: netbox/dcim/ui/panels.py:425
 msgid "Voltage"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1064 netbox/dcim/forms/filtersets.py:1519
+#: netbox/dcim/ui/panels.py:426
 msgid "Amperage"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1068 netbox/dcim/forms/filtersets.py:1523
+#: netbox/dcim/ui/panels.py:428
 msgid "Max utilization"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1140 netbox/dcim/forms/bulk_import.py:2345
-#: netbox/dcim/forms/filtersets.py:1579
+#: netbox/dcim/forms/filtersets.py:1579 netbox/dcim/ui/panels.py:436
 msgid "Fluid type"
 msgstr ""
 
@@ -5335,6 +5562,7 @@ msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1163 netbox/dcim/forms/bulk_import.py:2376
 #: netbox/dcim/forms/filtersets.py:1627 netbox/dcim/forms/model_forms.py:1202
+#: netbox/dcim/ui/panels.py:442
 msgid "Cooling source"
 msgstr ""
 
@@ -5343,6 +5571,7 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:1648 netbox/dcim/forms/filtersets.py:1896
 #: netbox/dcim/forms/filtersets.py:1937 netbox/dcim/forms/model_forms.py:1221
 #: netbox/dcim/forms/model_forms.py:1484 netbox/dcim/forms/model_forms.py:1980
+#: netbox/dcim/ui/panels.py:289 netbox/dcim/ui/panels.py:453
 msgid "Max flow"
 msgstr ""
 
@@ -5353,7 +5582,7 @@ msgstr ""
 msgid "Max flow unit"
 msgstr ""
 
-#: netbox/dcim/forms/bulk_edit.py:1283
+#: netbox/dcim/forms/bulk_edit.py:1283 netbox/dcim/ui/panels.py:265
 msgid "Maximum draw"
 msgstr ""
 
@@ -5363,7 +5592,7 @@ msgstr ""
 msgid "Maximum power draw (watts)"
 msgstr ""
 
-#: netbox/dcim/forms/bulk_edit.py:1289
+#: netbox/dcim/forms/bulk_edit.py:1289 netbox/dcim/ui/panels.py:266
 msgid "Allocated draw"
 msgstr ""
 
@@ -5376,11 +5605,13 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:1329 netbox/dcim/forms/bulk_import.py:994
 #: netbox/dcim/forms/model_forms.py:1450 netbox/dcim/forms/model_forms.py:1945
 #: netbox/dcim/forms/model_forms.py:2372 netbox/dcim/forms/object_import.py:58
+#: netbox/dcim/ui/panels.py:278
 msgid "Power port"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1334 netbox/dcim/forms/bulk_import.py:1001
 #: netbox/dcim/forms/model_forms.py:1444 netbox/dcim/forms/model_forms.py:1939
+#: netbox/dcim/ui/panels.py:279
 msgid "Feed leg"
 msgstr ""
 
@@ -5393,6 +5624,7 @@ msgstr ""
 #: netbox/dcim/forms/model_forms.py:1979 netbox/dcim/forms/model_forms.py:2006
 #: netbox/dcim/tables/cooling.py:144 netbox/dcim/tables/cooling.py:189
 #: netbox/dcim/tables/cooling.py:219 netbox/dcim/tables/cooling.py:247
+#: netbox/dcim/ui/panels.py:288 netbox/dcim/ui/panels.py:300
 msgid "Diameter"
 msgstr ""
 
@@ -5407,11 +5639,12 @@ msgstr ""
 #: netbox/dcim/forms/bulk_edit.py:1444 netbox/dcim/forms/bulk_import.py:1137
 #: netbox/dcim/forms/filtersets.py:1976 netbox/dcim/forms/filtersets.py:2005
 #: netbox/dcim/forms/model_forms.py:1499 netbox/dcim/forms/model_forms.py:1995
-#: netbox/dcim/forms/object_import.py:97
+#: netbox/dcim/forms/object_import.py:97 netbox/dcim/ui/panels.py:301
 msgid "Cooling intake"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1492 netbox/dcim/forms/filtersets.py:2052
+#: netbox/dcim/ui/panels.py:580
 msgid "Channels"
 msgstr ""
 
@@ -5456,11 +5689,18 @@ msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1700 netbox/dcim/forms/model_forms.py:1005
 #: netbox/dcim/forms/model_forms.py:1855 netbox/dcim/tables/devices.py:346
+#: netbox/dcim/ui/panels.py:240 netbox/dcim/ui/panels.py:250
+#: netbox/dcim/ui/panels.py:260 netbox/dcim/ui/panels.py:271
+#: netbox/dcim/ui/panels.py:284 netbox/dcim/ui/panels.py:296
+#: netbox/dcim/ui/panels.py:307 netbox/dcim/ui/panels.py:318
+#: netbox/dcim/ui/panels.py:329 netbox/dcim/ui/panels.py:339
+#: netbox/dcim/ui/panels.py:576
 msgid "Module"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_edit.py:1814 netbox/dcim/forms/bulk_import.py:1069
 #: netbox/dcim/forms/filtersets.py:1905 netbox/dcim/forms/model_forms.py:1970
+#: netbox/dcim/ui/panels.py:290
 msgid "Cooling outflow"
 msgstr ""
 
@@ -5481,7 +5721,8 @@ msgstr ""
 #: netbox/vpn/forms/filtersets.py:147 netbox/vpn/forms/filtersets.py:192
 #: netbox/vpn/forms/filtersets.py:207 netbox/vpn/forms/model_forms.py:349
 #: netbox/vpn/forms/model_forms.py:420 netbox/vpn/tables/crypto.py:61
-#: netbox/vpn/tables/crypto.py:150
+#: netbox/vpn/tables/crypto.py:150 netbox/vpn/ui/panels.py:45
+#: netbox/vpn/ui/panels.py:71 netbox/vpn/ui/panels.py:79
 msgid "Mode"
 msgstr ""
 
@@ -5687,7 +5928,8 @@ msgid "Rack's location (if any)"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_import.py:407 netbox/dcim/forms/model_forms.py:468
-#: netbox/dcim/tables/racks.py:255 netbox/dcim/views.py:1293
+#: netbox/dcim/tables/racks.py:255 netbox/dcim/ui/panels.py:99
+#: netbox/dcim/views.py:1293
 msgid "Units"
 msgstr ""
 
@@ -5772,7 +6014,7 @@ msgid "Assigned platform"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_import.py:710 netbox/dcim/forms/bulk_import.py:714
-#: netbox/dcim/forms/model_forms.py:864
+#: netbox/dcim/forms/model_forms.py:864 netbox/dcim/ui/panels.py:120
 msgid "Virtual chassis"
 msgstr ""
 
@@ -5813,6 +6055,7 @@ msgid "The device in which this module is installed"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_import.py:855 netbox/dcim/forms/model_forms.py:974
+#: netbox/dcim/ui/panels.py:199
 msgid "Module bay"
 msgstr ""
 
@@ -5912,7 +6155,7 @@ msgid "Physical medium"
 msgstr ""
 
 #: netbox/dcim/forms/bulk_import.py:1216 netbox/dcim/forms/filtersets.py:2067
-#: netbox/dcim/forms/model_forms.py:2025
+#: netbox/dcim/forms/model_forms.py:2025 netbox/dcim/ui/panels.py:582
 msgid "Duplex"
 msgstr ""
 
@@ -6261,7 +6504,7 @@ msgid ""
 msgstr ""
 
 #: netbox/dcim/forms/bulk_import.py:2195 netbox/dcim/forms/model_forms.py:1242
-#: netbox/dcim/tables/devices.py:1176
+#: netbox/dcim/tables/devices.py:1176 netbox/dcim/ui/panels.py:392
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:10
 msgid "Master"
 msgstr ""
@@ -6430,6 +6673,8 @@ msgid "Device Role"
 msgstr ""
 
 #: netbox/dcim/forms/filtersets.py:1017 netbox/dcim/tables/racks.py:71
+#: netbox/dcim/ui/panels.py:109 netbox/dcim/ui/panels.py:160
+#: netbox/dcim/ui/panels.py:180
 #: netbox/templates/dcim/panels/module_type.html:11
 msgid "Model"
 msgstr ""
@@ -6463,6 +6708,7 @@ msgstr ""
 #: netbox/dcim/forms/filtersets.py:2042 netbox/extras/forms/bulk_edit.py:449
 #: netbox/extras/forms/bulk_import.py:425 netbox/extras/forms/filtersets.py:633
 #: netbox/extras/forms/model_forms.py:922 netbox/extras/tables/tables.py:793
+#: netbox/extras/ui/panels.py:525
 msgid "Kind"
 msgstr ""
 
@@ -6538,13 +6784,15 @@ msgstr ""
 #: netbox/ipam/forms/model_forms.py:239 netbox/ipam/forms/model_forms.py:279
 #: netbox/ipam/forms/model_forms.py:681 netbox/ipam/forms/model_forms.py:691
 #: netbox/ipam/tables/ip.py:198 netbox/ipam/tables/vlans.py:40
+#: netbox/ipam/ui/panels.py:147 netbox/ipam/ui/panels.py:158
 #: netbox/virtualization/forms/bulk_edit.py:76
 #: netbox/virtualization/forms/filtersets.py:57
 #: netbox/virtualization/forms/model_forms.py:95
 #: netbox/virtualization/tables/clusters.py:81
-#: netbox/wireless/forms/bulk_edit.py:82 netbox/wireless/forms/filtersets.py:42
+#: netbox/virtualization/ui/panels.py:17 netbox/wireless/forms/bulk_edit.py:82
+#: netbox/wireless/forms/filtersets.py:42
 #: netbox/wireless/forms/model_forms.py:78
-#: netbox/wireless/tables/wirelesslan.py:51
+#: netbox/wireless/tables/wirelesslan.py:51 netbox/wireless/ui/panels.py:14
 msgid "Scope"
 msgstr ""
 
@@ -9245,6 +9493,7 @@ msgstr ""
 #: netbox/vpn/forms/bulk_import.py:75 netbox/vpn/forms/filtersets.py:50
 #: netbox/vpn/forms/filtersets.py:92 netbox/vpn/forms/model_forms.py:73
 #: netbox/vpn/forms/model_forms.py:158 netbox/vpn/tables/tunnels.py:77
+#: netbox/vpn/ui/panels.py:22
 msgid "Tunnel"
 msgstr ""
 
@@ -9306,6 +9555,7 @@ msgid "Module Status"
 msgstr ""
 
 #: netbox/dcim/tables/devices.py:1091 netbox/dcim/tables/devicetypes.py:348
+#: netbox/dcim/ui/panels.py:366
 msgid "Component"
 msgstr ""
 
@@ -9475,7 +9725,8 @@ msgid "Racks"
 msgstr ""
 
 #: netbox/dcim/tables/racks.py:80 netbox/dcim/tables/racks.py:165
-#: netbox/dcim/ui/panels.py:55
+#: netbox/dcim/ui/panels.py:55 netbox/dcim/ui/panels.py:161
+#: netbox/dcim/ui/panels.py:184
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:14
 msgid "Height"
 msgstr ""
@@ -9532,9 +9783,25 @@ msgstr ""
 msgid "Test case must set peer_termination_type"
 msgstr ""
 
+#: netbox/dcim/ui/panels.py:39
+msgid "Timezone"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:40
+msgid "Physical address"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:41
+msgid "Shipping address"
+msgstr ""
+
 #: netbox/dcim/ui/panels.py:59
 #, python-brace-format
 msgid "{0} millimeters"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:63
+msgid "Starting unit"
 msgstr ""
 
 #: netbox/dcim/ui/panels.py:79 netbox/dcim/ui/panels.py:127
@@ -9549,8 +9816,24 @@ msgstr ""
 msgid "{} kW"
 msgstr ""
 
+#: netbox/dcim/ui/panels.py:84
+msgid "Space utilization"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:85
+msgid "Power utilization"
+msgstr ""
+
 #: netbox/dcim/ui/panels.py:90
 msgid "Maximum weight"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:91 netbox/dcim/ui/panels.py:169
+msgid "Total weight"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:121
+msgid "Parent device"
 msgstr ""
 
 #: netbox/dcim/ui/panels.py:133 netbox/templates/dcim/device_edit.html:73
@@ -9562,12 +9845,28 @@ msgstr ""
 msgid "Out-of-band IP"
 msgstr ""
 
+#: netbox/dcim/ui/panels.py:162 netbox/dcim/ui/panels.py:192
+msgid "Front image"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:163 netbox/dcim/ui/panels.py:193
+msgid "Rear image"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:186
+msgid "Full depth"
+msgstr ""
+
 #: netbox/dcim/ui/panels.py:188
 msgid "Parent/child"
 msgstr ""
 
 #: netbox/dcim/ui/panels.py:221
 msgid "Model name"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:312 netbox/dcim/ui/panels.py:323
+msgid "Positions"
 msgstr ""
 
 #: netbox/dcim/ui/panels.py:361
@@ -9588,6 +9887,10 @@ msgstr ""
 
 #: netbox/dcim/ui/panels.py:450
 msgid "Cooling Characteristics"
+msgstr ""
+
+#: netbox/dcim/ui/panels.py:459 netbox/vpn/ui/panels.py:93
+msgid "Identifier"
 msgstr ""
 
 #: netbox/dcim/ui/panels.py:478
@@ -10418,6 +10721,7 @@ msgstr ""
 
 #: netbox/extras/filtersets.py:800
 #: netbox/virtualization/forms/filtersets.py:188
+#: netbox/virtualization/ui/panels.py:70
 msgid "Cluster type"
 msgstr ""
 
@@ -10450,12 +10754,12 @@ msgid "Has local config context data"
 msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:39 netbox/extras/forms/filtersets.py:78
-#: netbox/extras/ui/panels.py:132
+#: netbox/extras/ui/panels.py:132 netbox/extras/ui/panels.py:226
 msgid "Group name"
 msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:47 netbox/extras/forms/filtersets.py:86
-#: netbox/extras/tables/tables.py:83
+#: netbox/extras/tables/tables.py:83 netbox/extras/ui/panels.py:134
 #: netbox/templates/generic/bulk_import.html:150
 msgid "Required"
 msgstr ""
@@ -10510,10 +10814,12 @@ msgid "Behavior"
 msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:144 netbox/extras/forms/filtersets.py:183
+#: netbox/extras/ui/panels.py:229
 msgid "New window"
 msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:153 netbox/extras/forms/model_forms.py:341
+#: netbox/extras/ui/panels.py:228
 msgid "Button class"
 msgstr ""
 
@@ -10526,11 +10832,13 @@ msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:175 netbox/extras/forms/bulk_edit.py:405
 #: netbox/extras/forms/filtersets.py:226 netbox/extras/forms/filtersets.py:572
+#: netbox/extras/ui/panels.py:242 netbox/extras/ui/panels.py:480
 msgid "File name"
 msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:179 netbox/extras/forms/bulk_edit.py:409
 #: netbox/extras/forms/filtersets.py:230 netbox/extras/forms/filtersets.py:576
+#: netbox/extras/ui/panels.py:243 netbox/extras/ui/panels.py:481
 msgid "File extension"
 msgstr ""
 
@@ -10542,6 +10850,7 @@ msgstr ""
 #: netbox/extras/forms/bulk_edit.py:212 netbox/extras/forms/bulk_edit.py:240
 #: netbox/extras/forms/filtersets.py:279 netbox/extras/forms/filtersets.py:310
 #: netbox/extras/tables/tables.py:335 netbox/extras/tables/tables.py:372
+#: netbox/extras/ui/panels.py:258 netbox/extras/ui/panels.py:280
 msgid "Shared"
 msgstr ""
 
@@ -10561,7 +10870,7 @@ msgstr ""
 msgid "SSL verification"
 msgstr ""
 
-#: netbox/extras/forms/bulk_edit.py:275
+#: netbox/extras/forms/bulk_edit.py:275 netbox/extras/ui/panels.py:355
 msgid "Secret"
 msgstr ""
 
@@ -10569,7 +10878,8 @@ msgstr ""
 msgid "CA file path"
 msgstr ""
 
-#: netbox/extras/forms/bulk_edit.py:286 netbox/templates/core/rq_task.html:65
+#: netbox/extras/forms/bulk_edit.py:286 netbox/extras/ui/panels.py:356
+#: netbox/templates/core/rq_task.html:65
 msgid "Timeout"
 msgstr ""
 
@@ -10592,6 +10902,7 @@ msgstr ""
 
 #: netbox/extras/forms/bulk_edit.py:424 netbox/extras/forms/bulk_import.py:203
 #: netbox/extras/forms/bulk_import.py:260 netbox/extras/forms/filtersets.py:560
+#: netbox/extras/ui/panels.py:490
 msgid "Auto sync enabled"
 msgstr ""
 
@@ -10628,6 +10939,7 @@ msgid "Object type (for object or multi-object fields)"
 msgstr ""
 
 #: netbox/extras/forms/bulk_import.py:60 netbox/extras/forms/filtersets.py:102
+#: netbox/extras/ui/panels.py:137
 msgid "Choice set"
 msgstr ""
 
@@ -10700,8 +11012,8 @@ msgstr ""
 #: netbox/extras/forms/bulk_import.py:195
 #: netbox/extras/forms/bulk_import.py:252 netbox/extras/forms/filtersets.py:211
 #: netbox/extras/forms/filtersets.py:434 netbox/extras/forms/filtersets.py:466
-#: netbox/extras/forms/filtersets.py:554 netbox/netbox/choices.py:134
-#: netbox/utilities/forms/bulk_import.py:28
+#: netbox/extras/forms/filtersets.py:554 netbox/extras/ui/panels.py:485
+#: netbox/netbox/choices.py:134 netbox/utilities/forms/bulk_import.py:28
 msgid "Data file"
 msgstr ""
 
@@ -10918,7 +11230,7 @@ msgid ""
 "select the related object type below."
 msgstr ""
 
-#: netbox/extras/forms/model_forms.py:71
+#: netbox/extras/forms/model_forms.py:71 netbox/extras/ui/panels.py:155
 msgid "Filter logic"
 msgstr ""
 
@@ -10950,7 +11262,7 @@ msgstr ""
 msgid "Type of the related object (for object/multi-object fields only)"
 msgstr ""
 
-#: netbox/extras/forms/model_forms.py:103
+#: netbox/extras/forms/model_forms.py:103 netbox/extras/ui/panels.py:142
 msgid "Related object filter"
 msgstr ""
 
@@ -10977,7 +11289,7 @@ msgstr ""
 msgid "Related Object"
 msgstr ""
 
-#: netbox/extras/forms/model_forms.py:221
+#: netbox/extras/forms/model_forms.py:221 netbox/extras/ui/panels.py:199
 msgid "Base choices"
 msgstr ""
 
@@ -12263,14 +12575,6 @@ msgstr ""
 msgid "Filename"
 msgstr ""
 
-#: netbox/extras/tables/tables.py:305
-#: netbox/templates/extras/panels/imageattachment_file.html:18
-#: netbox/virtualization/forms/bulk_edit.py:362
-#: netbox/virtualization/forms/filtersets.py:340
-#: netbox/virtualization/tables/virtualmachines.py:214
-msgid "Size"
-msgstr ""
-
 #: netbox/extras/tables/tables.py:366
 msgid "Table Name"
 msgstr ""
@@ -12340,6 +12644,10 @@ msgstr ""
 msgid "Cloneable"
 msgstr ""
 
+#: netbox/extras/ui/panels.py:151
+msgid "Search weight"
+msgstr ""
+
 #: netbox/extras/ui/panels.py:156
 msgid "Display weight"
 msgstr ""
@@ -12355,6 +12663,10 @@ msgstr ""
 #: netbox/extras/ui/panels.py:181 netbox/netbox/ui/panels.py:292
 #: netbox/templates/inc/panels/related_objects.html:5
 msgid "Related Objects"
+msgstr ""
+
+#: netbox/extras/ui/panels.py:200
+msgid "Order alphabetically"
 msgstr ""
 
 #: netbox/extras/ui/panels.py:201
@@ -12375,6 +12687,10 @@ msgstr ""
 msgid "Table Config"
 msgstr ""
 
+#: netbox/extras/ui/panels.py:277 netbox/templates/account/preferences.html:49
+msgid "Table"
+msgstr ""
+
 #: netbox/extras/ui/panels.py:286
 msgid "Columns Displayed"
 msgstr ""
@@ -12393,12 +12709,20 @@ msgstr ""
 msgid "{timeout} seconds (default)"
 msgstr ""
 
+#: netbox/extras/ui/panels.py:412
+msgid "Tagged items"
+msgstr ""
+
 #: netbox/extras/ui/panels.py:420
 msgid "Allowed Object Types"
 msgstr ""
 
 #: netbox/extras/ui/panels.py:425
 msgid "Tagged Item Types"
+msgstr ""
+
+#: netbox/extras/ui/panels.py:489
+msgid "Data synced"
 msgstr ""
 
 #: netbox/extras/ui/panels.py:498
@@ -12810,7 +13134,7 @@ msgstr ""
 
 #: netbox/ipam/filtersets.py:519 netbox/ipam/filtersets.py:523
 #: netbox/ipam/filtersets.py:622 netbox/ipam/forms/model_forms.py:582
-#: netbox/tenancy/forms/bulk_edit.py:108
+#: netbox/tenancy/forms/bulk_edit.py:108 netbox/tenancy/ui/panels.py:17
 msgid "Address"
 msgstr ""
 
@@ -13015,6 +13339,7 @@ msgstr ""
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:8
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:20
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:48
+#: netbox/ipam/ui/panels.py:181
 #: netbox/templates/ipam/inc/panels/fhrp_groups.html:24
 #: netbox/templates/ipam/panels/fhrp_groups.html:10
 msgid "Protocol"
@@ -13073,7 +13398,8 @@ msgstr ""
 
 #: netbox/ipam/forms/bulk_edit.py:464 netbox/ipam/forms/bulk_import.py:578
 #: netbox/ipam/forms/model_forms.py:795 netbox/ipam/tables/vlans.py:234
-#: netbox/vpn/forms/model_forms.py:360 netbox/vpn/forms/model_forms.py:407
+#: netbox/ipam/ui/panels.py:174 netbox/vpn/forms/model_forms.py:360
+#: netbox/vpn/forms/model_forms.py:407
 msgid "Policy"
 msgstr ""
 
@@ -13940,6 +14266,7 @@ msgstr ""
 #: netbox/ipam/tables/ip.py:79 netbox/ipam/tables/ip.py:225
 #: netbox/ipam/tables/ip.py:282 netbox/ipam/tables/vlans.py:59
 #: netbox/ipam/ui/panels.py:80 netbox/ipam/ui/panels.py:101
+#: netbox/ipam/ui/panels.py:164
 #: netbox/templates/dcim/panels/power_utilization.html:12
 #: netbox/templates/ipam/panels/prefix_addressing.html:16
 msgid "Utilization"
@@ -16041,10 +16368,6 @@ msgstr ""
 msgid "Toggle All"
 msgstr ""
 
-#: netbox/templates/account/preferences.html:49
-msgid "Table"
-msgstr ""
-
 #: netbox/templates/account/preferences.html:51
 #: netbox/templates/core/htmx/system_db_schema.html:18
 #: netbox/templates/core/htmx/system_db_schema.html:65
@@ -16073,6 +16396,7 @@ msgstr ""
 
 #: netbox/templates/account/profile.html:27
 #: netbox/tenancy/forms/bulk_edit.py:104 netbox/tenancy/ui/panels.py:16
+#: netbox/users/ui/panels.py:35
 msgid "Email"
 msgstr ""
 
@@ -18092,6 +18416,7 @@ msgid "Additional actions"
 msgstr ""
 
 #: netbox/templates/users/token.html:4 netbox/users/forms/filtersets.py:117
+#: netbox/users/ui/panels.py:9
 msgid "Token"
 msgstr ""
 
@@ -18254,7 +18579,7 @@ msgstr ""
 msgid "Remove groups"
 msgstr ""
 
-#: netbox/tenancy/forms/bulk_edit.py:94
+#: netbox/tenancy/forms/bulk_edit.py:94 netbox/tenancy/ui/panels.py:14
 msgid "Title"
 msgstr ""
 
@@ -18458,12 +18783,12 @@ msgstr ""
 msgid "Superuser status"
 msgstr ""
 
-#: netbox/users/forms/bulk_edit.py:110
+#: netbox/users/forms/bulk_edit.py:110 netbox/users/ui/panels.py:14
 msgid "Write enabled"
 msgstr ""
 
 #: netbox/users/forms/bulk_edit.py:120 netbox/users/forms/filtersets.py:144
-#: netbox/users/tables.py:41
+#: netbox/users/tables.py:41 netbox/users/ui/panels.py:15
 msgid "Expires"
 msgstr ""
 
@@ -18766,6 +19091,18 @@ msgstr ""
 
 #: netbox/users/tables.py:132
 msgid "Custom Actions"
+msgstr ""
+
+#: netbox/users/ui/panels.py:8
+msgid "Key"
+msgstr ""
+
+#: netbox/users/ui/panels.py:10
+msgid "Pepper id"
+msgstr ""
+
+#: netbox/users/ui/panels.py:16
+msgid "Last used"
 msgstr ""
 
 #: netbox/users/ui/panels.py:22
@@ -19524,6 +19861,7 @@ msgstr ""
 #: netbox/virtualization/forms/filtersets.py:235
 #: netbox/virtualization/forms/model_forms.py:229
 #: netbox/virtualization/tables/virtualmachines.py:74
+#: netbox/virtualization/ui/panels.py:46
 msgid "Start on boot"
 msgstr ""
 
@@ -20063,6 +20401,7 @@ msgstr ""
 
 #: netbox/vpn/forms/bulk_edit.py:43 netbox/vpn/forms/bulk_import.py:47
 #: netbox/vpn/forms/filtersets.py:67 netbox/vpn/forms/model_forms.py:57
+#: netbox/vpn/ui/panels.py:15
 msgid "Encapsulation"
 msgstr ""
 
@@ -20244,6 +20583,7 @@ msgstr ""
 
 #: netbox/vpn/forms/model_forms.py:355 netbox/vpn/forms/model_forms.py:402
 #: netbox/vpn/tables/crypto.py:65 netbox/vpn/tables/crypto.py:125
+#: netbox/vpn/ui/panels.py:80 netbox/vpn/ui/panels.py:87
 #: netbox/vpn/views.py:371 netbox/vpn/views.py:525
 msgid "Proposals"
 msgstr ""
