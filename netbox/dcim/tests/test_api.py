@@ -489,6 +489,44 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         self.assertEqual(response.data['mercator_x'], -8238310.24)
         self.assertEqual(response.data['mercator_y'], 4970071.58)
 
+    def test_asns_rendered_on_request(self):
+        """
+        A site's ASNs are rendered only when requested.
+        """
+        self.add_permissions('dcim.view_site')
+        site = Site.objects.first()
+        asns = ASN.objects.order_by('asn')[:2]
+        site.asns.set(asns)
+        url = self._get_detail_url(site)
+
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertNotIn('asns', response.data)
+
+        for params in ('include=asns', 'fields=id,asns'):
+            response = self.client.get(f'{url}?{params}', **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            self.assertEqual([asn['asn'] for asn in response.data['asns']], [asn.asn for asn in asns], params)
+
+    def test_write_asns(self):
+        """
+        A site's ASNs can be written without being requested in the response.
+        """
+        self.add_permissions('dcim.change_site')
+        site = Site.objects.first()
+        asns = ASN.objects.order_by('asn')[:3]
+        url = self._get_detail_url(site)
+
+        response = self.client.patch(url, {'asns': [asns[0].pk, asns[1].pk]}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertNotIn('asns', response.data)
+        self.assertEqual(set(site.asns.all()), {asns[0], asns[1]})
+
+        response = self.client.patch(f'{url}?include=asns', {'asns': [asns[2].pk]}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual([asn['id'] for asn in response.data['asns']], [asns[2].pk])
+        self.assertEqual(list(site.asns.all()), [asns[2]])
+
     def test_remove_tags(self):
         """
         Remove tags from an existing object via the remove_tags field.

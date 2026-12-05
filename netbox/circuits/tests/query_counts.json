@@ -9,7 +9,7 @@
   "circuittermination:list_objects_with_permission": 20,
   "circuittype:api_list_objects": 12,
   "circuittype:list_objects_with_permission": 16,
-  "provider:api_list_objects": 14,
+  "provider:api_list_objects": 13,
   "provider:list_objects_with_permission": 16,
   "provideraccount:api_list_objects": 13,
   "provideraccount:list_objects_with_permission": 17,

@@ -78,6 +78,8 @@ class MyModelSerializer(NetBoxModelSerializer):
 
 `RelatedObjectsField` renders each related object in its brief format, using the serializer for the related model. It lists only the objects the requesting user is permitted to view, and the viewset prefetches them automatically. (A serializer instantiated without a request in its context, such as in a script, lists every related object.)
 
+An optional field can also be a writable field declared on the serializer, such as a `SerializedPKRelatedField` for a many-to-many field. It accepts input on every write, but is rendered only on request.
+
 ## Viewsets
 
 Just as in the user interface, a REST API view handles the business logic of displaying and interacting with NetBox objects. NetBox provides the `NetBoxModelViewSet` class, which extends DRF's built-in `ModelViewSet` to handle bulk operations and object validation.

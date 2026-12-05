@@ -492,7 +492,11 @@ class NetBoxAutoSchema(AutoSchema):
             else:
                 schema.pop('required', None)
             return schema
-        return super()._map_basic_serializer(serializer, direction)
+        schema = super()._map_basic_serializer(serializer, direction)
+        # Writable optional fields are write-only only until requested
+        for name in optional_fields:
+            schema.get('properties', {}).get(name, {}).pop('writeOnly', None)
+        return schema
 
     def _map_model_field(self, model_field, direction):
         # Covers path parameters, related object filters, and references to related objects
