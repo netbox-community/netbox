@@ -227,6 +227,7 @@ class CustomLinkPanel(panels.ObjectAttributesPanel):
     weight = attrs.NumericAttr('weight')
     button_class = attrs.ChoiceAttr('button_class')
     new_window = attrs.BooleanAttr('new_window')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 #
@@ -242,6 +243,7 @@ class ExportTemplatePanel(panels.ObjectAttributesPanel):
     file_name = attrs.TextAttr('file_name')
     file_extension = attrs.TextAttr('file_extension')
     as_attachment = attrs.BooleanAttr('as_attachment', label=_('Attachment'))
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 #
@@ -354,6 +356,7 @@ class WebhookHTTPPanel(panels.ObjectAttributesPanel):
     http_content_type = attrs.TextAttr('http_content_type', label=_('HTTP content type'))
     secret = attrs.TextAttr('secret')
     timeout = WebhookTimeoutAttr('timeout')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 class WebhookSSLPanel(panels.ObjectAttributesPanel):
@@ -481,6 +484,7 @@ class ConfigTemplatePanel(panels.ObjectAttributesPanel):
     file_extension = attrs.TextAttr('file_extension')
     as_attachment = attrs.BooleanAttr('as_attachment', label=_('Attachment'))
     debug = attrs.BooleanAttr('debug')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
     data_source = attrs.RelatedObjectAttr('data_source', linkify=True)
     data_file = attrs.TemplatedAttr(
         'data_path',

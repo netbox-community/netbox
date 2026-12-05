@@ -89,7 +89,7 @@ class WebhookFilterSet(OwnerFilterMixin, NetBoxModelFilterSet):
         model = Webhook
         fields = (
             'id', 'name', 'payload_url', 'http_method', 'http_content_type', 'secret', 'ssl_verification',
-            'ca_file_path', 'timeout', 'description',
+            'ca_file_path', 'timeout', 'restricted', 'description',
         )
 
     def search(self, queryset, name, value):
@@ -280,6 +280,7 @@ class CustomLinkFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
         model = CustomLink
         fields = (
             'id', 'name', 'enabled', 'link_text', 'link_url', 'weight', 'group_name', 'new_window', 'button_class',
+            'restricted',
         )
 
     def search(self, queryset, name, value):
@@ -320,7 +321,7 @@ class ExportTemplateFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
     class Meta:
         model = ExportTemplate
         fields = (
-            'id', 'name', 'description', 'mime_type', 'file_name', 'file_extension', 'as_attachment',
+            'id', 'name', 'description', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'restricted',
             'auto_sync_enabled', 'data_synced',
         )
 
@@ -902,7 +903,7 @@ class ConfigTemplateFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
         model = ConfigTemplate
         fields = (
             'id', 'name', 'description', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'debug',
-            'auto_sync_enabled', 'data_synced'
+            'restricted', 'auto_sync_enabled', 'data_synced'
         )
 
     def search(self, queryset, name, value):

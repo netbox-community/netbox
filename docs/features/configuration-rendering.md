@@ -51,7 +51,7 @@ There are {{ dcim.Site.objects.count() }} sites.
 
 #### Restricted Rendering
 
-When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, templates are rendered in a restricted environment which permits access only to plain data:
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, or a template has restricted rendering enabled, templates are rendered in a restricted environment which permits access only to plain data:
 
 * `device` and `virtualmachine` hold the object's REST API representation. Related objects and reverse relations (e.g. `device.interfaces`) are fetched as they're accessed, limited to those the requesting user is permitted to view.
 * Config context data and REST API request data are unchanged.

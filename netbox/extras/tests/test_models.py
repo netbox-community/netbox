@@ -1702,6 +1702,13 @@ class ExportTemplateRestrictedRenderTestCase(TestCase):
         self.assertNotIn('Content-Security-Policy', response)
 
     @override_settings(TEMPLATE_RENDERING={'export_templates': 'legacy'})
+    def test_restricted_template(self):
+        # A template which opts in renders in restricted mode, while others still render in legacy mode
+        template_code = '{{ objects | length }} {{ queryset is defined }} {{ dcim is defined }}'
+        self.assertEqual(self.render(template_code, restricted=True), '2 False False')
+        self.assertEqual(self.render(template_code), '2 True True')
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'legacy'})
     def test_legacy_context(self):
         output = self.render(
             '{% for s in queryset %}{{ s.name }} {% endfor %}{% for s in objects %}{{ s.tenant.slug }} {% endfor %}'
