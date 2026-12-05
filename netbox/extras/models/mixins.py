@@ -215,7 +215,8 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
                 for key, value in plugin_context.items():
                     try:
                         _context[key] = json.loads(json.dumps(value, cls=JSONEncoder))
-                    except (TypeError, ValueError):
+                    except Exception:
+                        # Besides TypeError, a value can raise anything from its own methods (e.g. a RecursionError)
                         if (app_config.name, key) not in _plugin_context_warned:
                             _plugin_context_warned.add((app_config.name, key))
                             omitted.append(key)

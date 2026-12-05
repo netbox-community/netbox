@@ -1673,6 +1673,19 @@ class ExportTemplateRestrictedRenderTestCase(TestCase):
             with self.assertNoLogs('extras.models.mixins', level='WARNING'):
                 self.render('{{ name }}')
 
+    @patch('extras.models.mixins._plugin_context_warned', set())
+    def test_plugin_context_serialization_error(self):
+        class LazyHelper:
+            # Every attribute is a method returning another helper, so the JSON encoder recurses on tolist()
+            def __getattr__(self, name):
+                return lambda *args, **kwargs: LazyHelper()
+
+        plugin_context = {'helper': LazyHelper(), 'name': 'x'}
+        with patch('netbox.tests.dummy_plugin.DummyPluginConfig.get_jinja_context', return_value=plugin_context):
+            with self.assertLogs('extras.models.mixins', level='WARNING') as logs:
+                self.assertEqual(self.render('{{ helper is defined }} {{ name }}'), 'False x')
+            self.assertIn("which can't be serialized: helper", logs.output[0])
+
     def test_plugin_context_not_a_dict(self):
         with (
             patch('netbox.tests.dummy_plugin.DummyPluginConfig.get_jinja_context', return_value='not_a_dict'),
