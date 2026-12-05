@@ -1,13 +1,14 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, tag
+from django.test import TestCase, override_settings, tag
 from netaddr import IPNetwork
 
 from dcim.models import Platform, Region, Site, SiteGroup
 from extras.models import ConfigTemplate
 from ipam.models import IPAddress
 from tenancy.models import Tenant
+from users.models import User
 from utilities.testing import create_test_device, create_test_virtualmachine
 from virtualization.models import *
 
@@ -766,3 +767,19 @@ class VirtualMachineRenderConfigTestCase(TestCase):
         vm.save()
         self.assertEqual(vm.render_config(extra_context={'bar': 'extra'}), 'VM 1 context extra')
         self.assertEqual(vm.get_render_context({'virtualmachine': 'spoofed'})['virtualmachine'], vm)
+
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_render_config_restricted(self):
+        vm = create_test_virtualmachine('VM 1')
+        VMInterface.objects.create(virtual_machine=vm, name='eth0')
+        user = User.objects.create_user(username='admin', is_superuser=True)
+        config_template = ConfigTemplate.objects.create(
+            name='Template 1',
+            template_code=(
+                '{{ virtualmachine.name }} {{ virtualmachine.cluster.name }} '
+                '{{ virtualmachine.interfaces | map(attribute="name") | join }} '
+                '{{ peers | map(attribute="name") | join }}'
+            ),
+        )
+        output = vm.render_config(config_template, extra_context={'peers': [vm]}, user=user)
+        self.assertEqual(output, f'VM 1 {vm.cluster.name} eth0 VM 1')

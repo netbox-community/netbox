@@ -161,7 +161,8 @@ class IPNetworkSerializer(serializers.Serializer):
     Representation of an IP network value (e.g. 192.0.2.0/24).
     """
     def to_representation(self, instance):
-        return str(instance)
+        # Return the native value, which is rendered as a string (see netbox.api.renderers.JSONRenderer)
+        return instance
 
     def to_internal_value(self, value):
         return IPNetwork(value)

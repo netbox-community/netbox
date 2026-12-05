@@ -7,6 +7,7 @@ import django_tables2 as tables
 from django.conf import settings
 from django.contrib.auth.context_processors import auth
 from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import PermissionDenied
 from django.db.models import Case, DateField, DateTimeField, IntegerField, Q, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.template import Context, Template
@@ -23,6 +24,7 @@ from extras.choices import CustomFieldTypeChoices
 from utilities.object_types import object_type_identifier, object_type_name
 from utilities.permissions import get_permission_for_model
 from utilities.request import get_safe_request_context
+from utilities.template_objects import TEMPLATE_OBJECTS_CHUNK_SIZE, get_template_objects
 from utilities.templatetags.builtins.filters import isodatetime, render_markdown
 from utilities.validators import url_scheme_is_allowed
 from utilities.views import get_action_url
@@ -719,18 +721,82 @@ class CustomLinkColumn(tables.Column):
         super().__init__(*args, **kwargs)
 
     def _render_customlink(self, record, table):
+        # A table rendered in a template has a context, while one being exported has only the request it was
+        # configured for
+        request = getattr(table, 'context', {}).get('request') or getattr(table, 'request', None)
+        if self.customlink.uses_restricted_rendering():
+            # Share the render state, and the objects serialized for it, among all of the table's custom link columns
+            # which render in restricted mode. Retain them only for the request they were created for.
+            cached_request, state, objects = getattr(table, '_custom_link_render_state', (None, None, None))
+            if request is None or cached_request is not request:
+                state, objects = self.customlink.get_render_state(request), {}
+                if request is not None:
+                    table._custom_link_render_state = (request, state, objects)
+            obj = self._get_template_object(record, table, state, objects)
+            context = self.customlink.get_restricted_context(obj, state, request, debug=settings.DEBUG)
+            return self.customlink.render(context, restricted=state)
+
         context = {
             'object': record,
             'debug': settings.DEBUG,
         }
-        if request := getattr(table, 'context', {}).get('request'):
+        if request:
             # If the request is available, include a sanitized subset of it as context
             context.update({
                 'request': get_safe_request_context(request),
                 **auth(request),
             })
-
         return self.customlink.render(context)
+
+    @staticmethod
+    def _get_template_object(record, table, state, objects):
+        """
+        Return the TemplateObject for a record, retaining the objects serialized in the given dict. The records on the
+        table's current page are serialized at once, or for a record not on it (e.g. in an export), the records in
+        chunks following this one.
+        """
+        if record.pk not in objects:
+            page = getattr(table, 'page', None)
+            pks = [row.record.pk for row in page.object_list] if page else []
+            if record.pk not in pks:
+                # Retain only the current chunk of the table, and the related objects fetched for it
+                objects.clear()
+                state.cache.clear()
+                pks = CustomLinkColumn._get_chunk(record, table)
+            # Records which aren't returned aren't viewable by the user. Retain the batch only once it has loaded, so
+            # that a failure is raised again for the next record rather than reported as a permission error.
+            batch = dict.fromkeys(pks)
+            for obj in get_template_objects(type(record)._default_manager.filter(pk__in=pks), state):
+                batch[obj['id']] = obj
+            objects.update(batch)
+        if (obj := objects.get(record.pk)) is None:
+            raise PermissionDenied(_('You do not have permission to view this object.'))
+        return obj
+
+    @staticmethod
+    def _get_chunk(record, table):
+        """
+        Return the primary keys of the records in an unpaginated table, starting from the given record.
+        """
+        if not hasattr(table, '_custom_link_pks'):
+            data = getattr(table.data, 'data', None)
+            if hasattr(data, 'values_list'):
+                pks = list(data.values_list('pk', flat=True))
+            else:
+                # A table built from a list of records
+                pks = [getattr(item, 'pk', None) for item in data or ()]
+            table._custom_link_pks = pks
+            table._custom_link_next = 0
+        pks = table._custom_link_pks
+        # Records are normally rendered in order, so expect the record following the previous chunk
+        start = table._custom_link_next
+        if start >= len(pks) or pks[start] != record.pk:
+            try:
+                start = pks.index(record.pk)
+            except ValueError:
+                return [record.pk]
+        table._custom_link_next = start + TEMPLATE_OBJECTS_CHUNK_SIZE
+        return pks[start:table._custom_link_next]
 
     def render(self, record, table, **kwargs):
         try:

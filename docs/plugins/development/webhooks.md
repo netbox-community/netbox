@@ -8,6 +8,8 @@ Plugins can register callback functions to supplement a webhook's payload with t
 
 This can be accomplished by defining a function which accepts a defined set of keyword arguments and registering it as a webhook callback. Whenever a new webhook is generated, the function will be called, and any data it returns will be attached to the webhook's payload under the `context` key.
 
+The returned data must be serializable to JSON. When webhooks are rendered in [restricted mode](../../configuration/system.md#template_rendering), the data is converted as if serialized to JSON, and if it can't be serialized, all of it is omitted and a warning is logged.
+
 ### Example
 
 ```python

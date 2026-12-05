@@ -417,6 +417,43 @@ This approach works because the environment variables are resolved during NetBox
 
 ---
 
+## TEMPLATE_RENDERING
+
+Default: `'legacy'`
+
+Selects how each feature that renders user-authored Jinja templates builds its rendering context. Two modes are available:
+
+* `legacy`: Templates have access to live objects and, in some cases, model classes. Permission to author these templates should be granted only to fully trusted users.
+* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`), IP addresses and prefixes (netaddr objects), and dates and times. These keep the same attributes and methods as in legacy mode, such as `.netmask` or `.strftime()`. Any other object renders as its string value, and accessing its attributes or methods raises an error. Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
+
+Set a single mode for all features, or a mode per feature. A feature omitted from the dictionary uses the default mode.
+
+```python
+TEMPLATE_RENDERING = 'restricted'
+
+# or
+TEMPLATE_RENDERING = {
+    'custom_links': 'restricted',
+    'export_templates': 'legacy',
+}
+```
+
+| Feature | Key | Supports `restricted` |
+|---|---|---|
+| Config templates | `config_templates` | Yes |
+| Custom links | `custom_links` | Yes |
+| Export templates | `export_templates` | Yes |
+| Webhooks | `webhooks` | Yes |
+
+Where a feature uses `legacy` mode, individual objects can opt into restricted mode by enabling their restricted rendering field. This allows templates to be converted and checked one at a time, before the whole feature is switched to `restricted` mode. The field has no effect on a feature which uses `restricted` mode: all of its objects are rendered in restricted mode. A template included by another (e.g. with `{% include %}`) is rendered in the mode of the template which includes it.
+
+NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
+
+!!! warning "Default changes in NetBox v5.0"
+    The default mode will change to `restricted` in NetBox v5.0.
+
+---
+
 ## TIME_ZONE
 
 Default: `"UTC"`

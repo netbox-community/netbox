@@ -1,13 +1,12 @@
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 from rest_framework.decorators import action
-from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_500_INTERNAL_SERVER_ERROR
 
 from extras.models import ConfigTemplate
 from netbox.api.authentication import TokenWritePermission
-from netbox.api.renderers import TextRenderer
+from netbox.api.renderers import JSONRenderer, TextRenderer
 
 from .serializers import RenderConfigInputSerializer, RenderedConfigSerializer
 
@@ -61,7 +60,7 @@ class ConfigTemplateRenderMixin:
     """
     def render_configtemplate(self, request, configtemplate, context):
         try:
-            output = configtemplate.render(context=context)
+            output = configtemplate.render(context=context, user=request.user)
         except Exception as e:
             detail = configtemplate.format_render_error(e)
             if request.accepted_renderer.format == 'txt':

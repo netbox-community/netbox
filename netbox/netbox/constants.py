@@ -19,6 +19,20 @@ RQ_QUEUE_DEFAULT = 'default'
 RQ_QUEUE_HIGH = 'high'
 RQ_QUEUE_LOW = 'low'
 
+# Template rendering modes (TEMPLATE_RENDERING)
+TEMPLATE_RENDERING_LEGACY = 'legacy'
+TEMPLATE_RENDERING_RESTRICTED = 'restricted'
+TEMPLATE_RENDERING_MODES = (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED)
+TEMPLATE_RENDERING_DEFAULT = TEMPLATE_RENDERING_LEGACY
+
+# Features which render user-authored templates, mapped to the rendering modes each supports
+TEMPLATE_RENDERING_FEATURES = {
+    'config_templates': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
+    'custom_links': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
+    'export_templates': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
+    'webhooks': (TEMPLATE_RENDERING_LEGACY, TEMPLATE_RENDERING_RESTRICTED),
+}
+
 # Keys for PostgreSQL advisory locks. These are arbitrary bigints used by the advisory_lock
 # context manager. When a lock is acquired, one of these keys will be used to identify said lock.
 # When adding a new key, pick something arbitrary and unique so that it is easily searchable in

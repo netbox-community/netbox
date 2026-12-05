@@ -72,11 +72,13 @@ class WebhookTestCase(APIViewTestCases.APIViewTestCase):
         {
             'name': 'Webhook 6',
             'payload_url': 'http://example.com/?6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
         'ssl_verification': False,
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'http_method': 'not-a-valid-http-method',
@@ -633,11 +635,13 @@ class CustomLinkTestCase(APIViewTestCases.APIViewTestCase):
             'enabled': False,
             'link_text': 'Link 6',
             'link_url': 'http://example.com/?6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'new_window': True,
         'enabled': False,
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'button_class': 'not-a-valid-button-class',
@@ -1030,10 +1034,12 @@ class ExportTemplateTestCase(APIViewTestCases.APIViewTestCase):
             'name': 'Test Export Template 6',
             'template_code': '{% for obj in queryset %}{{ obj.name }}\n{% endfor %}',
             'file_name': 'test_export_template_6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'object_types': ['dcim.notamodel'],
@@ -2074,10 +2080,12 @@ class ConfigTemplateTestCase(APIViewTestCases.APIViewTestCase):
         {
             'name': 'Config Template 6',
             'template_code': 'Baz: {{ baz }}',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'data_source': 99999,
@@ -2145,6 +2153,18 @@ class ConfigTemplateTestCase(APIViewTestCases.APIViewTestCase):
         response = self.client.post(url, {'foo': 'bar'}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data['content'], 'Foo: bar')
+
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_render_restricted(self):
+        configtemplate = ConfigTemplate.objects.first()
+        configtemplate.template_code = 'Foo: {{ foo.upper() }} {{ query("extras.configtemplate").count() }}'
+        configtemplate.save()
+
+        self.add_permissions('extras.render_configtemplate', 'extras.view_configtemplate')
+        url = reverse('extras-api:configtemplate-render', kwargs={'pk': configtemplate.pk})
+        response = self.client.post(url, {'foo': 'bar'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['content'], f'Foo: BAR {ConfigTemplate.objects.count()}')
 
     def test_render_without_permission(self):
         configtemplate = ConfigTemplate.objects.first()

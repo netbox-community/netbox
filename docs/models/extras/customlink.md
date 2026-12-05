@@ -43,6 +43,10 @@ Jinja2 template code for rendering the button text. (Note that this does not _ne
 
 Jinja2 template code for rendering the hyperlink. See below for available context data.
 
+### Restricted Rendering
+
+If enabled, the link is rendered in [restricted mode](../../customization/custom-links.md#restricted-rendering), even where the [`TEMPLATE_RENDERING`](../../configuration/system.md#template_rendering) configuration parameter selects legacy mode. This allows templates to be converted to restricted mode one at a time. Where restricted mode is selected, it applies regardless of this setting.
+
 ## Context Data
 
 The following context variables are available in to the text and link templates.
@@ -54,3 +58,5 @@ The following context variables are available in to the text and link templates.
 | `request` | The current WSGI request                                                    |
 | `user`    | The current user (if authenticated)                                         |
 | `perms`   | The [permissions](../../administration/permissions.md) assigned to the user |
+
+In [restricted mode](../../customization/custom-links.md#restricted-rendering), `object` and `user` hold plain data, and a `query()` function is available.

@@ -15,6 +15,8 @@ from rq.exceptions import TimeoutFormatError
 from rq.queue import Queue
 from rq.utils import parse_timeout
 
+from netbox.constants import TEMPLATE_RENDERING_FEATURES, TEMPLATE_RENDERING_MODES
+
 __all__ = (
     'InstallPaths',
     'get_configuration_dir',
@@ -25,6 +27,7 @@ __all__ = (
     'resolve_install_paths',
     'secret_key_hint',
     'validate_permissions_policy',
+    'validate_template_rendering',
     'validate_webhook_default_timeout',
 )
 
@@ -122,6 +125,33 @@ def validate_webhook_default_timeout(timeout, job_timeout):
             f"WEBHOOK_DEFAULT_TIMEOUT ({timeout}) must be less than RQ_DEFAULT_TIMEOUT ({job_timeout} seconds), "
             f"which caps the total runtime of the background job."
         )
+
+
+def validate_template_rendering(name, value):
+    """Validate TEMPLATE_RENDERING, which is either a single mode or a dict mapping features to modes."""
+    if isinstance(value, str):
+        if value not in TEMPLATE_RENDERING_MODES:
+            raise ImproperlyConfigured(
+                f"{name} contains the unknown mode {value!r} (valid modes: {', '.join(TEMPLATE_RENDERING_MODES)})"
+            )
+        if unsupported := [f for f, modes in TEMPLATE_RENDERING_FEATURES.items() if value not in modes]:
+            raise ImproperlyConfigured(
+                f"{name}: the {value!r} mode is not supported by {', '.join(unsupported)}. "
+                "Set a mode per feature instead."
+            )
+        return
+    for feature, mode in value.items():
+        if feature not in TEMPLATE_RENDERING_FEATURES:
+            raise ImproperlyConfigured(
+                f"{name} contains the unknown feature {feature!r} "
+                f"(valid features: {', '.join(TEMPLATE_RENDERING_FEATURES)})"
+            )
+        if mode not in TEMPLATE_RENDERING_MODES:
+            raise ImproperlyConfigured(
+                f"{name} contains the unknown mode {mode!r} (valid modes: {', '.join(TEMPLATE_RENDERING_MODES)})"
+            )
+        if mode not in TEMPLATE_RENDERING_FEATURES[feature]:
+            raise ImproperlyConfigured(f"{name}: {feature} does not support the {mode!r} mode")
 
 
 _LABEL = r'[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?'
