@@ -14,7 +14,7 @@ from django.utils.translation import gettext_lazy as _
 from jinja2.exceptions import TemplateError
 from jsonschema.exceptions import ValidationError as JSONValidationError
 
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, RestrictedRenderingMixin
 from extras.querysets import ConfigContextQuerySet
 from netbox.models import ChangeLoggedModel, PrimaryModel
 from netbox.models.features import CloningMixin, CustomLinksMixin, ExportTemplatesMixin, SyncedDataMixin, TagsMixin
@@ -428,6 +428,7 @@ class ConfigContextModel(models.Model):
 #
 
 class ConfigTemplate(
+    RestrictedRenderingMixin,
     RenderTemplateMixin,
     SyncedDataMixin,
     CustomLinksMixin,

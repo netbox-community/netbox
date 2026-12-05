@@ -41,7 +41,7 @@ Checking the REST API representation of an object is generally a convenient way 
 
 ### Restricted Rendering
 
-When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for custom links, links are rendered in a restricted environment which permits access only to plain data, and the context changes as follows:
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for custom links, or a link has restricted rendering enabled, links are rendered in a restricted environment which permits access only to plain data, and the context changes as follows:
 
 | Variable  | Description                                                                                                       |
 |-----------|-------------------------------------------------------------------------------------------------------------------|

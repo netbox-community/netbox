@@ -9,10 +9,8 @@ from django_rq import job
 from jinja2.exceptions import TemplateError
 from rest_framework.utils.encoders import JSONEncoder
 
-from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
 from netbox.registry import registry
 from netbox.settings_utils import parse_job_timeout
-from utilities.jinja2 import get_template_rendering_mode
 from utilities.proxy import resolve_proxies
 from utilities.request import get_safe_request_context
 from utilities.template_objects import to_template_data
@@ -73,7 +71,7 @@ def send_webhook(
         context['object_change_ids'] = object_change_ids
 
     # Add any additional context from plugins
-    restricted = get_template_rendering_mode('webhooks') == TEMPLATE_RENDERING_RESTRICTED
+    restricted = webhook.uses_restricted_rendering()
     callback_data = {}
     for callback in registry['webhook_callbacks']:
         try:

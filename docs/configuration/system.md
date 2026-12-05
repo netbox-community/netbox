@@ -445,6 +445,8 @@ TEMPLATE_RENDERING = {
 | Export templates | `export_templates` | Yes |
 | Webhooks | `webhooks` | Yes |
 
+Where a feature uses `legacy` mode, individual objects can opt into restricted mode by enabling their restricted rendering field. This allows templates to be converted and checked one at a time, before the whole feature is switched to `restricted` mode. The field has no effect on a feature which uses `restricted` mode: all of its objects are rendered in restricted mode. A template included by another (e.g. with `{% include %}`) is rendered in the mode of the template which includes it.
+
 NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
 
 !!! warning "Default changes in NetBox v5.0"

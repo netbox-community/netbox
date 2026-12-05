@@ -28,6 +28,7 @@ from utilities.jinja2 import RestrictedRenderState, get_template_rendering_mode,
 __all__ = (
     'PythonModuleMixin',
     'RenderTemplateMixin',
+    'RestrictedRenderingMixin',
 )
 
 logger = logging.getLogger(__name__)
@@ -101,7 +102,39 @@ class PythonModuleMixin:
         return module
 
 
-class RenderTemplateMixin(models.Model):
+class TemplateRenderingModeMixin:
+    """
+    Determines whether an object's templates render in restricted mode.
+    """
+    # The TEMPLATE_RENDERING feature which governs this model's rendering (set by subclasses)
+    template_rendering_feature = None
+
+    def uses_restricted_rendering(self):
+        """
+        Return True if this object renders in restricted mode: either it's opted in (see RestrictedRenderingMixin), or
+        TEMPLATE_RENDERING selects restricted mode for its feature.
+        """
+        return getattr(self, 'restricted', False) or (
+            self.template_rendering_feature is not None and
+            get_template_rendering_mode(self.template_rendering_feature) == TEMPLATE_RENDERING_RESTRICTED
+        )
+
+
+class RestrictedRenderingMixin(TemplateRenderingModeMixin, models.Model):
+    """
+    Enables opting an object into restricted template rendering where TEMPLATE_RENDERING selects legacy mode.
+    """
+    restricted = models.BooleanField(
+        verbose_name=_('restricted rendering'),
+        default=False,
+        help_text=_('Render in restricted mode, even where legacy mode is configured')
+    )
+
+    class Meta:
+        abstract = True
+
+
+class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
     """
     Enables support for rendering templates.
     """
@@ -141,20 +174,8 @@ class RenderTemplateMixin(models.Model):
         help_text=_("Download file as attachment")
     )
 
-    # The TEMPLATE_RENDERING feature which governs this model's rendering (set by subclasses)
-    template_rendering_feature = None
-
     class Meta:
         abstract = True
-
-    def uses_restricted_rendering(self):
-        """
-        Return True if TEMPLATE_RENDERING selects restricted mode for this model's templates.
-        """
-        return (
-            self.template_rendering_feature is not None and
-            get_template_rendering_mode(self.template_rendering_feature) == TEMPLATE_RENDERING_RESTRICTED
-        )
 
     def get_context(self, context=None, queryset=None, user=None):
         _context = defaultdict(dict)

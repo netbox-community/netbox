@@ -2080,6 +2080,27 @@ class WebhookRestrictedRenderingTest(TestCase):
             webhook.render_body({'data': Site(name='Site 1')})
 
     def test_send_webhook(self):
+        self.assert_send_webhook(self.event_rule)
+
+    @override_settings(TEMPLATE_RENDERING={'webhooks': 'legacy'})
+    def test_send_restricted_webhook(self):
+        # A webhook which opts in is sent as in restricted mode
+        Webhook.objects.filter(pk=self.webhook.pk).update(restricted=True)
+        self.assert_send_webhook(EventRule.objects.get(pk=self.event_rule.pk))
+
+    @override_settings(TEMPLATE_RENDERING={'webhooks': 'legacy'})
+    def test_restricted_webhook(self):
+        # A webhook which opts in renders in restricted mode, while others still render in legacy mode
+        context = {'data': Site(name='Site 1')}
+        webhook = Webhook(
+            name='Webhook 2', payload_url='http://localhost:9000/', body_template='{{ data.name }}', restricted=True
+        )
+        with self.assertRaises(SecurityError):
+            webhook.render_body(context)
+        webhook.restricted = False
+        self.assertEqual(webhook.render_body(context), 'Site 1')
+
+    def assert_send_webhook(self, event_rule):
         def plain_callback(object_type, event_type, data, request):
             return {'plugin': {'foo': 'bar'}}
 
@@ -2101,7 +2122,7 @@ class WebhookRestrictedRenderingTest(TestCase):
             self.assertLogs('netbox.webhooks', level='WARNING') as logs,
         ):
             send_webhook(
-                event_rule=self.event_rule,
+                event_rule=event_rule,
                 object_type=ObjectType.objects.get_for_model(Site),
                 event_type=OBJECT_CREATED,
                 data=serialize_for_event(self.site),

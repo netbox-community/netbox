@@ -237,6 +237,45 @@ class CustomLinkRenderErrorEscapingTest(TestCase):
         self.assertIn(escape(self.XSS_PAYLOAD), rendered)
 
 
+class CustomLinkRestrictedOptInTest(TestCase):
+    """
+    In legacy mode, a custom link which opts in renders in restricted mode, while others still render in legacy mode.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.site = Site.objects.create(name='Site 1', slug='site-1')
+        cls.user = User.objects.create_superuser(username='admin')
+        site_type = ObjectType.objects.get_for_model(Site)
+        for name, restricted in (('Legacy', False), ('Restricted', True)):
+            custom_link = CustomLink.objects.create(
+                name=name,
+                link_text=f'{name} {{{{ object.cf is defined }}}}',
+                link_url='http://example.com/',
+                restricted=restricted,
+            )
+            custom_link.object_types.set([site_type])
+
+    def get_request(self):
+        request = RequestFactory().get('/dcim/sites/')
+        request.user = self.user
+        return request
+
+    def test_template_tag(self):
+        request = self.get_request()
+        output = custom_links({'request': request, 'user': request.user, 'perms': PermWrapper(request.user)}, self.site)
+        self.assertIn('>Legacy True</a>', output)
+        self.assertIn('>Restricted False</a>', output)
+
+    def test_table(self):
+        table = SiteTable(Site.objects.all())
+        table.context = {'request': self.get_request()}
+        table.paginate(per_page=10)
+        row = table.page.object_list[0]
+        self.assertIn('>Legacy True</a>', row.get_cell('cl_Legacy'))
+        self.assertIn('>Restricted False</a>', row.get_cell('cl_Restricted'))
+
+
 @override_settings(TEMPLATE_RENDERING={'custom_links': 'restricted'})
 class CustomLinkRestrictedRenderingTest(TestCase):
 
@@ -285,6 +324,12 @@ class CustomLinkRestrictedRenderingTest(TestCase):
                     self.assertIn(f'>{expected}</a>', self.render_link(link_text))
                 finally:
                     CustomLink.objects.all().delete()
+
+    def test_context_without_auth_processor(self):
+        # Restricted links don't depend on the user and perms provided by the auth context processor
+        custom_link = CustomLink.objects.create(name='Link 1', link_text='{{ user.username }}', link_url='/')
+        custom_link.object_types.set([ObjectType.objects.get_for_model(Site)])
+        self.assertIn('>user1</a>', custom_links({'request': self.get_request()}, self.sites[0]))
 
     def test_permission_in_unpermitted_app(self):
         output = self.render_link('{% if perms.circuits.view_circuit %}yes{% else %}no{% endif %}')
