@@ -154,6 +154,11 @@ class CustomLinkBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm):
         choices=add_blank_choice(CustomLinkButtonClassChoices),
         required=False
     )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
 
 
 class ExportTemplateBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm):
@@ -182,6 +187,11 @@ class ExportTemplateBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm
     )
     as_attachment = forms.NullBooleanField(
         label=_('As attachment'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
         required=False,
         widget=BulkEditNullBooleanSelect()
     )
@@ -284,6 +294,11 @@ class WebhookBulkEditForm(OwnerMixin, NetBoxModelBulkEditForm):
         min_value=1,
         max_value=3600,
         label=_('Timeout')
+    )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
     )
 
     nullable_fields = ('secret', 'ca_file_path', 'timeout')
@@ -417,6 +432,11 @@ class ConfigTemplateBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm
     )
     debug = forms.NullBooleanField(
         label=_('Debug'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
         required=False,
         widget=BulkEditNullBooleanSelect()
     )

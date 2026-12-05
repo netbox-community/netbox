@@ -39,7 +39,7 @@ A MIME type and file extension can optionally be defined for each export templat
 
 ## Restricted Rendering
 
-When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for export templates, they're rendered in a restricted environment which permits access only to plain data, with the following context:
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for export templates, or a template has restricted rendering enabled, templates are rendered in a restricted environment which permits access only to plain data, with the following context:
 
 | Variable  | Description |
 |-----------|-------------|

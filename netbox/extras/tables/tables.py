@@ -204,6 +204,10 @@ class CustomLinkTable(NetBoxTable):
         verbose_name=_('New Window'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -213,7 +217,7 @@ class CustomLinkTable(NetBoxTable):
         model = CustomLink
         fields = (
             'pk', 'id', 'name', 'object_types', 'enabled', 'link_text', 'link_url', 'weight', 'group_name',
-            'button_class', 'new_window', 'created', 'last_updated',
+            'button_class', 'new_window', 'restricted', 'created', 'last_updated',
         )
         default_columns = ('pk', 'name', 'object_types', 'enabled', 'group_name', 'button_class', 'new_window')
 
@@ -239,6 +243,10 @@ class ExportTemplateTable(NetBoxTable):
         verbose_name=_('As Attachment'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     data_source = tables.Column(
         verbose_name=_('Data Source'),
         linkify=True
@@ -260,7 +268,7 @@ class ExportTemplateTable(NetBoxTable):
         model = ExportTemplate
         fields = (
             'pk', 'id', 'name', 'object_types', 'description', 'mime_type', 'file_name', 'file_extension',
-            'as_attachment', 'data_source', 'data_file', 'data_synced', 'created', 'last_updated',
+            'as_attachment', 'restricted', 'data_source', 'data_file', 'data_synced', 'created', 'last_updated',
         )
         default_columns = (
             'pk', 'name', 'object_types', 'description', 'mime_type', 'file_name', 'file_extension',
@@ -499,6 +507,10 @@ class WebhookTable(NetBoxTable):
     timeout = tables.Column(
         verbose_name=_('Timeout (sec)'),
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -511,7 +523,7 @@ class WebhookTable(NetBoxTable):
         model = Webhook
         fields = (
             'pk', 'id', 'name', 'http_method', 'payload_url', 'http_content_type', 'secret', 'ssl_verification',
-            'ca_file_path', 'timeout', 'description', 'tags', 'created', 'last_updated',
+            'ca_file_path', 'timeout', 'restricted', 'description', 'tags', 'created', 'last_updated',
         )
         default_columns = (
             'pk', 'name', 'http_method', 'payload_url', 'description',
@@ -732,6 +744,10 @@ class ConfigTemplateTable(NetBoxTable):
         verbose_name=_('Debug'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -764,7 +780,7 @@ class ConfigTemplateTable(NetBoxTable):
         model = ConfigTemplate
         fields = (
             'pk', 'id', 'name', 'description', 'data_source', 'data_file', 'data_synced', 'as_attachment', 'debug',
-            'mime_type', 'file_name', 'file_extension', 'role_count', 'platform_count', 'device_count',
+            'restricted', 'mime_type', 'file_name', 'file_extension', 'role_count', 'platform_count', 'device_count',
             'vm_count', 'created', 'last_updated', 'tags',
         )
         default_columns = (

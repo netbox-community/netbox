@@ -724,14 +724,14 @@ class CustomLinkColumn(tables.Column):
         # A table rendered in a template has a context, while one being exported has only the request it was
         # configured for
         request = getattr(table, 'context', {}).get('request') or getattr(table, 'request', None)
-        # Share the render state, and the objects serialized for it, among all of the table's custom link columns.
-        # Retain them only for the request they were created for.
-        cached_request, state, objects = getattr(table, '_custom_link_render_state', (None, None, None))
-        if request is None or cached_request is not request:
-            state, objects = self.customlink.get_render_state(request), {}
-            if request is not None:
-                table._custom_link_render_state = (request, state, objects)
-        if state is not None:
+        if self.customlink.uses_restricted_rendering():
+            # Share the render state, and the objects serialized for it, among all of the table's custom link columns
+            # which render in restricted mode. Retain them only for the request they were created for.
+            cached_request, state, objects = getattr(table, '_custom_link_render_state', (None, None, None))
+            if request is None or cached_request is not request:
+                state, objects = self.customlink.get_render_state(request), {}
+                if request is not None:
+                    table._custom_link_render_state = (request, state, objects)
             obj = self._get_template_object(record, table, state, objects)
             context = self.customlink.get_restricted_context(obj, state, request, debug=settings.DEBUG)
             return self.customlink.render(context, restricted=state)

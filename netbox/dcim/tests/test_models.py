@@ -1773,6 +1773,15 @@ class DeviceRestrictedRenderConfigTestCase(TestCase):
         with self.assertRaises(ValueError):
             self.device.render_config(config_template)
 
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'legacy'})
+    def test_restricted_template(self):
+        # A template which opts in renders in restricted mode, while others still render in legacy mode
+        template_code = '{{ device.status.value }} {{ dcim is defined }}'
+        config_template = ConfigTemplate.objects.create(name='Template 1', template_code=template_code, restricted=True)
+        self.assertEqual(self.device.render_config(config_template, user=self.superuser), 'active False')
+        config_template = ConfigTemplate.objects.create(name='Template 2', template_code=template_code)
+        self.assertEqual(self.device.render_config(config_template, user=self.superuser), ' True')
+
 
 class DeviceBayTestCase(TestCase):
 

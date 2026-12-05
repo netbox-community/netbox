@@ -23,11 +23,10 @@ from rest_framework.utils.encoders import JSONEncoder
 from extras.choices import *
 from extras.conditions import ConditionSet, InvalidCondition
 from extras.constants import *
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, RestrictedRenderingMixin
 from extras.querysets import SharedObjectQuerySet
 from extras.utils import image_upload
 from netbox.config import get_config
-from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
 from netbox.event_rules import get_event_rule_action, get_event_rule_action_choices
 from netbox.events import get_event_type_choices
 from netbox.models import ChangeLoggedModel
@@ -46,7 +45,6 @@ from utilities.html import clean_html
 from utilities.jinja2 import (
     JINJA2_TEMPLATE_RE,
     RestrictedRenderState,
-    get_template_rendering_mode,
     render_jinja2,
     sanitize_http_header,
     validate_jinja2_syntax,
@@ -219,7 +217,9 @@ class EventRule(CustomFieldsMixin, ExportTemplatesMixin, OwnerMixin, TagsMixin, 
             return False
 
 
-class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel):
+class Webhook(
+    RestrictedRenderingMixin, CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel
+):
     """
     A Webhook defines a request that will be sent to a remote application when an object is created, updated, and/or
     delete in NetBox. The request will contain a representation of the object, which the remote application can act on.
@@ -325,6 +325,8 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         object_id_field='action_object_id'
     )
 
+    template_rendering_feature = 'webhooks'
+
     class Meta:
         ordering = ('name',)
         verbose_name = _('webhook')
@@ -425,17 +427,16 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         """
         return render_jinja2(self.payload_url, context, restricted=self._get_render_state())
 
-    @staticmethod
-    def _get_render_state():
+    def _get_render_state(self):
         """
-        Return the state for rendering webhook templates in restricted mode, or None if it isn't selected.
+        Return the state for rendering the webhook's templates in restricted mode, or None if it doesn't use it.
         """
-        if get_template_rendering_mode('webhooks') == TEMPLATE_RENDERING_RESTRICTED:
+        if self.uses_restricted_rendering():
             return RestrictedRenderState()
         return None
 
 
-class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
+class CustomLink(RestrictedRenderingMixin, CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
     """
     A custom link to an external representation of a NetBox object. The link text and URL fields accept Jinja2 template
     code to be rendered with an object as context.
@@ -486,8 +487,10 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
     )
 
     clone_fields = (
-        'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window',
+        'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window', 'restricted',
     )
+
+    template_rendering_feature = 'custom_links'
 
     class Meta:
         ordering = ['group_name', 'weight', 'name']
@@ -510,11 +513,8 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
     @staticmethod
     def get_render_state(request):
         """
-        Return the state for rendering custom links in restricted mode on behalf of the request's user, or None if
-        restricted mode isn't selected.
+        Return the state for rendering custom links in restricted mode on behalf of the request's user.
         """
-        if get_template_rendering_mode('custom_links') != TEMPLATE_RENDERING_RESTRICTED:
-            return None
         # Render on behalf of the request's user, or an anonymous user if it has none
         user = None if request is None else getattr(request, 'user', None) or AnonymousUser()
         # Links render for every row of a table, so cap the objects a query() can return
@@ -582,6 +582,7 @@ def _get_user_data(user):
 
 
 class ExportTemplate(
+    RestrictedRenderingMixin,
     SyncedDataMixin,
     CloningMixin,
     ExportTemplatesMixin,
@@ -605,7 +606,7 @@ class ExportTemplate(
     )
 
     clone_fields = (
-        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment',
+        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'restricted',
     )
 
     template_rendering_feature = 'export_templates'
