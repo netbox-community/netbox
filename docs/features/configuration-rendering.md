@@ -61,7 +61,7 @@ When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) c
 There are {{ query('dcim.site').count() }} sites.
 ```
 
-Each variable provided by a plugin is included only if its value can be serialized to JSON, and a stored `finalize` environment parameter is ignored. Common changes needed when migrating a template:
+Each variable provided by a plugin is included only if its value can be serialized to JSON, and a stored `finalize` environment parameter is ignored. The "Context Data" panel on an object's Render Config tab shows the context in this form, with related objects in their brief representation. Common changes needed when migrating a template:
 
 | Legacy                                   | Restricted                                        |
 |------------------------------------------|---------------------------------------------------|

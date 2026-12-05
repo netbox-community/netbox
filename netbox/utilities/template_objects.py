@@ -33,6 +33,7 @@ __all__ = (
     'TemplateObject',
     'TemplateObjectList',
     'get_query_function',
+    'get_template_context_data',
     'get_template_object',
     'get_template_objects',
     'template_json_default',
@@ -93,6 +94,22 @@ def get_query_function(state):
         return _query(state, model, ordering, limit, filters)
 
     return query
+
+
+def get_template_context_data(value):
+    """
+    Return a copy of a restricted rendering context for display, with each TemplateObject replaced by the
+    representation it holds (fetching nothing) and each TemplateObjectList by its description.
+    """
+    if isinstance(value, TemplateObject):
+        return deepcopy(value._data)
+    if isinstance(value, TemplateObjectList):
+        return repr(value)
+    if isinstance(value, dict):
+        return {key: get_template_context_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [get_template_context_data(item) for item in value]
+    return value
 
 
 def template_json_default(obj):

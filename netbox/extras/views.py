@@ -45,6 +45,7 @@ from utilities.query import count_related
 from utilities.querydict import normalize_querydict
 from utilities.request import copy_safe_request
 from utilities.rqworker import any_workers_for_queue
+from utilities.template_objects import get_template_context_data
 from utilities.templatetags.builtins.filters import render_markdown
 from utilities.views import ContentTypePermissionRequiredMixin, get_action_url, register_model_view
 from virtualization.models import VirtualMachine
@@ -1311,7 +1312,11 @@ class ObjectRenderConfigView(generic.ObjectView):
         rendered_config = None
         if config_template:
             try:
-                rendered_config = config_template.render(context=context_data, user=request.user)
+                render_context, state = config_template.prepare_render(context=context_data, user=request.user)
+                if state is not None:
+                    # Show the restricted context, as the template receives it (before it fetches anything)
+                    context_data = get_template_context_data(render_context)
+                rendered_config = config_template.render_prepared(render_context, state)
             except Exception as e:
                 error_message = config_template.format_render_error(e)
 
