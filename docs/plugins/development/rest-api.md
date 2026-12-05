@@ -78,6 +78,17 @@ class MyModelSerializer(NetBoxModelSerializer):
 
 `RelatedObjectsField` renders each related object in its brief format, using the serializer for the related model. It lists only the objects the requesting user is permitted to view, and the viewset prefetches them automatically. (A serializer instantiated without a request in its context, such as in a script, lists every related object.)
 
+#### Native Values
+
+!!! info "This behavior was introduced in NetBox v4.8."
+
+Serializers return some values as native Python objects, which are converted to strings only when a response is rendered:
+
+* IP addresses and prefixes (e.g. from `ipam.api.field_serializers.IPAddressField`) are netaddr `IPNetwork` objects.
+* Dates and times (e.g. `created` and `last_updated`) are `date`, `datetime`, and `time` objects. This applies to every `DateField`, `DateTimeField`, and `TimeField` which doesn't set its own `format`, including those on plugin serializers.
+
+To encode serialized data outside of a response (e.g. with `json.dumps()`), use `utilities.json.APIJSONEncoder`.
+
 ## Viewsets
 
 Just as in the user interface, a REST API view handles the business logic of displaying and interacting with NetBox objects. NetBox provides the `NetBoxModelViewSet` class, which extends DRF's built-in `ModelViewSet` to handle bulk operations and object validation.

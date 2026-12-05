@@ -18,7 +18,6 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
-from rest_framework.utils.encoders import JSONEncoder
 
 from extras.choices import *
 from extras.conditions import ConditionSet, InvalidCondition
@@ -49,6 +48,7 @@ from utilities.jinja2 import (
     sanitize_http_header,
     validate_jinja2_syntax,
 )
+from utilities.json import APIJSONEncoder
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.request import get_safe_request_context
@@ -419,7 +419,7 @@ class Webhook(
         """
         if self.body_template:
             return render_jinja2(self.body_template, context, restricted=self._get_render_state())
-        return json.dumps(context, cls=JSONEncoder)
+        return json.dumps(context, cls=APIJSONEncoder)
 
     def render_payload_url(self, context):
         """

@@ -27,6 +27,7 @@ from core.models import Job, ObjectType
 from netbox.constants import ADVISORY_LOCK_KEYS
 from netbox.registry import registry
 from utilities.exceptions import AbortRequest
+from utilities.json import render_native_values
 from utilities.request import apply_request_processors
 
 __all__ = (
@@ -440,7 +441,7 @@ class AsyncAPIJob(JobRunner):
         # success and failure.
         self.job.data = {
             'status_code': response.status_code,
-            'data': response.data,
+            'data': render_native_values(response.data),
         }
 
         if response.status_code >= 400:

@@ -14,6 +14,7 @@ from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
 from jinja2.sandbox import SecurityError
+from netaddr import IPNetwork
 from PIL import Image
 from requests import Session
 from rest_framework import status
@@ -190,6 +191,34 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
 
         # Evaluate the conditions (status='active')
         self.assertTrue(event_rule.eval_conditions(data))
+
+    def test_eventrule_conditions_native_values(self):
+        """
+        IP values, dates and times in event data are strings, as in the REST API, so conditions can compare them to
+        strings.
+        """
+        event_rule = EventRule(
+            name='Event Rule 1',
+            event_types=[OBJECT_CREATED],
+            conditions={'attr': 'address', 'value': '192.0.2.1/24'},
+        )
+        ip_address = IPAddress.objects.create(address='192.0.2.1/24')
+        data = serialize_for_event(ip_address)
+        self.assertEqual(data['address'], '192.0.2.1/24')
+        self.assertTrue(event_rule.eval_conditions(data))
+
+        # Nested representations are converted too
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        device = create_test_device('Device 1', site=site)
+        interface = Interface.objects.create(device=device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        ip_address.assigned_object = interface
+        ip_address.save()
+        device.primary_ip4 = ip_address
+        device.save()
+        self.assertEqual(serialize_for_event(device)['primary_ip4']['address'], '192.0.2.1/24')
+
+        # So are dates and times
+        self.assertEqual(data['created'], ip_address.created.isoformat().replace('+00:00', 'Z'))
 
     def test_single_create_process_eventrule(self):
         """
@@ -1982,6 +2011,12 @@ class EventRuleNoObjectActionTestCase(TestCase):
 
 
 class WebhookRenderHeadersTest(TestCase):
+
+    def test_render_body_ip_values(self):
+        """The default request body renders IP values as strings."""
+        webhook = Webhook(name='Webhook 1', payload_url='http://localhost:9000/')
+        body = webhook.render_body({'data': {'address': IPNetwork('192.0.2.1/24')}})
+        self.assertEqual(json.loads(body), {'data': {'address': '192.0.2.1/24'}})
 
     def test_render_headers(self):
         """Basic header rendering with Jinja2 interpolation."""
