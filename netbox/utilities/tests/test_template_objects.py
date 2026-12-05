@@ -15,11 +15,13 @@ from jinja2.sandbox import SecurityError
 from core.models import ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
 from extras.models import SavedFilter
-from ipam.models import IPAddress
+from ipam.models import VLAN, IPAddress
 from tenancy.models import Tenant, TenantGroup
 from users.models import ObjectPermission, User
 from utilities.jinja2 import RestrictedRenderState, render_jinja2
 from utilities.template_objects import (
+    _Batch,
+    _get_related_objects,
     _load_objects,
     get_template_context_data,
     get_template_object,
@@ -109,9 +111,9 @@ class TemplateObjectTest(TestCase):
         }
         # Resolving a related object doesn't change the representation shown
         render_jinja2('{{ device.tenant.group.slug }}', context, restricted=state)
-        with self.assertNumQueries(0):
-            data = get_template_context_data(context)
+        data = get_template_context_data(context)
         self.assertEqual(data['device']['name'], 'Device 1')
+        self.assertEqual(data['device']['status'], {'value': 'active', 'label': 'Active'})
         self.assertNotIn('group', data['device']['tenant'])
         self.assertEqual(data['interfaces'], '<TemplateObjectList dcim.Interface>')
         self.assertEqual(data['extra']['items'][1], 1)
@@ -153,12 +155,47 @@ class TemplateObjectTest(TestCase):
     def test_truthiness_does_not_fetch(self):
         state = RestrictedRenderState(self.superuser)
         context = {'object': get_template_object(self.device, state)}
+        render_jinja2('{{ object.tenant is none }}', context, restricted=state)
         with CaptureQueriesContext(connection) as queries:
             output = render_jinja2(
                 '{% if object.tenant %}{{ object.tenant.name }}{% endif %}', context, restricted=state
             )
         self.assertEqual(output, 'Tenant 1')
         self.assertEqual(len(queries), 0)
+
+    def test_fields_load_on_demand(self):
+        state = RestrictedRenderState(self.superuser)
+        device = get_template_object(self.device, state)
+        with self.assertNumQueries(0):
+            self.assertEqual(device['id'], self.device.pk)
+        # The object is loaded when a field is first read, and related objects when a field representing them is
+        with self.assertNumQueries(1):
+            self.assertEqual(device['name'], 'Device 1')
+        with self.assertNumQueries(0):
+            self.assertEqual(device['status'], {'value': 'active', 'label': 'Active'})
+        with self.assertNumQueries(1):
+            self.assertEqual(device['tenant']['name'], 'Tenant 1')
+
+    def test_deleted_object(self):
+        site = Site.objects.create(name='Site 2', slug='site-2')
+        state = RestrictedRenderState(self.superuser)
+        context = {'object': get_template_object(site, state)}
+        site.delete()
+        self.assertEqual(render_jinja2('{{ object.name }} {{ object }}', context, restricted=state), 'Site 2 Site 2')
+
+    def test_fields_match_full_representation(self):
+        """
+        A field loaded on demand has the same value as in the object's full representation.
+        """
+        interface = Interface.objects.get(device=self.device, name='eth0')
+        for instance in (self.device, self.device.site, self.tenant, interface, self.ip_address):
+            full = get_template_object(instance, RestrictedRenderState(self.superuser))._get_full_data()
+            obj = get_template_object(instance, RestrictedRenderState(self.superuser))
+            for name, value in full.items():
+                with self.subTest(model=instance._meta.label, field=name):
+                    self.assertEqual(obj._batch.get(instance.pk, name), value)
+            # The fields were each loaded on their own
+            self.assertIsNone(obj._batch._rows)
 
     def test_generic_object_references(self):
         device = create_test_device('Device 2')
@@ -273,8 +310,9 @@ class TemplateObjectTest(TestCase):
     def test_loaded_objects_are_cached(self):
         state = RestrictedRenderState(self.superuser)
         context = {'ip': get_template_object(self.ip_address, state)}
-        render_jinja2('{% for i in object.interfaces %}{% endfor %}', {
+        render_jinja2('{% for i in object.interfaces %}{{ i.mtu }}{% endfor %}{{ ip.assigned_object }}', {
             'object': get_template_object(self.device, state),
+            **context,
         }, restricted=state)
         with CaptureQueriesContext(connection) as queries:
             output = render_jinja2('{{ ip.assigned_object.mtu }}', context, restricted=state)
@@ -288,6 +326,22 @@ class TemplateObjectTest(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.assertEqual(interfaces.first()['name'], 'eth0')
         self.assertEqual(len(queries), 0)
+
+    def test_many_to_many_relations(self):
+        interfaces = list(Interface.objects.filter(device=self.device).order_by('name'))
+        vlans = (VLAN.objects.create(vid=1, name='VLAN 1'), VLAN.objects.create(vid=2, name='VLAN 2'))
+        interfaces[0].tagged_vlans.set(vlans)
+        interfaces[1].tagged_vlans.set(vlans[:1])
+
+        # From the model declaring the field, and from the model it relates to
+        queryset, parent = _get_related_objects(Interface, [interface.pk for interface in interfaces], 'tagged_vlans')
+        self.assertEqual(queryset.model, VLAN)
+        self.assertCountEqual(queryset.values_list(parent, 'pk'), [
+            (interfaces[0].pk, vlans[0].pk), (interfaces[0].pk, vlans[1].pk), (interfaces[1].pk, vlans[0].pk),
+        ])
+        queryset, parent = _get_related_objects(VLAN, [vlans[1].pk], 'interfaces_as_tagged')
+        self.assertEqual(queryset.model, Interface)
+        self.assertCountEqual(queryset.values_list(parent, 'pk'), [(vlans[1].pk, interfaces[0].pk)])
 
     def test_reverse_relations_are_restricted(self):
         user = User.objects.create_user(username='user')
@@ -383,6 +437,71 @@ class TemplateObjectListTest(TestCase):
         with CaptureQueriesContext(connection) as queries:
             self.render(template_code, Device.objects.all())
         self.assertEqual(len(queries), query_count)
+
+    def test_related_objects_load_together(self):
+        """
+        Related objects and reverse relations are loaded for all of the objects at once.
+        """
+        template_code = (
+            '{% for d in objects %}{{ d.tenant.group.slug }}{{ d.site.status.value }}'
+            '{% for i in d.interfaces %}{{ i.name }}{{ i.mtu }}{{ i.device.role.color }}{% endfor %}'
+            '{{ d.interfaces.count() }}{{ d.interfaces.first().type.value }}{% endfor %}'
+        )
+
+        def create_device(i):
+            group = TenantGroup.objects.create(name=f'Tenant Group {i}', slug=f'tenant-group-{i}')
+            tenant = Tenant.objects.create(name=f'Tenant {i}', slug=f'tenant-{i}', group=group)
+            device = create_test_device(f'Device {i}', site=self.sites[i % 2], tenant=tenant)
+            Interface.objects.bulk_create([
+                Interface(device=device, name=f'eth{n}', type='1000base-t', mtu=1500) for n in range(i)
+            ])
+
+        create_device(1)
+        with CaptureQueriesContext(connection) as queries:
+            output = self.render(template_code, Device.objects.order_by('name'))
+        self.assertEqual(output, 'tenant-group-1activeeth015009e9e9e11000base-t')
+        query_count = len(queries)
+
+        for i in range(2, 5):
+            create_device(i)
+        with CaptureQueriesContext(connection) as queries:
+            self.render(template_code, Device.objects.order_by('name'))
+        self.assertEqual(len(queries), query_count)
+
+    def test_only_fields_read_are_loaded(self):
+        create_test_device('Device 1', site=self.sites[0])
+        # The primary keys of the objects, then the objects themselves
+        with self.assertNumQueries(2):
+            output = self.render('{% for d in objects %}{{ d.name }}{% endfor %}', Device.objects.all())
+        self.assertEqual(output, 'Device 1')
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_reverse_relations_are_grouped_as_read(self):
+        devices = [create_test_device(f'Device {i}', site=self.sites[0]) for i in range(1, 4)]
+        interfaces = [Interface.objects.create(device=device, name='eth0', type='1000base-t') for device in devices]
+        state = RestrictedRenderState(self.superuser)
+        batch = _Batch(Device, [device.pk for device in devices], state, state.cache)
+
+        # Reading a list groups its objects with those of the lists which follow, up to one chunk
+        batch.get_related(devices[0].pk, 'interfaces')
+        self.assertEqual(set(state.cache), {(Interface, interfaces[0].pk), (Interface, interfaces[1].pk)})
+        self.assertIs(state.cache[(Interface, interfaces[0].pk)], state.cache[(Interface, interfaces[1].pk)])
+        batch.get_related(devices[2].pk, 'interfaces')
+        self.assertIn((Interface, interfaces[2].pk), state.cache)
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_long_lists_retain_nothing(self):
+        for i in range(1, 4):
+            device = create_test_device(f'Device {i}', site=self.sites[i % 2])
+            Interface.objects.create(device=device, name='eth0', type='1000base-t')
+        state = RestrictedRenderState(self.superuser)
+        output = render_jinja2(
+            '{% for d in objects %}{{ d.site.status.value }}{{ d.interfaces.first().name }} {% endfor %}',
+            {'objects': get_template_objects(Device.objects.all(), state)},
+            restricted=state,
+        )
+        self.assertEqual(output, 'activeeth0 activeeth0 activeeth0 ')
+        self.assertEqual(state.cache, {})
 
 
 class QueryTest(TestCase):
