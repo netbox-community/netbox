@@ -1314,7 +1314,7 @@ class ObjectRenderConfigView(generic.ObjectView):
             try:
                 render_context, state = config_template.prepare_render(context=context_data, user=request.user)
                 if state is not None:
-                    # Show the restricted context, as the template receives it (before it fetches anything)
+                    # Show the restricted context, as the template receives it
                     context_data = get_template_context_data(render_context)
                 rendered_config = config_template.render_prepared(render_context, state)
             except Exception as e:
