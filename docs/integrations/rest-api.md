@@ -340,13 +340,13 @@ The brief format is supported for both lists and individual objects.
 
 !!! info "This feature was introduced in NetBox v4.8."
 
-Some fields are not included in a response by default. These are mostly lists of related child objects, such as the interfaces assigned to a device. Use the `include` parameter to add them:
+Some fields are not included in a response by default. These are mostly lists of related child objects, such as the interfaces assigned to a device, along with other lists which can grow very long, such as the ASNs assigned to a site or provider. Use the `include` parameter to add them:
 
 ```no-highlight
 GET /api/dcim/devices/123/?include=interfaces,console_ports
 ```
 
-Each included object is shown in its brief format. An included list contains every related object you have permission to view, in the default order for that type of object. It isn't paginated, and it can't be filtered: to do either, query the related object's endpoint (e.g. `/api/dcim/interfaces/?device_id=123`) instead. Like other fields, an optional field can also be named in the `fields` parameter.
+Each included object is shown in its brief format. An included list of child objects contains every one you have permission to view, in the default order for that type of object. It isn't paginated, and it can't be filtered: to do either, query the related object's endpoint (e.g. `/api/dcim/interfaces/?device_id=123`) instead. Like other fields, an optional field can also be named in the `fields` parameter. An optional field which can be written, such as a site's `asns`, is accepted in a create or update request even if it isn't included in the response (unless it's excluded by `fields` or `omit`).
 
 `include` can be combined with `fields`, `omit`, or `brief`, and adds to the fields those select. For example, the following request returns a few fields for each interface on a device, along with its assigned IP addresses:
 
