@@ -106,6 +106,21 @@ class BackgroundBulkWriteTests(RQQueueTestMixin, APITestCase):
         for obj in job.data['data']:
             self.assertTrue(obj['url'].startswith('http://testserver/'), obj['url'])
 
+    def test_background_bulk_create_ip_values(self):
+        """
+        IP values in the result captured on the job are stored as strings, as they appear in the response.
+        """
+        self.add_permissions('ipam.add_ipaddress', 'ipam.view_ipaddress')
+        payload = [{'address': '192.0.2.1/24'}, {'address': '192.0.2.2/24'}]
+        response = self.client.post(
+            '/api/ipam/ip-addresses/?background=true', payload, format='json', **self.header
+        )
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        job = Job.objects.get(pk=response.data['job']['id'])
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        job.refresh_from_db()
+        self.assertEqual([obj['address'] for obj in job.data['data']], ['192.0.2.1/24', '192.0.2.2/24'])
+
     def test_background_bulk_create_invalid_deferred(self):
         # Validation is deferred to the worker: an invalid bulk create is accepted with 202 and
         # fails at execution time (capturing the 400 in job.data), rather than being rejected
