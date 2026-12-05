@@ -16,7 +16,6 @@ from django.utils.http import content_disposition_header
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from jinja2 import TemplateError
-from rest_framework.utils.encoders import JSONEncoder
 
 from core.models import ObjectType
 from extras.constants import DEFAULT_MIME_TYPE, JINJA_ENV_PARAMS_ALLOWED, SCRIPT_MODULE_NAME_PREFIX
@@ -24,6 +23,7 @@ from extras.utils import filename_from_model, filename_from_object
 from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
 from netbox.plugins import PluginConfig
 from utilities.jinja2 import RestrictedRenderState, get_template_rendering_mode, render_jinja2
+from utilities.json import APIJSONEncoder
 
 __all__ = (
     'PythonModuleMixin',
@@ -214,7 +214,7 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
                 omitted = []
                 for key, value in plugin_context.items():
                     try:
-                        _context[key] = json.loads(json.dumps(value, cls=JSONEncoder))
+                        _context[key] = json.loads(json.dumps(value, cls=APIJSONEncoder))
                     except Exception:
                         # Besides TypeError, a value can raise anything from its own methods (e.g. a RecursionError)
                         if (app_config.name, key) not in _plugin_context_warned:

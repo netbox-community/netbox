@@ -7,10 +7,10 @@ import requests
 from django.conf import settings
 from django_rq import job
 from jinja2.exceptions import TemplateError
-from rest_framework.utils.encoders import JSONEncoder
 
 from netbox.registry import registry
 from netbox.settings_utils import parse_job_timeout
+from utilities.json import APIJSONEncoder
 from utilities.proxy import resolve_proxies
 from utilities.request import get_safe_request_context
 from utilities.template_objects import to_template_data
@@ -79,7 +79,7 @@ def send_webhook(
                 if restricted:
                     # Reduce the data to plain values, as for the default request body
                     try:
-                        ret = json.loads(json.dumps(ret, cls=JSONEncoder))
+                        ret = json.loads(json.dumps(ret, cls=APIJSONEncoder))
                     except (TypeError, ValueError) as e:
                         logger.warning(f"Omitting data from callback {callback}, which can't be serialized: {e}")
                         continue

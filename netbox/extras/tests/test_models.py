@@ -19,6 +19,7 @@ from django.test import TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from jinja2 import DebugUndefined, StrictUndefined, TemplateError, TemplateSyntaxError, UndefinedError
 from jinja2.sandbox import SecurityError
+from netaddr import IPNetwork
 from PIL import Image
 from rq.queue import Queue
 
@@ -1672,6 +1673,11 @@ class ExportTemplateRestrictedRenderTestCase(TestCase):
             # The omission is logged only once
             with self.assertNoLogs('extras.models.mixins', level='WARNING'):
                 self.render('{{ name }}')
+
+    def test_plugin_context_native_values(self):
+        plugin_context = {'network': IPNetwork('192.0.2.0/24')}
+        with patch('netbox.tests.dummy_plugin.DummyPluginConfig.get_jinja_context', return_value=plugin_context):
+            self.assertEqual(self.render('{{ network }}'), '192.0.2.0/24')
 
     @patch('extras.models.mixins._plugin_context_warned', set())
     def test_plugin_context_serialization_error(self):

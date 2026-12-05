@@ -2093,7 +2093,10 @@ class WebhookRestrictedRenderingTest(TestCase):
             name='Webhook 1',
             payload_url='http://localhost:9000/{{ data.slug }}/',
             additional_headers='X-Object: {{ data.name | header_safe }}',
-            body_template='{{ data.status.label.upper() }} {{ request.GET.q }} {{ context.plugin.foo }}',
+            body_template=(
+                '{{ data.status.label.upper() }} {{ request.GET.q }} '
+                '{{ context.plugin.foo }} {{ context.plugin.prefix }}'
+            ),
         )
         cls.event_rule = EventRule.objects.create(
             name='Event Rule 1',
@@ -2137,7 +2140,7 @@ class WebhookRestrictedRenderingTest(TestCase):
 
     def assert_send_webhook(self, event_rule):
         def plain_callback(object_type, event_type, data, request):
-            return {'plugin': {'foo': 'bar'}}
+            return {'plugin': {'foo': 'bar', 'prefix': IPNetwork('192.0.2.0/24')}}
 
         def object_callback(object_type, event_type, data, request):
             return {'site': Site.objects.first()}
@@ -2146,7 +2149,7 @@ class WebhookRestrictedRenderingTest(TestCase):
             # Lazy choice labels and the request's query parameters are plain data
             self.assertEqual(request.url, 'http://localhost:9000/site-1/')
             self.assertEqual(request.headers['X-Object'], 'Site 1')
-            self.assertEqual(request.body, b'ACTIVE foo bar')
+            self.assertEqual(request.body, b'ACTIVE foo bar 192.0.2.0/24')
             return HttpResponse()
 
         request = RequestFactory().get('/dcim/sites/', {'q': 'foo'})

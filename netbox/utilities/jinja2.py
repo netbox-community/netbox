@@ -24,6 +24,7 @@ from netbox.config import get_config
 from netbox.constants import TEMPLATE_RENDERING_DEFAULT, TEMPLATE_RENDERING_FEATURES
 from netbox.registry import registry
 from utilities.template_objects import (
+    NATIVE_VALUE_TYPES,
     TemplateObject,
     TemplateObjectList,
     get_query_function,
@@ -122,6 +123,7 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         dict, list, tuple, str, int, float, Decimal, bool, type(None), range,
         ReturnDict, ReturnList,  # Serializer output
         Markup, _GroupTuple,  # Escaped strings and groupby() results
+        *NATIVE_VALUE_TYPES,  # IP addresses, dates and times
         TemplateObject, TemplateObjectList,
     )
     # Jinja's own template objects, matched including subclasses (e.g. StrictUndefined)
