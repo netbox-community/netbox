@@ -831,6 +831,10 @@ REST_FRAMEWORK_VERSION = '.'.join(RELEASE.version.split('-')[0].split('.')[:2]) 
 REST_FRAMEWORK = {
     'ALLOWED_VERSIONS': [REST_FRAMEWORK_VERSION],
     'COERCE_DECIMAL_TO_STRING': False,
+    # Serializers return native dates and times, which are rendered as strings (see utilities.json.APIJSONEncoder)
+    'DATE_FORMAT': None,
+    'DATETIME_FORMAT': None,
+    'TIME_FORMAT': None,
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework.authentication.SessionAuthentication',
         'netbox.api.authentication.TokenAuthentication',
@@ -849,7 +853,7 @@ REST_FRAMEWORK = {
         'netbox.api.authentication.TokenPermissions',
     ),
     'DEFAULT_RENDERER_CLASSES': (
-        'rest_framework.renderers.JSONRenderer',
+        'netbox.api.renderers.JSONRenderer',
         'netbox.api.renderers.FormlessBrowsableAPIRenderer',
     ),
     'DEFAULT_SCHEMA_CLASS': 'core.api.schema.NetBoxAutoSchema',

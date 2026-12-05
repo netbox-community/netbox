@@ -825,7 +825,7 @@ class IncludeFieldsTestCase(APITestCase):
     def get(self, url, status_code=status.HTTP_200_OK):
         response = self.client.get(url, **self.header)
         self.assertHttpStatus(response, status_code)
-        return response.data
+        return response.json()
 
     def test_include_optional_field(self):
         self.add_permissions('dcim.view_device', 'dcim.view_interface')
