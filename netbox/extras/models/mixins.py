@@ -353,16 +353,27 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
         params = self._resolve_finalize(params)
         return params
 
+    def prepare_render(self, context=None, queryset=None, user=None):
+        """
+        Return the context the template renders with, and the RestrictedRenderState for the render (None in legacy
+        mode). In restricted mode, rendering runs on behalf of the given user.
+        """
+        if not self.uses_restricted_rendering():
+            return self.get_context(context=context, queryset=queryset, user=user), None
+        state = RestrictedRenderState(user)
+        return self.get_restricted_context(state, context=context, queryset=queryset), state
+
     def render(self, context=None, queryset=None, user=None):
         """
         Render the template with the provided context. The context is passed to the Jinja2 environment as a dictionary.
         In restricted mode, rendering runs on behalf of the given user.
         """
-        state = RestrictedRenderState(user) if self.uses_restricted_rendering() else None
-        if state is None:
-            context = self.get_context(context=context, queryset=queryset, user=user)
-        else:
-            context = self.get_restricted_context(state, context=context, queryset=queryset)
+        return self.render_prepared(*self.prepare_render(context=context, queryset=queryset, user=user))
+
+    def render_prepared(self, context, state=None):
+        """
+        Render the template with a context and render state returned by prepare_render().
+        """
         env_params = self.get_environment_params(restricted=state is not None)
         debug = getattr(self, 'debug', False)
         output = render_jinja2(
