@@ -66,6 +66,26 @@ class ProviderTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+    def test_asns_rendered_on_request(self):
+        """
+        A provider's ASNs are written whether or not requested, and rendered only on request.
+        """
+        self.add_permissions('circuits.view_provider', 'circuits.change_provider')
+        provider = Provider.objects.first()
+        asns = ASN.objects.order_by('asn')[:2]
+        url = self._get_detail_url(provider)
+
+        response = self.client.patch(url, {'asns': [asns[0].pk]}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertNotIn('asns', response.data)
+        self.assertEqual(list(provider.asns.all()), [asns[0]])
+
+        provider.asns.set(asns)
+        self.assertNotIn('asns', self.client.get(url, **self.header).data)
+        response = self.client.get(f'{url}?include=asns', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual([asn['asn'] for asn in response.data['asns']], [asn.asn for asn in asns])
+
 
 class CircuitTypeTestCase(APIViewTestCases.APIViewTestCase):
     model = CircuitType

@@ -336,6 +336,23 @@ class OpenAPISchemaTestCase(TestCase):
             with self.subTest(component=component, field=field):
                 self.assertEqual(components[component]['properties'][field]['items']['type'], 'integer')
 
+    def test_writable_optional_fields(self):
+        """
+        A writable optional field is documented as optional in responses, and as readable in requests.
+        """
+        components = self.schema['components']['schemas']
+
+        for component in ('Site', 'Provider'):
+            with self.subTest(component=component):
+                self.assertIn('asns', components[component]['properties'])
+                self.assertNotIn('asns', components[component].get('required', []))
+        for component in (
+            'SiteRequest', 'WritableSiteRequest', 'PatchedWritableSiteRequest', 'ProviderRequest',
+            'PatchedProviderRequest',
+        ):
+            with self.subTest(component=component):
+                self.assertNotIn('writeOnly', components[component]['properties']['asns'])
+
     def get_parameter(self, path, name):
         parameters = self.schema['paths'][path]['get']['parameters']
         return {parameter['name']: parameter['schema'] for parameter in parameters}[name]

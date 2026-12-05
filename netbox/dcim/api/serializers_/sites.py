@@ -64,14 +64,6 @@ class SiteSerializer(PrimaryModelSerializer):
         allow_null=True,
         help_text=_('Web Mercator (EPSG:3857) Y coordinate, in meters')
     )
-    asns = SerializedPKRelatedField(
-        queryset=ASN.objects.all(),
-        serializer=ASNSerializer,
-        nested=True,
-        required=False,
-        many=True
-    )
-
     # Related object counts
     circuit_count = RelatedObjectCountField('circuit_terminations')
     device_count = RelatedObjectCountField('devices')
@@ -81,6 +73,13 @@ class SiteSerializer(PrimaryModelSerializer):
     virtualmachine_count = RelatedObjectCountField('virtual_machines')
 
     # Related objects (rendered only on request)
+    asns = SerializedPKRelatedField(
+        queryset=ASN.objects.all(),
+        serializer=ASNSerializer,
+        nested=True,
+        required=False,
+        many=True
+    )
     locations = RelatedObjectsField('locations')
     racks = RelatedObjectsField('racks')
     devices = RelatedObjectsField('devices')
@@ -90,11 +89,11 @@ class SiteSerializer(PrimaryModelSerializer):
         fields = [
             'id', 'url', 'display_url', 'display', 'name', 'slug', 'status', 'region', 'group', 'tenant', 'facility',
             'time_zone', 'description', 'physical_address', 'shipping_address', 'latitude', 'longitude', 'mercator_x',
-            'mercator_y', 'owner', 'comments', 'asns', 'tags', 'custom_fields', 'created', 'last_updated',
+            'mercator_y', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
             'circuit_count', 'device_count', 'prefix_count', 'rack_count', 'virtualmachine_count', 'vlan_count',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'description', 'slug')
-        optional_fields = ('locations', 'racks', 'devices')
+        optional_fields = ('asns', 'locations', 'racks', 'devices')
 
 
 class LocationSerializer(NestedGroupModelSerializer):
