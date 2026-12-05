@@ -175,12 +175,13 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
 class RestrictedRenderState:
     """
     State shared across a single restricted render: the user on whose behalf it runs, the maximum number of objects
-    query() may return (if any), and a cache of fetched objects.
+    query() may return (if any), a cache of fetched objects, and the serializers which represent them.
     """
     def __init__(self, user=None, max_results=None):
         self.user = user
         self.max_results = max_results
         self.cache = {}
+        self.serializers = {}
 
 
 #
