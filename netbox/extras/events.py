@@ -9,6 +9,7 @@ from core.events import *
 from core.models import ObjectType
 from netbox.models.features import has_feature
 from utilities.api import get_serializer_for_model
+from utilities.json import render_native_values
 from utilities.serialization import serialize_object
 
 from .conditions import AbsentData
@@ -80,7 +81,9 @@ def serialize_for_event(instance):
     }
     serializer = serializer_class(instance, context=serializer_context)
 
-    return serializer.data
+    # Render IP values, dates and times as strings, so conditions, webhooks and scripts see the same values as API
+    # clients
+    return render_native_values(serializer.data)
 
 
 def get_snapshots(instance, event_type):

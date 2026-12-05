@@ -279,7 +279,7 @@ class TokenTestCase(
         self.assertIn('token', response.data)
         self.assertEqual(len(response.data['token']), TOKEN_DEFAULT_LENGTH)
         self.assertEqual(response.data['description'], data['description'])
-        self.assertEqual(response.data['expires'], data['expires'])
+        self.assertEqual(response.json()['expires'], data['expires'])
         token = Token.objects.get(user=user)
         self.assertEqual(token.key, response.data['key'])
         self.assertEqual(token.enabled, response.data['enabled'])

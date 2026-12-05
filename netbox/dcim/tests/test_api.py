@@ -3536,7 +3536,7 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         response = self.client.get(f'{self._get_list_url()}?id={device.pk}', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
-        result = response.data['results'][0]
+        result = response.json()['results'][0]
         for field in ('primary_ip', 'primary_ip4'):
             self.assertEqual(result[field]['address'], str(nat_ip.address))
             self.assertEqual(result[field]['nat_inside']['address'], str(real_ip.address))
@@ -3563,10 +3563,10 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
         for field in ('primary_ip', 'primary_ip4'):
-            self.assertEqual(response.data[field]['address'], str(real_ip.address))
-            self.assertIsNone(response.data[field]['nat_inside'])
+            self.assertEqual(response.json()[field]['address'], str(real_ip.address))
+            self.assertIsNone(response.json()[field]['nat_inside'])
             self.assertCountEqual(
-                [ip['address'] for ip in response.data[field]['nat_outside']],
+                [ip['address'] for ip in response.json()[field]['nat_outside']],
                 [str(nat_ip.address)],
             )
 
@@ -3590,9 +3590,9 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         )
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
-        self.assertEqual(response.data['oob_ip']['address'], str(nat_ip.address))
-        self.assertEqual(response.data['oob_ip']['nat_inside']['address'], str(real_ip.address))
-        self.assertEqual(response.data['oob_ip']['nat_outside'], [])
+        self.assertEqual(response.json()['oob_ip']['address'], str(nat_ip.address))
+        self.assertEqual(response.json()['oob_ip']['nat_inside']['address'], str(real_ip.address))
+        self.assertEqual(response.json()['oob_ip']['nat_outside'], [])
 
     def test_get_object_includes_dns_name_on_primary_ip(self):
         device = create_test_device('dns-device')
@@ -7616,11 +7616,11 @@ class VirtualDeviceContextTestCase(APIViewTestCases.APIViewTestCase):
         response = self.client.get(self._get_detail_url(vdc), **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
 
-        self.assertEqual(response.data['primary_ip4']['nat_inside']['address'], str(real_ip4.address))
-        self.assertEqual(response.data['primary_ip4']['nat_outside'], [])
-        self.assertIsNone(response.data['primary_ip6']['nat_inside'])
+        self.assertEqual(response.json()['primary_ip4']['nat_inside']['address'], str(real_ip4.address))
+        self.assertEqual(response.json()['primary_ip4']['nat_outside'], [])
+        self.assertIsNone(response.json()['primary_ip6']['nat_inside'])
         self.assertCountEqual(
-            [ip['address'] for ip in response.data['primary_ip6']['nat_outside']],
+            [ip['address'] for ip in response.json()['primary_ip6']['nat_outside']],
             [str(nat_ip6.address)],
         )
 

@@ -1,9 +1,11 @@
+import datetime
 import json
 import logging
 from unittest.mock import patch
 
 from django.test import tag
 from django.urls import reverse
+from django.utils import timezone
 from netaddr import IPNetwork
 from rest_framework import status
 
@@ -725,7 +727,7 @@ class PrefixTestCase(APIViewTestCases.APIViewTestCase):
             }
             response = self.client.post(url, data, format='json', **self.header)
             self.assertHttpStatus(response, status.HTTP_201_CREATED)
-            self.assertEqual(response.data['prefix'], prefixes_to_be_created[i])
+            self.assertEqual(response.json()['prefix'], prefixes_to_be_created[i])
             self.assertEqual(response.data['vrf']['id'], vrf.pk)
             self.assertEqual(response.data['description'], data['description'])
             # Verify that additional writable fields advertised by the schema are accepted and persisted
@@ -901,7 +903,7 @@ class PrefixTestCase(APIViewTestCases.APIViewTestCase):
         }
         response = self.client.post(url, data, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_201_CREATED)
-        self.assertEqual(response.data['address'], '192.0.2.1/32')
+        self.assertEqual(response.json()['address'], '192.0.2.1/32')
         self.assertEqual(response.data['description'], data['description'])
 
         # Attempt to create an available IP with a prefix length less than its parent prefix
@@ -1173,6 +1175,21 @@ class IPAddressTestCase(APIViewTestCases.APIViewTestCase):
             IPAddress(address=IPNetwork('192.168.0.3/24')),
         )
         IPAddress.objects.bulk_create(ip_addresses)
+
+    def test_native_values_rendered_as_strings(self):
+        """
+        Serializers return IP values as netaddr objects, and dates and times as native objects, which are rendered as
+        strings.
+        """
+        ip_address = IPAddress.objects.first()
+        self.add_permissions('ipam.view_ipaddress')
+        response = self.client.get(self._get_detail_url(ip_address), **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertIsInstance(response.data['address'], IPNetwork)
+        self.assertEqual(response.json()['address'], str(ip_address.address))
+        self.assertIsInstance(response.data['created'], datetime.datetime)
+        created = timezone.localtime(ip_address.created).isoformat().replace('+00:00', 'Z')
+        self.assertEqual(response.json()['created'], created)
 
     @tag('regression')
     def test_create_with_invalid_address(self):
