@@ -1,9 +1,20 @@
+from rest_framework import renderers
 from rest_framework.renderers import BaseRenderer, BrowsableAPIRenderer
+
+from utilities.json import APIJSONEncoder
 
 __all__ = (
     'FormlessBrowsableAPIRenderer',
+    'JSONRenderer',
     'TextRenderer',
 )
+
+
+class JSONRenderer(renderers.JSONRenderer):
+    """
+    Render JSON, including the native values (e.g. IP addresses) which serializers return.
+    """
+    encoder_class = APIJSONEncoder
 
 
 class FormlessBrowsableAPIRenderer(BrowsableAPIRenderer):
