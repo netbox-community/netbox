@@ -1,7 +1,9 @@
+import datetime
 import json
 from enum import Enum
 from unittest.mock import patch
 
+import netaddr
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import SimpleTestCase, TestCase
@@ -70,6 +72,32 @@ class TemplateObjectTest(TestCase):
         for template_code, expected in cases:
             with self.subTest(template_code=template_code):
                 self.assertEqual(self.render(template_code, object=self.device), expected)
+
+    def test_native_values(self):
+        """
+        IP addresses, dates and times are native objects, whose attributes and methods are available.
+        """
+        created = self.ip_address.created
+        cases = (
+            ('{{ object.address }}', '192.0.2.1/24'),
+            ('{{ object.address.ip }} {{ object.address.netmask }}', '192.0.2.1 255.255.255.0'),
+            ('{{ object.address.prefixlen }} {{ object.address.version }}', '24 4'),
+            ('{{ object.address.ip + 1 }} {{ object.address.ip in object.address }}', '192.0.2.2 True'),
+            ('{{ object.created.year }}', str(created.year)),
+            ("{{ object.created.strftime('%Y-%m-%d') }}", f'{created:%Y-%m-%d}'),
+            ('{{ (object.created - object.created).days }}', '0'),
+            ('{{ (object.created - object.created) | tojson }}', '"0.0"'),
+            ('{{ object.address | tojson }}', '"192.0.2.1/24"'),
+            ('{{ object.created | tojson }}', f'"{created.isoformat().replace("+00:00", "Z")}"'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code, object=self.ip_address), expected)
+
+        # Class methods, and objects returned which aren't of an allowed type, remain inaccessible
+        for template_code in ('{{ object.created.now() }}', '{{ object.address.info.IPv4 }}'):
+            with self.subTest(template_code=template_code), self.assertRaises(SecurityError):
+                self.render(template_code, object=self.ip_address)
 
     def test_context_data(self):
         state = RestrictedRenderState(self.superuser)
@@ -385,6 +413,9 @@ class QueryTest(TestCase):
             ('{{ query("ipam.ipaddress", parent="192.0.2.0/24", interface="Bu1").first().address }}', '192.0.2.1/24'),
             ('{{ query("ipam.ipaddress", parent="192.0.2.0/24").count() }}', '2'),
             ('{{ query("ipam.ipaddress", assigned_to_interface=False).first().address }}', '192.0.2.2/24'),
+            # IP addresses and dates are passed as they appear in a REST API query string
+            ('{{ query("ipam.ipaddress", parent=query("ipam.ipaddress").first().address.cidr).count() }}', '2'),
+            ('{{ query("ipam.ipaddress", created__gte=query("ipam.ipaddress").first().created).count() }}', '2'),
             ('{{ query("dcim.device").first().site.name }}', 'Site 1'),
             ('{{ query("dcim.site", slug="none") | length }}', '0'),
             ('{{ query("dcim.site", slug=[]) | length }}/{{ query("dcim.site", slug=[]).count() }}', '0/0'),
@@ -505,6 +536,19 @@ class QueryTest(TestCase):
 
 
 class ToTemplateDataTest(SimpleTestCase):
+
+    def test_native_values(self):
+        values = (
+            netaddr.IPNetwork('192.0.2.1/24'),
+            netaddr.IPAddress('192.0.2.1'),
+            datetime.datetime(2026, 12, 5, 14, 30, tzinfo=datetime.UTC),
+            datetime.date(2026, 12, 5),
+            datetime.time(14, 30),
+            datetime.timedelta(days=1),
+        )
+        for value in values:
+            with self.subTest(value=value):
+                self.assertIs(to_template_data(value), value)
 
     def test_str_subclasses(self):
         # Unlike a StrEnum, str() of this member gives 'Status.ACTIVE'

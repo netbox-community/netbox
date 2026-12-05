@@ -424,7 +424,7 @@ Default: `'legacy'`
 Selects how each feature that renders user-authored Jinja templates builds its rendering context. Two modes are available:
 
 * `legacy`: Templates have access to live objects and, in some cases, model classes. Permission to author these templates should be granted only to fully trusted users.
-* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`). Any other object renders as its string value, and accessing its attributes or methods raises an error. Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
+* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`), IP addresses and prefixes (netaddr objects), and dates and times. These keep the same attributes and methods as in legacy mode, such as `.netmask` or `.strftime()`. Any other object renders as its string value, and accessing its attributes or methods raises an error. Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
 
 Set a single mode for all features, or a mode per feature. A feature omitted from the dictionary uses the default mode.
 

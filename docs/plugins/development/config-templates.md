@@ -117,7 +117,7 @@ The returned dict is merged into the template context, so `my_plugin` becomes av
     `get_jinja_context()` receives no arguments — it has no access to the object being rendered or the caller-supplied context. It is intended for plugin-global namespaces (e.g. a lazily-evaluated query helper). Per-object logic belongs in the template itself or in a custom filter.
 
 !!! note "Restricted rendering"
-    When templates are rendered in [restricted mode](../../configuration/system.md#template_rendering), only values which can be serialized to JSON (e.g. strings, numbers, lists, and dictionaries) are included. Others, such as the namespace object above, are omitted, and a warning is logged.
+    When templates are rendered in [restricted mode](../../configuration/system.md#template_rendering), only values which can be serialized to JSON (e.g. strings, numbers, lists, and dictionaries) are included. Values are converted as if serialized to JSON, so IP addresses and dates are received as strings. Others, such as the namespace object above, are omitted, and a warning is logged.
 
 ---
 
@@ -131,7 +131,7 @@ Devices and virtual machines provide two methods for rendering their configurati
 
 Renders and returns the object's configuration as text. If `config_template` is not given, the template is resolved from the object, its role, or its platform (in that order). Returns `None` if no template applies. Rendering errors are raised to the caller.
 
-When config templates are rendered in [restricted mode](../../features/configuration-rendering.md#restricted-rendering), the template runs on behalf of `user`, which is required: related objects and `query()` results are limited to those the user is permitted to view. Objects, querysets, and related managers passed in `extra_context` (including in lists and dictionaries) are represented in the same way as the rendered object and its related objects. A sliced queryset (e.g. `device.interfaces.all()[:5]`) takes the same slice of the objects the user is permitted to view. Other values are converted to plain data: for example, dates become ISO 8601 strings.
+When config templates are rendered in [restricted mode](../../features/configuration-rendering.md#restricted-rendering), the template runs on behalf of `user`, which is required: related objects and `query()` results are limited to those the user is permitted to view. Objects, querysets, and related managers passed in `extra_context` (including in lists and dictionaries) are represented in the same way as the rendered object and its related objects. A sliced queryset (e.g. `device.interfaces.all()[:5]`) takes the same slice of the objects the user is permitted to view. IP addresses, dates and times are passed as they are, and other values are converted to plain data.
 
 ```python
 from dcim.models import Device
