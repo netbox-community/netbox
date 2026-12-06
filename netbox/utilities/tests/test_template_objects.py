@@ -641,6 +641,20 @@ class QueryTest(TestCase):
         self.assertEqual(self.render('{{ query("dcim.site") | map(attribute="name") | join(",") }}', user), 'Site 2')
         self.assertEqual(self.render('{{ query("dcim.site").count() }}', user), '1')
 
+    def test_results_respect_sharing(self):
+        user = User.objects.create_user(username='user')
+        other = User.objects.create_user(username='other')
+        grant_view(user, SavedFilter)
+        for name, owner, shared in (('Own', user, False), ('Shared', other, True), ('Private', other, False)):
+            SavedFilter.objects.create(name=name, slug=name.lower(), user=owner, shared=shared, parameters={})
+        template_code = '{{ query("extras.savedfilter", ordering="name") | map(attribute="name") | join(",") }}'
+        self.assertEqual(self.render(template_code, user), 'Own,Shared')
+        self.assertEqual(self.render(template_code), 'Own,Private,Shared')
+
+        state = RestrictedRenderState(user)
+        private = SavedFilter.objects.get(slug='private')
+        self.assertEqual(list(get_template_objects(SavedFilter.objects.filter(pk=private.pk), state)), [])
+
     def test_limit(self):
         self.assertEqual(self.render('{{ query("dcim.site", limit=2) | length }}'), '2')
         self.assertEqual(self.render('{{ query("dcim.site", limit=2).count() }}'), '3')

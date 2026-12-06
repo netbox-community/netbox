@@ -311,7 +311,7 @@ class TemplateObjectList:
     def __init__(self, queryset, state, limit=None, max_results=None, pks=None, batches=None):
         # Given the keys of its objects, the list never evaluates the queryset
         if pks is None:
-            queryset = queryset.restrict(state.user, 'view')
+            queryset = _restrict(queryset, state.user)
             # Order an unordered queryset, so that the objects returned are deterministic
             queryset = queryset if queryset.ordered else queryset.order_by('pk')
         self._queryset = queryset
@@ -516,7 +516,7 @@ class _Batch:
         queryset = _get_base_queryset(self.model).filter(pk__in=self.pks)
         if self.instance is not None:
             return queryset
-        return queryset.restrict(self.state.user, 'view') if hasattr(queryset, 'restrict') else queryset.none()
+        return _restrict(queryset, self.state.user) if hasattr(queryset, 'restrict') else queryset.none()
 
     def _fetch(self, queryset):
         instances = {instance.pk: instance for instance in queryset}
@@ -605,7 +605,7 @@ class _Batch:
         queryset, parent = _get_related_objects(self.model, self.pks, field.relation)
         if _get_serializer_class(queryset.model) is None or not hasattr(queryset, 'restrict'):
             return None
-        queryset = queryset.restrict(self.state.user, 'view')
+        queryset = _restrict(queryset, self.state.user)
         # Order an unordered queryset, so that the objects returned are deterministic
         queryset = queryset if queryset.ordered else queryset.order_by('pk')
         pks = {}
@@ -627,6 +627,17 @@ class _Batch:
 def _check_state(state):
     if state.user is None:
         raise ValueError("Restricted rendering of NetBox objects requires a user.")
+
+
+def _restrict(queryset, user):
+    """
+    Return the objects in a queryset which the user is permitted to view, limited to those shared with or owned by the
+    user where the model has owners (e.g. saved filters), as in the UI and REST API.
+    """
+    queryset = queryset.restrict(user, 'view')
+    if hasattr(queryset, 'restrict_to_shared'):
+        queryset = queryset.restrict_to_shared(user)
+    return queryset
 
 
 def _get_serializer_class(model):
