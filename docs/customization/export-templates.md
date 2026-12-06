@@ -47,6 +47,8 @@ When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) c
 | `user`    | A dictionary holding the `id` and `username` of the user exporting the objects |
 | `query()` | A function which returns the objects matching the given REST API filters (e.g. `query('ipam.ipaddress', parent=prefix.prefix)`), limited to those the user is permitted to view |
 
+A choice field (e.g. `site.status`) renders as its value and is equal to it (e.g. `site.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods, sorting, and grouping need `.value` (e.g. `site.status.value.startswith('pl')`). A list of related objects (e.g. `site.tags`) provides `all()`, `count()`, and `first()`.
+
 Model classes (e.g. `dcim.Site`) aren't available, and each variable provided by a plugin is included only if its value can be serialized to JSON. A stored `finalize` environment parameter is ignored. Content which isn't served as an attachment is sent with a `Content-Security-Policy: sandbox; default-src 'none'` header, as image attachments are. Any scripts it contains don't run, and inline HTML output can't load images, stylesheets, or fonts.
 
 In legacy mode, `objects` and `user` are also provided, so templates can be migrated one at a time before switching modes. Common changes needed when migrating a template:

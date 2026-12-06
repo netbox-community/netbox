@@ -13,6 +13,7 @@ from django.core.files.storage import storages
 from django.db import models
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
+from django.utils.inspect import func_accepts_kwargs, func_supports_parameter
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from jinja2 import TemplateError
@@ -38,6 +39,16 @@ _stored_finalize_warned = set()
 
 # (plugin name, context key) of plugin Jinja context values already reported as omitted from restricted rendering
 _plugin_context_warned = set()
+
+
+def _call_with_supported_kwargs(method, **kwargs):
+    """
+    Call a method with only the keyword arguments it accepts, so that an override written before an argument was added
+    (e.g. a plugin's get_context() without user) keeps working.
+    """
+    if not func_accepts_kwargs(method):
+        kwargs = {name: value for name, value in kwargs.items() if func_supports_parameter(method, name)}
+    return method(**kwargs)
 
 
 class CustomStoragesLoader(importlib.abc.Loader):
@@ -114,7 +125,8 @@ class TemplateRenderingModeMixin:
         Return True if this object renders in restricted mode: either it's opted in (see RestrictedRenderingMixin), or
         TEMPLATE_RENDERING selects restricted mode for its feature.
         """
-        return getattr(self, 'restricted', False) or (
+        # Test for the mixin, since a model may have an unrelated attribute named "restricted"
+        return (isinstance(self, RestrictedRenderingMixin) and self.restricted) or (
             self.template_rendering_feature is not None and
             get_template_rendering_mode(self.template_rendering_feature) == TEMPLATE_RENDERING_RESTRICTED
         )
@@ -359,7 +371,8 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
         mode). In restricted mode, rendering runs on behalf of the given user.
         """
         if not self.uses_restricted_rendering():
-            return self.get_context(context=context, queryset=queryset, user=user), None
+            context = _call_with_supported_kwargs(self.get_context, context=context, queryset=queryset, user=user)
+            return context, None
         state = RestrictedRenderState(user)
         return self.get_restricted_context(state, context=context, queryset=queryset), state
 
@@ -374,7 +387,7 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
         """
         Render the template with a context and render state returned by prepare_render().
         """
-        env_params = self.get_environment_params(restricted=state is not None)
+        env_params = _call_with_supported_kwargs(self.get_environment_params, restricted=state is not None)
         debug = getattr(self, 'debug', False)
         output = render_jinja2(
             self.template_code,
@@ -391,7 +404,7 @@ class RenderTemplateMixin(TemplateRenderingModeMixin, models.Model):
         return output
 
     def render_to_response(self, context=None, queryset=None, user=None):
-        output = self.render(context=context, queryset=queryset, user=user)
+        output = _call_with_supported_kwargs(self.render, context=context, queryset=queryset, user=user)
         mime_type = self.mime_type or DEFAULT_MIME_TYPE
 
         # Build the response

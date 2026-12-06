@@ -1710,6 +1710,11 @@ class DeviceRestrictedRenderConfigTestCase(TestCase):
         config_template = ConfigTemplate.objects.create(name='Template 1', template_code=template_code)
         return self.device.render_config(config_template, user=user or self.superuser, **kwargs)
 
+    def test_user_required(self):
+        config_template = ConfigTemplate.objects.create(name='Template 1', template_code='{{ device.name }}')
+        with self.assertRaisesMessage(ValueError, 'renders in restricted mode, which requires a user'):
+            self.device.render_config(config_template)
+
     def test_context(self):
         cases = (
             ('{{ device.name }} {{ device.status.value }} {{ device.site.slug }}', 'Device 1 active site-1'),

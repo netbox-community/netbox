@@ -19,7 +19,7 @@ from rest_framework.relations import PKOnlyObject
 from rest_framework.serializers import Serializer
 
 from netbox.api.exceptions import SerializerNotFound
-from netbox.api.fields import RelatedObjectsField
+from netbox.api.fields import ChoiceField, RelatedObjectsField
 from netbox.api.filters import OrderingFilter
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.models.features import model_is_public
@@ -37,6 +37,8 @@ from utilities.json import render_native_values
 
 __all__ = (
     'NATIVE_VALUE_TYPES',
+    'ChoiceValue',
+    'RelatedObjectList',
     'TemplateObject',
     'TemplateObjectList',
     'get_query_function',
@@ -58,6 +60,9 @@ TEMPLATE_OBJECTS_CHUNK_SIZE = 1000
 
 # The related objects represented by each model's serializer (see _get_relations()), keyed by model
 _relations = {}
+
+# The names of the choice fields of each model's serializer (see _get_choice_fields()), keyed by model
+_choice_fields = {}
 
 # Marks a field holding generic object references ({object_type, object_id, object}), e.g. cable terminations
 _GENERIC_OBJECTS = object()
@@ -145,6 +150,41 @@ def template_json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
+class ChoiceValue(dict):
+    """
+    The {value, label} representation of a choice field, which renders as its value and is equal to it (e.g. so that
+    {{ x.status }} renders "active" and x.status == 'active' is true).
+    """
+    def __str__(self):
+        return str(self.get('value'))
+
+    def __eq__(self, other):
+        if isinstance(other, Mapping):
+            return super().__eq__(other)
+        return self.get('value') == other
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+
+class RelatedObjectList(list):
+    """
+    A list of related objects (e.g. an object's tags), which provides the all(), count() and first() methods of a
+    TemplateObjectList.
+    """
+    def all(self):
+        return self
+
+    def count(self, *args):
+        # Without arguments, the number of objects, as for a TemplateObjectList (rather than list.count())
+        return super().count(*args) if args else len(self)
+
+    def first(self):
+        return self[0] if self else None
+
+
 class TemplateObject(Mapping):
     """
     A read-only representation of a NetBox object for restricted template rendering. Behaves as a dict holding the
@@ -172,6 +212,8 @@ class TemplateObject(Mapping):
                 return value
         if key not in _get_relations(self._model) and isinstance(value, (dict, list)):
             # Return a copy, so that a template can't alter the retained representation
+            if isinstance(value, dict) and key in _get_choice_fields(self._model):
+                return ChoiceValue(deepcopy(value))
             return deepcopy(value)
         self._wrapped[key] = self._wrap(key, value)
         return self._wrapped[key]
@@ -243,7 +285,7 @@ class TemplateObject(Mapping):
         else:
             model = relation
         if model is not None and isinstance(value, list):
-            return [self._wrap_object(item, model) for item in value]
+            return RelatedObjectList(self._wrap_object(item, model) for item in value)
         if model is not None and isinstance(value, dict):
             return self._wrap_object(value, model)
         return deepcopy(value)
@@ -725,6 +767,19 @@ def _get_relations(model):
                 relations[name] = type(nested_serializer).Meta.model
     _relations[model] = relations
     return relations
+
+
+def _get_choice_fields(model):
+    """
+    Return the names of the serializer fields which represent choices (as {value, label}).
+    """
+    if model not in _choice_fields:
+        serializer_class = _get_serializer_class(model)
+        _choice_fields[model] = frozenset(
+            name for name, field in getattr(serializer_class, '_declared_fields', {}).items()
+            if isinstance(field, ChoiceField)
+        )
+    return _choice_fields[model]
 
 
 def _find_related_objects(model, data, found):
