@@ -72,6 +72,11 @@ Each variable provided by a plugin is included only if its value can be serializ
 | `{{ device.interfaces.all()[0].name }}`  | `{{ device.interfaces.first().name }}`            |
 | `{{ dcim.Site.objects.count() }}`        | `{{ query('dcim.site').count() }}`                |
 
+Some IPAM methods, such as `prefix.get_first_available_ip()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
+
+!!! warning "Permissions of the rendering user"
+    In restricted mode, objects which the rendering user isn't permitted to view are left out of the rendered configuration without an error. For example, an interface's IP addresses which the user can't view are omitted, and the configuration renders as though they weren't assigned. Ensure that every user who renders configurations, including the accounts behind API tokens used by automation, can view all of the objects the template reads.
+
 ## Rendering Templates
 
 ### Device Configurations

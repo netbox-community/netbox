@@ -63,6 +63,8 @@ Most links work the same in both modes. Common changes needed when migrating a l
 | `{{ object.get_config_context() }}`     | `{{ object.config_context }}`                 |
 | `{% if request.GET.tab %}`              | `{% if request.GET.get('tab') %}`             |
 
+Some IPAM methods, such as `object.get_utilization()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
+
 ## Conditional Rendering
 
 Only links which render with non-empty text are included on the page. You can employ conditional Jinja2 logic to control the conditions under which a link gets rendered.
