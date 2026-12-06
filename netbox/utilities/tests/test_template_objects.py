@@ -283,12 +283,35 @@ class TemplateObjectTest(TestCase):
         # The brief representation remains available
         self.assertEqual(self.render('{{ object.tenant.name }}', user=user, object=self.device), 'Tenant 1')
         self.assertEqual(self.render('{{ object.tenant.group is defined }}', user=user, object=self.device), 'False')
-        with self.assertRaises(UndefinedError):
+        with self.assertRaisesMessage(UndefinedError, "isn't permitted to view this object"):
             self.render('{{ object.tenant.group.slug }}', user=user, object=self.device)
 
         grant_view(user, Tenant)
         user = User.objects.get(pk=user.pk)  # Clear the cached permissions
         self.assertEqual(self.render('{{ object.tenant.group.slug }}', user=user, object=self.device), 'corp')
+
+    def test_missing_field_messages(self):
+        cases = (
+            ('{{ object.cf.foo }}', "dcim.device has no field 'cf'. Custom field values are under custom_fields"),
+            ('{{ object.get_status_display() }}', 'Use status.label'),
+            ('{{ object.get_absolute_url() }}', 'Use display_url'),
+            ('{{ object.get_config_context() }}', 'Use config_context'),
+            ('{{ object.consoleports }}', 'Fetch the related dcim.consoleport objects with query()'),
+            ('{{ object.images }}', 'Fetch the related extras.imageattachment objects with query()'),
+            ('{{ object.get_vc_master() }}', "Model methods and properties aren't available"),
+            ('{{ object.seriall }}', "Did you mean 'serial'?"),
+            ('{{ object["cf"] }}', "dcim.device has no field 'cf'"),
+            ('{{ object.interfaces.filter(name="eth0") }}', "A list of objects has no attribute 'filter'"),
+            ('{{ object.tags.filter() }}', "A list of objects has no attribute 'filter'"),
+        )
+        for template_code, message in cases:
+            with self.subTest(template_code=template_code):
+                with self.assertRaisesMessage(UndefinedError, message):
+                    self.render(template_code, object=self.device)
+        # A missing field can still be tested for
+        self.assertEqual(
+            self.render('{{ object.cf is defined }} {{ object.cf | default("-") }}', object=self.device), 'False -'
+        )
 
     def test_viewset_annotations(self):
         location = Location.objects.create(name='Location 1', slug='location-1', site=self.device.site)

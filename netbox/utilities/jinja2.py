@@ -29,6 +29,7 @@ from utilities.template_objects import (
     RelatedObjectList,
     TemplateObject,
     TemplateObjectList,
+    get_missing_field_hint,
     get_query_function,
     template_json_default,
 )
@@ -178,12 +179,18 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
             return super().getitem(obj, attribute)
         if not self.is_allowed(obj):
             return self.unsafe_undefined(obj, attribute)
-        return super().getattr(obj, attribute)
+        return self._explain_undefined(obj, attribute, super().getattr(obj, attribute))
 
     def getitem(self, obj, argument):
         if not (self.is_allowed(obj) or type(obj) in self.item_only_types):
             return self.unsafe_undefined(obj, argument)
-        return super().getitem(obj, argument)
+        return self._explain_undefined(obj, argument, super().getitem(obj, argument))
+
+    def _explain_undefined(self, obj, name, value):
+        # Explain why a field of an object (or an attribute of a list of objects) is missing, e.g. a legacy name
+        if isinstance(value, Undefined) and isinstance(name, str) and (hint := get_missing_field_hint(obj, name)):
+            return self.undefined(hint=hint, obj=obj, name=name)
+        return value
 
     def unsafe_undefined(self, obj, attribute):
         # Fail rather than rendering an empty string
