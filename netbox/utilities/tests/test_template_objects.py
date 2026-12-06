@@ -15,7 +15,7 @@ from jinja2.sandbox import SecurityError
 from core.models import ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField, SavedFilter
+from extras.models import CustomField, SavedFilter, Tag
 from ipam.models import VLAN, IPAddress
 from tenancy.models import Tenant, TenantGroup
 from users.models import ObjectPermission, User
@@ -76,6 +76,45 @@ class TemplateObjectTest(TestCase):
             ('{{ object.get("name") }}', 'Device 1'),
             ('{{ "name" in object }}', 'True'),
             ('{{ object.site == object.site }}', 'True'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code, object=self.device), expected)
+
+    def test_choice_fields(self):
+        """
+        A choice field renders as its value and is equal to it.
+        """
+        self.device.primary_ip4 = self.ip_address
+        self.device.save()
+        cases = (
+            ('{{ object.status }}', 'active'),
+            ('{{ object.status == "active" }} {{ object.status != "active" }}', 'True False'),
+            ('{{ "active" == object.status }} {{ object.status in ["planned", "active"] }}', 'True True'),
+            ('{{ object.status.value }}/{{ object.status.label }}', 'active/Active'),
+            ('{{ object.status | upper }}', 'ACTIVE'),
+            ('{{ object.status | tojson }}', '{"label": "Active", "value": "active"}'),
+            ('{{ object.status == {"value": "active", "label": "Active"} }}', 'True'),
+            # In a related object's brief representation
+            ('{{ object.primary_ip4.family }} {{ object.primary_ip4.family == 4 }}', '4 True'),
+            ('{{ object.get("status") }}', 'active'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code, object=self.device), expected)
+
+    def test_related_object_lists(self):
+        """
+        A list of related objects provides all(), count() and first(), as a reverse relation does.
+        """
+        tags = (Tag.objects.create(name='Tag 1', slug='tag-1'), Tag.objects.create(name='Tag 2', slug='tag-2'))
+        self.device.tags.set(tags)
+        cases = (
+            ('{% for t in object.tags.all() %}{{ t.slug }} {% endfor %}', 'tag-1 tag-2 '),
+            ('{{ object.tags.count() }} {{ object.tags | length }}', '2 2'),
+            ('{{ object.tags.first().name }}', 'Tag 1'),
+            ('{{ object.tags.count(object.tags.first()) }}', '1'),
+            ('{{ object.interfaces.first().tags.first() }}', 'None'),
         )
         for template_code, expected in cases:
             with self.subTest(template_code=template_code):

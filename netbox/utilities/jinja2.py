@@ -11,12 +11,12 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from jinja2 import BaseLoader, TemplateNotFound
 from jinja2.environment import TemplateModule
-from jinja2.exceptions import TemplateSyntaxError
+from jinja2.exceptions import TemplateSyntaxError, UndefinedError
 from jinja2.filters import _GroupTuple
 from jinja2.meta import find_referenced_templates
-from jinja2.runtime import BlockReference, LoopContext, Macro, TemplateReference, Undefined
+from jinja2.runtime import BlockReference, LoopContext, Macro, StrictUndefined, TemplateReference, Undefined
 from jinja2.sandbox import SandboxedEnvironment, SecurityError
-from jinja2.utils import Cycler, Joiner, Namespace
+from jinja2.utils import Cycler, Joiner, Namespace, missing
 from markupsafe import Markup
 from rest_framework.utils.serializer_helpers import ReturnDict, ReturnList
 
@@ -25,6 +25,8 @@ from netbox.constants import TEMPLATE_RENDERING_DEFAULT, TEMPLATE_RENDERING_FEAT
 from netbox.registry import registry
 from utilities.template_objects import (
     NATIVE_VALUE_TYPES,
+    ChoiceValue,
+    RelatedObjectList,
     TemplateObject,
     TemplateObjectList,
     get_query_function,
@@ -38,6 +40,7 @@ __all__ = (
     'DataFileLoader',
     'RestrictedRenderState',
     'RestrictedSandboxedEnvironment',
+    'RestrictedUndefined',
     'env_filter',
     'get_template_rendering_mode',
     'render_jinja2',
@@ -114,6 +117,21 @@ class DataFileLoader(BaseLoader):
         self._template_cache.update(templates)
 
 
+class RestrictedUndefined(StrictUndefined):
+    """
+    The default undefined type for restricted rendering: an undefined name or attribute (e.g. a misspelled field) raises
+    an error when used. Attributes of None (e.g. object.tenant.name for a null tenant) and Jinja's placeholders for
+    missing results (e.g. loop.nextitem in the last iteration, or the first item of an empty list) are lenient, as in
+    legacy mode.
+    """
+    __slots__ = ()
+
+    def __new__(cls, hint=None, obj=missing, name=None, exc=UndefinedError):
+        if obj is None or (obj is missing and name is None):
+            return Undefined(hint=hint, obj=obj, name=name, exc=exc)
+        return super().__new__(cls)
+
+
 class RestrictedSandboxedEnvironment(SandboxedEnvironment):
     """
     A sandboxed Jinja2 environment which permits attribute access and method calls only on plain data types.
@@ -124,7 +142,7 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         ReturnDict, ReturnList,  # Serializer output
         Markup, _GroupTuple,  # Escaped strings and groupby() results
         *NATIVE_VALUE_TYPES,  # IP addresses, dates and times
-        TemplateObject, TemplateObjectList,
+        TemplateObject, TemplateObjectList, ChoiceValue, RelatedObjectList,
     )
     # Jinja's own template objects, matched including subclasses (e.g. StrictUndefined)
     allowed_template_types = (
@@ -226,14 +244,15 @@ def render_jinja2(template_code, context, environment_params=None, data_file=Non
     The optional `filters` argument is a mapping of additional Jinja2 filters to make available for this render only
     (e.g. context-specific sanitization filters). These take precedence over the default and user-configured filters.
 
-    Pass a RestrictedRenderState as `restricted` to render in the restricted environment. If it has a user, the
-    query() function is available.
+    Pass a RestrictedRenderState as `restricted` to render in the restricted environment, which uses RestrictedUndefined
+    unless `environment_params` sets `undefined`. If the state has a user, the query() function is available.
     """
     if restricted is not None and not isinstance(restricted, RestrictedRenderState):
         raise TypeError(f"restricted must be a RestrictedRenderState or None (found {type(restricted).__name__})")
     environment_params = dict(environment_params or {})
     if restricted is not None:
         environment_params.pop('finalize', None)
+        environment_params.setdefault('undefined', RestrictedUndefined)
 
     if debug:
         extensions = list(environment_params.get('extensions', []))

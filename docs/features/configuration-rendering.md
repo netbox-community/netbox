@@ -54,6 +54,7 @@ There are {{ dcim.Site.objects.count() }} sites.
 When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, or a template has restricted rendering enabled, templates are rendered in a restricted environment which permits access only to plain data, IP addresses, and dates and times:
 
 * `device` and `virtualmachine` hold the object's REST API representation. Related objects and reverse relations (e.g. `device.interfaces`) are fetched as they're accessed, limited to those the requesting user is permitted to view.
+* A choice field (e.g. `device.status`) renders as its value and is equal to it (e.g. `device.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods, sorting, and grouping need `.value` (e.g. `device.status.value.startswith('pl')`). A list of related objects (e.g. `device.tags`) provides `all()`, `count()`, and `first()`.
 * Config context data and REST API request data are unchanged.
 * Model classes aren't available. Use the `query()` function instead, which returns the objects matching the given REST API filters, limited to those the user is permitted to view. For example:
 
@@ -68,6 +69,7 @@ Each variable provided by a plugin is included only if its value can be serializ
 | `{% for i in device.interfaces.all() %}` | Unchanged (or `{% for i in device.interfaces %}`) |
 | `{{ device.cf.foo }}`                    | `{{ device.custom_fields.foo }}`                  |
 | `{{ device.get_status_display() }}`      | `{{ device.status.label }}`                       |
+| `{{ device.interfaces.all()[0].name }}`  | `{{ device.interfaces.first().name }}`            |
 | `{{ dcim.Site.objects.count() }}`        | `{{ query('dcim.site').count() }}`                |
 
 ## Rendering Templates

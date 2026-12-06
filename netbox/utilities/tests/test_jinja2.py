@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.test import SimpleTestCase, TestCase, override_settings
-from jinja2 import ChainableUndefined, StrictUndefined, UndefinedError
+from jinja2 import ChainableUndefined, StrictUndefined, Undefined, UndefinedError
 from jinja2.sandbox import SecurityError
 from rest_framework.utils.serializer_helpers import ReturnDict
 
@@ -144,6 +144,43 @@ class RestrictedSandboxedEnvironmentTest(TestCase):
     def test_undefined(self):
         with self.assertRaises(UndefinedError):
             render('{{ missing.attr }}')
+        # Undefined names and attributes fail by default
+        for template_code, context in (
+            ('{{ missing }}', {}),
+            ('{{ data.missing }}', {'data': {'name': 'x'}}),
+            ('{% if data.missing %}x{% endif %}', {'data': {'name': 'x'}}),
+        ):
+            with self.subTest(template_code=template_code):
+                with self.assertRaises(UndefinedError):
+                    render(template_code, **context)
+        # Except where tested for, for attributes of None, and for Jinja's placeholders for missing results (as in
+        # legacy mode)
+        for template_code, expected in (
+            ('{{ data.missing is defined }}', 'False'),
+            ('{{ data.missing | default("x") }}', 'x'),
+            ('{{ data.tenant.name }}', ''),
+            ('{{ data.tenant["name"] }}', ''),
+            ('{% if data.tenant.name %}x{% endif %}', ''),
+            ('{% for i in [1, 2] %}{{ loop.previtem }}{% if loop.nextitem %}-{% endif %}{% endfor %}', '-1'),
+            ('{{ [] | first }}{% if [] | last %}x{% endif %}', ''),
+        ):
+            with self.subTest(template_code=template_code):
+                self.assertEqual(render(template_code, data={'name': 'x', 'tenant': None}), expected)
+        # Unless the environment parameters set the undefined type, which may be strict throughout
+        with self.assertRaises(UndefinedError):
+            render_jinja2(
+                '{{ data.tenant.name }}',
+                {'data': {'tenant': None}},
+                environment_params={'undefined': StrictUndefined},
+                restricted=RestrictedRenderState(),
+            )
+        self.assertEqual(
+            render_jinja2(
+                '{{ missing }}', {}, environment_params={'undefined': Undefined}, restricted=RestrictedRenderState()
+            ),
+            ''
+        )
+        self.assertEqual(render_jinja2('{{ missing }}', {}), '')
         with self.assertRaises(UndefinedError):
             render_jinja2(
                 '{{ missing }}',

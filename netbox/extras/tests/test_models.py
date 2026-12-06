@@ -4,7 +4,7 @@ import sys
 import tempfile
 import warnings
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -39,7 +39,7 @@ from extras.models import (
     TaggedItem,
     Webhook,
 )
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, TemplateRenderingModeMixin
 from tenancy.models import Tenant, TenantGroup
 from users.models import User
 from utilities.exceptions import AbortRequest
@@ -1475,6 +1475,54 @@ class RenderTemplateMixinRenderTestCase(TestCase):
         t.get_environment_params()
         t.get_environment_params()
         self.assertEqual(t.environment_params, {'undefined': 'jinja2.StrictUndefined'})
+
+
+class RenderTemplateMixinCompatibilityTestCase(TestCase):
+    """
+    Overrides written for the signatures of earlier releases (e.g. in plugins) keep working.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        Site.objects.create(name='Site 1', slug='site-1')
+        cls.user = User.objects.create_user(username='admin', is_superuser=True)
+
+    def test_overrides_without_new_arguments(self):
+        template = ExportTemplate(name='Template 1', template_code='{{ queryset.count() }} {{ extra }}')
+
+        def get_context(self, context=None, queryset=None):
+            return {'queryset': queryset, 'extra': 'x'}
+
+        def get_environment_params(self):
+            return {}
+
+        template.get_context = MethodType(get_context, template)
+        template.get_environment_params = MethodType(get_environment_params, template)
+        self.assertEqual(template.render(queryset=Site.objects.all(), user=self.user), '1 x')
+        response = template.render_to_response(queryset=Site.objects.all(), user=self.user)
+        self.assertEqual(response.content, b'1 x')
+
+    def test_render_override_without_user(self):
+        template = ExportTemplate(name='Template 1', template_code='')
+
+        def render(self, context=None, queryset=None):
+            return 'rendered'
+
+        template.render = MethodType(render, template)
+        response = template.render_to_response(queryset=Site.objects.all(), user=self.user)
+        self.assertEqual(response.content, b'rendered')
+
+    @override_settings(TEMPLATE_RENDERING='legacy')
+    def test_unrelated_restricted_attribute(self):
+        """
+        Only RestrictedRenderingMixin's restricted field opts an object into restricted rendering.
+        """
+        class Thing(TemplateRenderingModeMixin):
+            template_rendering_feature = 'export_templates'
+            restricted = True
+
+        self.assertFalse(Thing().uses_restricted_rendering())
+        self.assertTrue(ExportTemplate(restricted=True).uses_restricted_rendering())
 
 
 class RenderTemplateMixinResponseTestCase(TestCase):
