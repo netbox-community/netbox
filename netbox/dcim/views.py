@@ -201,13 +201,13 @@ class PathTraceView(generic.ObjectView):
             if is_channelized:
                 related_paths = CablePath.objects.filter(
                     pk__in=instance.child_interfaces.filter(channel_id__isnull=False).values('_path')
-                )
+                ).order_by('interface__channel_id')
             else:
                 related_paths = CablePath.objects.filter(_nodes__contains=instance)
             # Check for specification of a particular path (when tracing pass-through ports)
             try:
                 path_id = int(request.GET.get('cablepath_id'))
-            except TypeError:
+            except (TypeError, ValueError):
                 path_id = None
             if path_id in list(related_paths.values_list('pk', flat=True)):
                 path = CablePath.objects.get(pk=path_id)

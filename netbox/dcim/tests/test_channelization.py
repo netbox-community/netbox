@@ -1813,27 +1813,36 @@ class ChannelizedInterfaceViewTestCase(ViewTestCase):
         device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Test Device', slug='test-device')
         role = DeviceRole.objects.create(name='Device Role', slug='device-role')
         site = Site.objects.create(name='Site', slug='site')
-        device = Device.objects.create(site=site, device_type=device_type, role=role, name='Device 1')
-        self.parent = Interface.objects.create(
-            device=device, name='et0', type=InterfaceTypeChoices.TYPE_40GE_QSFP_PLUS, channels=4
-        )
-        self.channels = [
-            Interface.objects.create(
-                device=device, name=f'et0:{i}', type=InterfaceTypeChoices.TYPE_CHANNEL, parent=self.parent,
-                channel_id=i
-            )
-            for i in range(1, 5)
-        ]
-        self.far = [
-            Interface.objects.create(device=device, name=f'xe{i}', type=InterfaceTypeChoices.TYPE_10GE_SFP_PLUS)
-            for i in range(4)
-        ]
+        self.device = Device.objects.create(site=site, device_type=device_type, role=role, name='Device 1')
+        self.parent, self.channels = self._create_parent('et0')
+        self.far = self._create_far_interfaces('xe', 4)
         Cable(
             profile=CableProfileChoices.BREAKOUT_1C4P_4C1P,
             a_terminations=[self.parent],
             b_terminations=self.far,
         ).save()
         self.add_permissions('dcim.view_interface', 'dcim.view_cable', 'dcim.view_device')
+
+    def _create_parent(self, name, channel_ids=range(1, 5)):
+        parent = Interface.objects.create(
+            device=self.device, name=name, type=InterfaceTypeChoices.TYPE_40GE_QSFP_PLUS, channels=4
+        )
+        channels = [
+            Interface.objects.create(
+                device=self.device, name=f'{name}:{i}', type=InterfaceTypeChoices.TYPE_CHANNEL, parent=parent,
+                channel_id=i
+            )
+            for i in channel_ids
+        ]
+        return parent, channels
+
+    def _create_far_interfaces(self, prefix, count):
+        return [
+            Interface.objects.create(
+                device=self.device, name=f'{prefix}{i}', type=InterfaceTypeChoices.TYPE_10GE_SFP_PLUS
+            )
+            for i in range(count)
+        ]
 
     @tag('regression')  # Issue #23491
     def test_connection_panel_shows_channel_paths(self):
@@ -1862,3 +1871,95 @@ class ChannelizedInterfaceViewTestCase(ViewTestCase):
         # A specific channel's path may be selected
         response = self.client.get(url, {'cablepath_id': channel_paths[2].pk})
         self.assertEqual(response.context['path'], channel_paths[2])
+
+    def test_trace_orders_paths_by_channel(self):
+        # Retrace the first channel so that its path is the most recently created
+        channel = Interface.objects.get(pk=self.channels[0].pk)
+        channel.path.delete()
+        create_cablepaths([Interface.objects.get(pk=channel.pk)])
+        channel_paths = [
+            channel.path for channel in Interface.objects.filter(parent=self.parent).order_by('channel_id')
+        ]
+        self.assertEqual(max(path.pk for path in channel_paths), channel_paths[0].pk)
+
+        url = reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk})
+        response = self.client.get(url)
+        self.assertEqual(list(response.context['related_paths']), channel_paths)
+        self.assertEqual(response.context['path'], channel_paths[0])
+
+    def test_trace_ignores_invalid_cablepath_id(self):
+        url = reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk})
+        first_path = Interface.objects.get(pk=self.channels[0].pk).path
+
+        # A path belonging to another interface must not be selectable
+        near, far = self._create_far_interfaces('ge', 2)
+        Cable(a_terminations=[near], b_terminations=[far]).save()
+        foreign_path = Interface.objects.get(pk=near.pk).path
+        self.assertIsNotNone(foreign_path)
+
+        for cablepath_id in (foreign_path.pk, 'invalid'):
+            response = self.client.get(url, {'cablepath_id': cablepath_id})
+            self.assertHttpStatus(response, 200)
+            self.assertEqual(response.context['path'], first_path)
+
+    def test_partially_cabled_far_end(self):
+        parent, channels = self._create_parent('et1')
+        far = self._create_far_interfaces('te', 2)
+        Cable(
+            profile=CableProfileChoices.BREAKOUT_1C4P_4C1P,
+            a_terminations=[parent],
+            b_terminations=far,
+        ).save()
+
+        response = self.client.get(parent.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'Not Reachable', count=2)
+        for channel in channels:
+            self.assertContains(response, reverse('dcim:interface_trace', kwargs={'pk': channel.pk}))
+        for interface in far:
+            self.assertContains(response, f'href="{interface.get_absolute_url()}"')
+
+    def test_missing_channel_interfaces(self):
+        parent, _ = self._create_parent('et1', channel_ids=())
+        Cable(
+            profile=CableProfileChoices.BREAKOUT_1C4P_4C1P,
+            a_terminations=[parent],
+            b_terminations=self._create_far_interfaces('te', 4),
+        ).save()
+
+        response = self.client.get(parent.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'No channel interfaces found')
+
+        response = self.client.get(reverse('dcim:interface_trace', kwargs={'pk': parent.pk}))
+        self.assertHttpStatus(response, 200)
+        self.assertIsNone(response.context['path'])
+        self.assertContains(response, 'No paths found')
+
+    def test_unprofiled_cable(self):
+        parent, channels = self._create_parent('et1')
+        far = self._create_far_interfaces('te', 1)
+        Cable(a_terminations=[parent], b_terminations=far).save()
+        trace_url = reverse('dcim:interface_trace', kwargs={'pk': parent.pk})
+
+        # An unprofiled cable carries no per-channel paths, so the panel explains why instead of listing channels
+        response = self.client.get(parent.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'A cable profile is required to trace individual channels.')
+        self.assertNotContains(response, 'Not Reachable')
+        self.assertNotContains(response, trace_url)
+
+        response = self.client.get(trace_url)
+        self.assertHttpStatus(response, 200)
+        self.assertIsNone(response.context['path'])
+
+    def test_non_channelized_interface(self):
+        near, far = self._create_far_interfaces('ge', 2)
+        Cable(a_terminations=[near], b_terminations=[far]).save()
+
+        response = self.client.get(near.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, reverse('dcim:interface_trace', kwargs={'pk': near.pk}))
+        self.assertContains(response, 'Reachable', count=1)
+        self.assertNotContains(response, 'Not Reachable')
+        self.assertContains(response, f'href="{far.get_absolute_url()}"')
