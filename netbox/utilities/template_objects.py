@@ -1,6 +1,6 @@
 import difflib
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from copy import copy, deepcopy
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -449,7 +449,8 @@ class TemplateObjectList:
     def _check_max_results(self):
         if self._max_results is None or self._limit is not None or self._pks is not None:
             return
-        if self._queryset[:self._max_results + 1].count() > self._max_results:
+        # Count objects rather than rows, which may repeat an object (e.g. ordered by a many-to-many field)
+        if len(self._get_pks(self._max_results + 1)) > self._max_results:
             raise TemplateRuntimeError(
                 f"query() matched more than {self._max_results} objects. Narrow the filters, or pass a limit."
             )
@@ -726,18 +727,23 @@ def _query(state, label, ordering, limit, filters):
         raise TemplateRuntimeError(f"query(): {label!r} is not a model which can be queried.")
     serializer_class = _get_serializer_class(model)
     queryset = _get_base_queryset(model).all()
+    if hasattr(queryset, 'valid_models'):
+        # Omit change records for models which are no longer installed, as the REST API does
+        queryset = queryset.valid_models()
 
     # Apply the filters
     data = MultiValueDict()
     no_results = False
     for name, value in filters.items():
-        values = value if isinstance(value, (list, tuple)) else [value]
+        # Multiple values may be given as a list, or as the result of a filter such as map()
+        values = list(value) if isinstance(value, (list, tuple, set, frozenset, Iterator)) else [value]
         # An empty list matches nothing (rather than being ignored, which would match everything)
         no_results = no_results or not values
         data.setlist(name, [_get_filter_value(name, item) for item in values])
     # Some filters (e.g. SavedFilter's "usable") depend on the requesting user
     filterset = filterset_class(data, queryset, request=SimpleNamespace(user=state.user))
-    if unknown := [name for name in data if name not in filterset.filters]:
+    # The filterset applies saved filters (filter and filter_id) itself
+    if unknown := [name for name in data if name not in filterset.filters and name not in ('filter', 'filter_id')]:
         raise TemplateRuntimeError(f"query(): unknown filters for {model._meta.label_lower}: {', '.join(unknown)}")
     if not filterset.is_valid():
         errors = '; '.join(f'{name}: {" ".join(messages)}' for name, messages in filterset.errors.items())
@@ -786,8 +792,8 @@ def _get_filter_value(name, value):
         # Rendered as in REST API responses (e.g. a prefix as 192.0.2.0/24)
         return _render_native_value(value)
     raise TemplateRuntimeError(
-        f"query(): the {name} filter takes strings, numbers, IP addresses, dates and times (found "
-        f"{type(value).__name__}). For a related object, pass its ID or slug."
+        f"query(): the {name} filter takes strings, numbers, IP addresses, dates and times, or a list of them "
+        f"(found {type(value).__name__}). For a related object, pass its ID or slug."
     )
 
 

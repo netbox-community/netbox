@@ -1,5 +1,6 @@
 import datetime
 import json
+import uuid
 from enum import Enum
 from unittest.mock import patch
 
@@ -14,7 +15,8 @@ from jinja2.sandbox import SecurityError
 from rest_framework.renderers import JSONRenderer
 
 from circuits.models import Provider
-from core.models import ObjectType
+from core.choices import ObjectChangeActionChoices
+from core.models import ObjectChange, ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
 from extras.choices import CustomFieldTypeChoices
 from extras.models import CustomField, SavedFilter, Tag
@@ -820,6 +822,47 @@ class QueryTest(TestCase):
     def test_filters_using_the_request(self):
         SavedFilter.objects.create(name='Filter 1', slug='filter-1', user=self.superuser, shared=False, parameters={})
         self.assertEqual(self.render('{{ query("extras.savedfilter", usable=True) | length }}'), '1')
+
+    def test_saved_filters(self):
+        saved_filter = SavedFilter.objects.create(
+            name='Filter 1', slug='filter-1', user=self.superuser, shared=True, parameters={'slug': ['site-2']}
+        )
+        self.assertEqual(self.render('{{ query("dcim.site", filter="filter-1").first().name }}'), 'Site 2')
+        template_code = f'{{{{ query("dcim.site", filter_id={saved_filter.pk}) | map(attribute="name") | join }}}}'
+        self.assertEqual(self.render(template_code), 'Site 2')
+
+    def test_iterable_filter_values(self):
+        cases = (
+            ('{{ query("dcim.site", id=query("dcim.site", ordering="-name") | map(attribute="id")) | length }}', '3'),
+            ('{{ query("dcim.site", slug=query("dcim.site", slug="none") | map(attribute="slug")) | length }}', '0'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    def test_max_results_counts_objects(self):
+        """
+        The maximum applies to objects rather than rows, which repeat an object ordered by a many-to-many field.
+        """
+        tags = [Tag.objects.create(name=f'Tag {i}', slug=f'tag-{i}') for i in range(1, 3)]
+        for site in Site.objects.all():
+            site.tags.set(tags)
+        template_code = '{{ query("dcim.site", ordering="tags") | map(attribute="name") | sort | join(",") }}'
+        self.assertEqual(self.render(template_code, max_results=3), 'Site 1,Site 2,Site 3')
+        with self.assertRaisesMessage(TemplateRuntimeError, 'more than 2 objects'):
+            self.render(template_code, max_results=2)
+
+    def test_change_records_for_uninstalled_models(self):
+        site = Site.objects.get(slug='site-1')
+        object_type = ObjectType.objects.get_for_model(Site)
+        uninstalled_type = ContentType.objects.create(app_label='uninstalled', model='thing')
+        for changed_object_type in (object_type, uninstalled_type):
+            ObjectChange.objects.create(
+                user_name='user', request_id=uuid.uuid4(), action=ObjectChangeActionChoices.ACTION_CREATE,
+                changed_object_type=changed_object_type, changed_object_id=site.pk, object_repr='Site 1',
+            )
+        output = self.render('{{ query("core.objectchange") | map(attribute="changed_object.name") | join(",") }}')
+        self.assertEqual(output, 'Site 1')
 
     def test_invalid_queries(self):
         for template_code in (
