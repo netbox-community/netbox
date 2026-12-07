@@ -7,10 +7,13 @@ from django.test import TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from core.models import ObjectType
 from dcim.models import *
+from users.models import ObjectPermission
 from utilities.counters import (
     buffer_counter_updates,
     connect_counters,
+    flush_counter_updates,
     post_delete_receiver,
     post_save_receiver,
     pre_delete_receiver,
@@ -417,6 +420,61 @@ class BufferedCounterTestCase(TestCase):
         self.device1.refresh_from_db()
         self.assertEqual(self.device1.interface_count, 0)
 
+    def test_flush_writes_pending_updates_once(self):
+        with CaptureQueriesContext(connection) as queries:
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device1, name='Interface 1')
+                Interface.objects.create(device=self.device2, name='Interface 2')
+                flush_counter_updates()
+                self.device1.refresh_from_db()
+                self.assertEqual(self.device1.interface_count, 1)
+                Interface.objects.create(device=self.device1, name='Interface 3')
+
+        # Two UPDATEs from the flush, and one for the change made after it
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_device')), 3)
+        self.device1.refresh_from_db()
+        self.device2.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 2)
+        self.assertEqual(self.device2.interface_count, 1)
+
+    def test_nested_flush_is_limited_to_instance(self):
+        with transaction.atomic(), buffer_counter_updates():
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device1, name='Interface 1')
+                Interface.objects.create(device=self.device2, name='Interface 2')
+                flush_counter_updates(instance=self.device1)
+                self.device1.refresh_from_db()
+                self.device2.refresh_from_db()
+                self.assertEqual(self.device1.interface_count, 1)
+                self.assertEqual(self.device2.interface_count, 0)
+
+        self.device1.refresh_from_db()
+        self.device2.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 1)
+        self.assertEqual(self.device2.interface_count, 1)
+
+    def test_flush_within_rolled_back_savepoint_keeps_outer_updates(self):
+        """
+        An update buffered by the enclosing transaction but flushed within a nested block must still be
+        applied if that nested block is rolled back.
+        """
+        with transaction.atomic(), buffer_counter_updates():
+            Interface.objects.create(device=self.device1, name='Interface 1')
+            with self.assertRaises(ValueError):
+                with transaction.atomic():
+                    Interface.objects.create(device=self.device1, name='Interface 2')
+                    flush_counter_updates()
+                    raise ValueError()
+
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interfaces.count(), 1)
+        self.assertEqual(self.device1.interface_count, 1)
+
+    def test_flush_outside_block_is_noop(self):
+        with CaptureQueriesContext(connection) as queries:
+            flush_counter_updates()
+        self.assertEqual(len(queries), 0)
+
     def test_other_database_is_not_buffered(self):
         """
         A buffer holds the updates for its own database only; any other is written to immediately.
@@ -556,6 +614,59 @@ class BufferedCounterAPITestCase(APITestCase):
         self.assertEqual(module_type.module_count, 1)
         self.device.refresh_from_db()
         self.assertEqual(self.device.interface_count, 3)
+
+
+class BufferedCounterPermissionTestCase(APITestCase):
+    """
+    Validate that permission constraints which reference an object's cached counters are enforced against the
+    counts resulting from the request.
+    """
+    @classmethod
+    def setUpTestData(cls):
+        cls.device = create_test_device('Device 1')
+        cls.device_type2 = DeviceType.objects.create(
+            manufacturer=cls.device.device_type.manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        InterfaceTemplate.objects.create(device_type=cls.device_type2, name='Interface 1', type='1000base-t')
+
+    def setUp(self):
+        super().setUp()
+        permission = ObjectPermission.objects.create(
+            name='Devices without interfaces', actions=['add'], constraints={'interface_count': 0}
+        )
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(Device))
+
+    def get_device_data(self, name, device_type):
+        return {'name': name, 'device_type': device_type.pk, 'role': self.device.role_id, 'site': self.device.site_id}
+
+    def test_create_enforces_counter_constraint(self):
+        url = reverse('dcim-api:device-list')
+        data = self.get_device_data('Device 2', self.device_type2)
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 403)
+        self.assertFalse(Device.objects.filter(name='Device 2').exists())
+
+        data = self.get_device_data('Device 2', self.device.device_type)
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+
+    def test_bulk_create_enforces_counter_constraint(self):
+        url = reverse('dcim-api:device-list')
+        data = [
+            self.get_device_data('Device 2', self.device.device_type),
+            self.get_device_data('Device 3', self.device_type2),
+        ]
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 403)
+        self.assertEqual(Device.objects.count(), 1)
+
+        # Updates to the parent shared by the batch remain deferred to a single UPDATE
+        data = [self.get_device_data(f'Device {i}', self.device.device_type) for i in range(2, 5)]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 1)
 
 
 class BufferedCounterViewTestCase(TestCase):

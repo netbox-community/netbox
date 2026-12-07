@@ -17,7 +17,7 @@ from rest_framework.viewsets import GenericViewSet
 from netbox.api.fields import RelatedObjectCountField
 from netbox.api.serializers.features import ChangeLogMessageSerializer
 from utilities.api import get_annotations_for_serializer, get_fields_for_serializer, get_prefetches_for_serializer
-from utilities.counters import buffer_counter_updates
+from utilities.counters import buffer_counter_updates, flush_counter_updates
 from utilities.error_handlers import get_viewable_protected_objects
 from utilities.exceptions import AbortRequest, PreconditionFailed
 from utilities.query import reapply_model_ordering
@@ -364,6 +364,8 @@ class NetBoxModelViewSet(
             buffer_counter_updates(using=using),
         ):
             instance = serializer.save()
+            # Permission constraints may reference the object's cached counters
+            flush_counter_updates(using=using, instance=instance)
             self._validate_objects(instance)
 
     # Updates
@@ -420,6 +422,8 @@ class NetBoxModelViewSet(
                     current = get_object_or_404(model._default_manager.select_for_update(), pk=serializer.instance.pk)
                 self._validate_etag(self.request, current)
             instance = serializer.save()
+            # Permission constraints may reference the object's cached counters
+            flush_counter_updates(using=using, instance=instance)
             self._validate_objects(instance)
 
     # Deletes

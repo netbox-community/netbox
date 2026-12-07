@@ -28,7 +28,7 @@ from netbox.choices import ImportMethodChoices
 from netbox.forms.bulk_rename import NetBoxModelBulkRenameForm
 from netbox.models.features import ChangeLoggingMixin, model_is_public
 from netbox.object_actions import AddObject, BulkDelete, BulkEdit, BulkExport, BulkImport, BulkRename
-from utilities.counters import buffer_counter_updates
+from utilities.counters import buffer_counter_updates, flush_counter_updates
 from utilities.error_handlers import handle_protectederror
 from utilities.exceptions import AbortRequest, AbortTransaction, PermissionsViolation
 from utilities.export import TableExport, stream_table_csv_response
@@ -751,7 +751,9 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
         # Enforce object-level permissions in aggregate. Newly created objects are constrained by the 'add'
         # permission (self.queryset is already restricted to 'add'); updated objects by 'change' (reusing the
         # queryset built above, so no additional per-record work). This runs inside the caller's atomic
-        # transaction, so any violation rolls back the entire import.
+        # transaction, so any violation rolls back the entire import. Buffered counter updates are written first,
+        # as permission constraints may reference them.
+        flush_counter_updates(using=router.db_for_write(self.queryset.model))
         created_pks = [obj.pk for obj in saved_objects if obj.pk not in update_pks]
         if self.queryset.filter(pk__in=created_pks).count() != len(created_pks):
             raise PermissionsViolation()

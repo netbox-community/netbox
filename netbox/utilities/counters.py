@@ -58,22 +58,39 @@ def _get_scoped_deltas(buffer, alias):
     return buffer[scope].deltas
 
 
-def _pop_buffered_deltas(buffer, alias):
+def _get_live_scopes(buffer, alias):
     """
-    Remove the given buffer's callbacks from the transaction and return the sum of the deltas they hold. Those
-    recorded under a savepoint which has since been rolled back are no longer registered, and so are excluded.
+    Return the given buffer's callbacks which are still registered with the transaction. Those recorded under a
+    savepoint which has since been rolled back are no longer registered, and so are excluded.
     """
     connection = transaction.get_connection(alias)
+    return [
+        entry[1] for entry in connection.run_on_commit
+        if isinstance(entry[1], _SavepointDeltas) and entry[1].buffer is buffer
+    ]
+
+
+def _sum_buffered_deltas(buffer, alias):
+    """
+    Return the sum of the deltas held by the given buffer's live savepoint scopes.
+    """
     deltas = defaultdict(int)
-    remaining = []
-    for entry in connection.run_on_commit:
-        func = entry[1]
-        if isinstance(func, _SavepointDeltas) and func.buffer is buffer:
-            for key, value in func.deltas.items():
-                deltas[key] += value
-        else:
-            remaining.append(entry)
-    connection.run_on_commit = remaining
+    for scope in _get_live_scopes(buffer, alias):
+        for key, value in scope.deltas.items():
+            deltas[key] += value
+    return deltas
+
+
+def _pop_buffered_deltas(buffer, alias):
+    """
+    Remove the given buffer's callbacks from the transaction and return the sum of the deltas they hold.
+    """
+    deltas = _sum_buffered_deltas(buffer, alias)
+    connection = transaction.get_connection(alias)
+    connection.run_on_commit = [
+        entry for entry in connection.run_on_commit
+        if not (isinstance(entry[1], _SavepointDeltas) and entry[1].buffer is buffer)
+    ]
     return deltas
 
 
@@ -103,7 +120,8 @@ def buffer_counter_updates(using=None):
     Updates made within a nested atomic() block which is rolled back are discarded as well, while the rest are
     kept. A nested buffer_counter_updates() block defers to the outermost one.
 
-    Buffered updates are not visible to queries until the outermost block exits.
+    Buffered updates are not visible to queries until the outermost block exits, or flush_counter_updates() is
+    called. Within a batch, this includes validation which reads the counters of a parent shared by its items.
     """
     alias = using or DEFAULT_DB_ALIAS
     if not transaction.get_connection(alias).in_atomic_block:
@@ -127,6 +145,33 @@ def buffer_counter_updates(using=None):
     deltas = _pop_buffered_deltas(buffer, alias)
     if not transaction.get_connection(alias).needs_rollback:
         _flush_counter_updates(deltas, alias)
+
+
+def flush_counter_updates(using=None, instance=None):
+    """
+    Write the counter updates buffered so far on the given database, so that the queries which follow see them.
+    Has no effect outside a buffer_counter_updates() block.
+
+    If an instance is given and the innermost block is nested within another, only the updates to that instance's
+    own counters are written. A batch can then check each object it saves, while still deferring the updates to
+    the parent rows which its objects share.
+    """
+    alias = using or DEFAULT_DB_ALIAS
+    if not (stack := _get_buffer_stack(alias)) or transaction.get_connection(alias).needs_rollback:
+        return
+    buffer = stack[0]
+    deltas = _sum_buffered_deltas(buffer, alias)
+    if instance is not None and len(stack) > 1:
+        row = (type(instance), instance.pk)
+        deltas = {key: value for key, value in deltas.items() if key[:2] == row}
+    deltas = {key: value for key, value in deltas.items() if value}
+    if not deltas:
+        return
+    _flush_counter_updates(deltas, alias)
+    # Offset what was written within the current savepoint scope, so that rolling it back restores the deltas
+    scoped_deltas = _get_scoped_deltas(buffer, alias)
+    for key, value in deltas.items():
+        scoped_deltas[key] -= value
 
 
 def update_counter(model, pk, counter_name, value, using=None):
