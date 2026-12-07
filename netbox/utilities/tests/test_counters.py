@@ -324,8 +324,8 @@ class BufferedCounterTestCase(TestCase):
         # One UPDATE per parent row, in PK order
         updates = [queries.captured_queries[i]['sql'] for i in get_counter_updates(queries, 'dcim_device')]
         self.assertEqual(len(updates), 2)
-        self.assertIn(f'"id" = {self.device1.pk}', updates[0])
-        self.assertIn(f'"id" = {self.device2.pk}', updates[1])
+        self.assertRegex(updates[0], rf'"id" = {self.device1.pk}$')
+        self.assertRegex(updates[1], rf'"id" = {self.device2.pk}$')
 
         self.device1.refresh_from_db()
         self.device2.refresh_from_db()
@@ -364,6 +364,49 @@ class BufferedCounterTestCase(TestCase):
         self.assertEqual(self.device1.interfaces.count(), 2)
         self.assertEqual(self.device1.interface_count, 2)
 
+    def test_unbuffered_nested_rollback_discards_updates(self):
+        """
+        Updates made within a nested atomic() block which is rolled back must be dropped, even where
+        that block does not open a buffer of its own.
+        """
+        with transaction.atomic(), buffer_counter_updates():
+            Interface.objects.create(device=self.device1, name='Interface 1')
+            try:
+                with transaction.atomic():
+                    Interface.objects.create(device=self.device1, name='Interface 2')
+                    with transaction.atomic():
+                        Interface.objects.create(device=self.device1, name='Interface 3')
+                    raise ValueError()
+            except ValueError:
+                pass
+            with transaction.atomic():
+                Interface.objects.create(device=self.device1, name='Interface 4')
+
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interfaces.count(), 2)
+        self.assertEqual(self.device1.interface_count, 2)
+
+    def test_flush_order_spans_models(self):
+        """
+        Parent rows are updated in a fixed order across models, whatever order their children changed in.
+        """
+        module_bay = ModuleBay.objects.create(device=self.device1, name='Module Bay 1')
+        module_type = ModuleType.objects.create(manufacturer=self.device1.device_type.manufacturer, model='Module 1')
+        with CaptureQueriesContext(connection) as queries:
+            with transaction.atomic(), buffer_counter_updates():
+                Module.objects.create(device=self.device1, module_bay=module_bay, module_type=module_type)
+                create_test_device('Device 3')
+                Interface.objects.create(device=self.device2, name='Interface 1')
+
+        updates = [
+            query['sql'].split(' SET ')[0] for query in queries
+            if query['sql'].startswith('UPDATE') and '_count" = ' in query['sql']
+        ]
+        self.assertEqual(
+            updates,
+            ['UPDATE "dcim_device"', 'UPDATE "dcim_devicetype"', 'UPDATE "dcim_moduletype"'],
+        )
+
     def test_outer_rollback_discards_updates(self):
         with CaptureQueriesContext(connection) as queries:
             with transaction.atomic(), buffer_counter_updates():
@@ -395,11 +438,21 @@ class BufferedCounterAPITestCase(APITestCase):
     Validate that REST API writes buffer their counter updates until the end of the transaction.
     """
     model = Device
-    user_permissions = ('dcim.add_device', 'dcim.delete_device')
+    user_permissions = ('dcim.add_device', 'dcim.change_device', 'dcim.delete_device', 'dcim.add_module')
 
     @classmethod
     def setUpTestData(cls):
         cls.device = create_test_device('Device 1')
+        cls.device2 = create_test_device('Device 2')
+        cls.device_type2 = DeviceType.objects.create(
+            manufacturer=cls.device.device_type.manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+
+    def assertDeviceCounts(self, count1, count2):
+        device_type = DeviceType.objects.get(pk=self.device.device_type_id)
+        self.assertEqual(device_type.device_count, count1)
+        self.device_type2.refresh_from_db()
+        self.assertEqual(self.device_type2.device_count, count2)
 
     def test_bulk_create_updates_counter_once(self):
         device_type = self.device.device_type
@@ -410,7 +463,7 @@ class BufferedCounterAPITestCase(APITestCase):
                 'role': self.device.role_id,
                 'site': self.device.site_id,
             }
-            for i in range(2, 5)
+            for i in range(3, 6)
         ]
         with CaptureQueriesContext(connection) as queries:
             response = self.client.post(reverse('dcim-api:device-list'), data, format='json', **self.header)
@@ -424,7 +477,7 @@ class BufferedCounterAPITestCase(APITestCase):
         self.assertGreater(updates[0], inserts[-1])
 
         device_type.refresh_from_db()
-        self.assertEqual(device_type.device_count, 4)
+        self.assertEqual(device_type.device_count, 5)
 
     def test_failed_bulk_create_leaves_counter_unchanged(self):
         data = [
@@ -434,20 +487,98 @@ class BufferedCounterAPITestCase(APITestCase):
                 'role': self.device.role_id,
                 'site': self.device.site_id,
             }
-            for name in ('Device 2', 'Device 1')  # The second duplicates an existing device
+            for name in ('Device 3', 'Device 1')  # The second duplicates an existing device
         ]
         response = self.client.post(reverse('dcim-api:device-list'), data, format='json', **self.header)
         self.assertHttpStatus(response, 400)
+        self.assertDeviceCounts(2, 0)
 
-        device_type = DeviceType.objects.get(pk=self.device.device_type_id)
-        self.assertEqual(device_type.device_count, 1)
+    def test_update_moves_count_between_parents(self):
+        url = reverse('dcim-api:device-detail', kwargs={'pk': self.device.pk})
+        response = self.client.patch(url, {'device_type': self.device_type2.pk}, format='json', **self.header)
+        self.assertHttpStatus(response, 200)
+        self.assertDeviceCounts(1, 1)
+
+    def test_bulk_update_updates_counters(self):
+        data = [{'id': device.pk, 'device_type': self.device_type2.pk} for device in (self.device, self.device2)]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.patch(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 200)
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 2)
+        self.assertDeviceCounts(0, 2)
+
+    def test_failed_bulk_update_leaves_counters_unchanged(self):
+        data = [
+            {'id': self.device.pk, 'device_type': self.device_type2.pk},
+            {'id': self.device2.pk, 'device_type': self.device_type2.pk, 'status': 'invalid'},
+        ]
+        response = self.client.patch(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 400)
+        self.assertDeviceCounts(2, 0)
 
     def test_delete_updates_counter(self):
         response = self.client.delete(reverse('dcim-api:device-detail', kwargs={'pk': self.device.pk}), **self.header)
         self.assertHttpStatus(response, 204)
+        self.assertDeviceCounts(1, 0)
 
-        device_type = DeviceType.objects.get(pk=self.device.device_type_id)
-        self.assertEqual(device_type.device_count, 0)
+    def test_bulk_delete_updates_counter_once(self):
+        data = [{'id': device.pk} for device in (self.device, self.device2)]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.delete(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 204)
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 1)
+        self.assertDeviceCounts(0, 0)
+
+    def test_failed_bulk_delete_leaves_counter_unchanged(self):
+        # A virtual chassis protects its master from deletion
+        VirtualChassis.objects.create(name='Virtual Chassis 1', master=self.device2)
+        data = [{'id': device.pk} for device in (self.device, self.device2)]
+        response = self.client.delete(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 409)
+        self.assertEqual(Device.objects.count(), 2)
+        self.assertDeviceCounts(2, 0)
+
+    def test_module_create_updates_counters(self):
+        module_bay = ModuleBay.objects.create(device=self.device, name='Module Bay 1')
+        module_type = ModuleType.objects.create(manufacturer=self.device.device_type.manufacturer, model='Module 1')
+        InterfaceTemplate.objects.bulk_create([
+            InterfaceTemplate(module_type=module_type, name=f'Interface {i}', type='1000base-t') for i in range(1, 4)
+        ])
+        data = {'device': self.device.pk, 'module_bay': module_bay.pk, 'module_type': module_type.pk}
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(reverse('dcim-api:module-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+
+        # One UPDATE per parent row, covering the module and each of its components
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_device')), 1)
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_moduletype')), 1)
+        module_type.refresh_from_db()
+        self.assertEqual(module_type.module_count, 1)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.interface_count, 3)
+
+
+class BufferedCounterViewTestCase(TestCase):
+    """
+    Validate that a UI bulk import buffers its counter updates until the end of the transaction.
+    """
+    user_permissions = (
+        'dcim.add_device', 'dcim.view_devicerole', 'dcim.view_devicetype', 'dcim.view_manufacturer', 'dcim.view_site',
+    )
+
+    def test_bulk_import_updates_counter_once(self):
+        device = create_test_device('Device 1')
+        csv_data = ['name,device_type,manufacturer,role,site,status'] + [
+            f'Device {i},Device Type 1,Manufacturer 1,Device Role 1,Site 1,active' for i in range(2, 5)
+        ]
+        data = {'data': '\n'.join(csv_data), 'format': 'csv', 'csv_delimiter': 'auto'}
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(reverse('dcim:device_bulk_import'), data)
+        self.assertHttpStatus(response, 302)
+
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 1)
+        device.device_type.refresh_from_db()
+        self.assertEqual(device.device_type.device_count, 4)
 
 
 class CounterLockContentionTestCase(TransactionTestCase):
@@ -455,6 +586,13 @@ class CounterLockContentionTestCase(TransactionTestCase):
     Validate that a transaction which buffers its counter updates does not hold the parent's row
     lock while it is open. Requires real transactions, and a second connection, to observe locking.
     """
+    def test_no_buffering_outside_transaction(self):
+        device = create_test_device('Device 1')
+        with buffer_counter_updates():
+            create_test_device('Device 2')
+            device.device_type.refresh_from_db()
+            self.assertEqual(device.device_type.device_count, 2)
+
     def test_buffered_update_does_not_block_concurrent_writer(self):
         device1 = create_test_device('Device 1')
         errors = []

@@ -28,6 +28,7 @@ from netbox.choices import ImportMethodChoices
 from netbox.forms.bulk_rename import NetBoxModelBulkRenameForm
 from netbox.models.features import ChangeLoggingMixin, model_is_public
 from netbox.object_actions import AddObject, BulkDelete, BulkEdit, BulkExport, BulkImport, BulkRename
+from utilities.counters import buffer_counter_updates
 from utilities.error_handlers import handle_protectederror
 from utilities.exceptions import AbortRequest, AbortTransaction, PermissionsViolation
 from utilities.export import TableExport, stream_table_csv_response
@@ -802,7 +803,8 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
             try:
                 # Iterate through data and bind each record to a new model form instance. Object-level
                 # permissions are enforced within create_and_update_objects().
-                with transaction.atomic(using=router.db_for_write(model)):
+                using = router.db_for_write(model)
+                with transaction.atomic(using=using), buffer_counter_updates(using=using):
                     new_objects = self.create_and_update_objects(form, request)
 
                 msg = _('Imported {count} {object_type}').format(
