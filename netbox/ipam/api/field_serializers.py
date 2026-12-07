@@ -25,8 +25,9 @@ class IPAddressField(serializers.CharField):
             raise serializers.ValidationError(e)
 
     def to_representation(self, value):
-        # Return the native value, which is rendered as a string (see netbox.api.renderers.JSONRenderer)
-        return value
+        if self.context.get('native_values'):
+            return value if isinstance(value, IPNetwork) else IPNetwork(value)
+        return str(value)
 
 
 class IPNetworkField(serializers.CharField):
@@ -46,5 +47,6 @@ class IPNetworkField(serializers.CharField):
             raise serializers.ValidationError(e)
 
     def to_representation(self, value):
-        # Return the native value, which is rendered as a string (see netbox.api.renderers.JSONRenderer)
-        return value
+        if self.context.get('native_values'):
+            return value if isinstance(value, IPNetwork) else IPNetwork(value)
+        return str(value)

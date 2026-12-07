@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from dcim.choices import *
 from dcim.models import Cable, CableBundle, CablePath, CableTermination
-from netbox.api.fields import ChoiceField, ContentTypeField
+from netbox.api.fields import ChoiceField, ContentTypeField, get_nested_serializer_context
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import (
     BaseModelSerializer,
@@ -110,7 +110,7 @@ class CablePathSerializer(serializers.ModelSerializer):
             serializer_class = get_serializer_for_model(nodes[0])
             if serializer_class not in self._node_serializers:
                 self._node_serializers[serializer_class] = serializer_class(
-                    nested=True, many=True, context={'request': self.context['request']}
+                    nested=True, many=True, context=get_nested_serializer_context(self.context)
                 )
             ret.append(self._node_serializers[serializer_class].to_representation(nodes))
         return ret
@@ -153,7 +153,7 @@ class CabledObjectSerializer(serializers.ModelSerializer):
         serializer_class = get_serializer_for_model(obj.link_peers[0])
         if serializer_class not in self._link_peer_serializers:
             self._link_peer_serializers[serializer_class] = serializer_class(
-                nested=True, many=True, context={'request': self.context['request']}
+                nested=True, many=True, context=get_nested_serializer_context(self.context)
             )
         return self._link_peer_serializers[serializer_class].to_representation(obj.link_peers)
 

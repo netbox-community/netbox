@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from dcim.models import FrontPort, FrontPortTemplate, PortMapping, PortTemplateMapping, RearPort, RearPortTemplate
 from dcim.utils import reconcile_port_mappings
+from netbox.api.fields import get_nested_serializer_context
 from utilities.api import get_serializer_for_model
 
 __all__ = (
@@ -41,7 +42,7 @@ class ConnectedEndpointsSerializer(serializers.ModelSerializer):
             serializer_class = get_serializer_for_model(endpoints[0])
             if serializer_class not in self._connected_endpoint_serializers:
                 self._connected_endpoint_serializers[serializer_class] = serializer_class(
-                    nested=True, many=True, context={'request': self.context['request']}
+                    nested=True, many=True, context=get_nested_serializer_context(self.context)
                 )
             return self._connected_endpoint_serializers[serializer_class].to_representation(endpoints)
         return None

@@ -14,7 +14,6 @@ from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
 from django.utils import timezone
-from netaddr import IPNetwork
 from PIL import Image
 from requests import Session
 from rest_framework import status
@@ -2011,12 +2010,6 @@ class EventRuleNoObjectActionTestCase(TestCase):
 
 
 class WebhookRenderHeadersTest(TestCase):
-
-    def test_render_body_ip_values(self):
-        """The default request body renders IP values as strings."""
-        webhook = Webhook(name='Webhook 1', payload_url='http://localhost:9000/')
-        body = webhook.render_body({'data': {'address': IPNetwork('192.0.2.1/24')}})
-        self.assertEqual(json.loads(body), {'data': {'address': '192.0.2.1/24'}})
 
     def test_render_headers(self):
         """Basic header rendering with Jinja2 interpolation."""

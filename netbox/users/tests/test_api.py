@@ -1,7 +1,9 @@
+import datetime
 import uuid
 
 from django.test import RequestFactory, override_settings
 from django.urls import reverse
+from rest_framework import status
 
 from core.exceptions import JobFailed
 from core.models import Job, ObjectType
@@ -257,6 +259,18 @@ class TokenTestCase(
             'description': 'Token 1',
         }
 
+    @override_settings(TIME_ZONE='Asia/Kolkata')
+    def test_get_object_expiry_out_of_range(self):
+        """
+        An expiry which can't be represented in the configured time zone returns a validation error.
+        """
+        token = Token.objects.first()
+        expires = datetime.datetime(9999, 12, 31, 23, 59, 59, tzinfo=datetime.UTC)
+        Token.objects.filter(pk=token.pk).update(expires=expires)
+        self.add_permissions('users.view_token')
+        response = self.client.get(self._get_detail_url(token), **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+
     def test_provision_token_valid(self):
         """
         Test the provisioning of a new REST API token given a valid username and password.
@@ -279,7 +293,7 @@ class TokenTestCase(
         self.assertIn('token', response.data)
         self.assertEqual(len(response.data['token']), TOKEN_DEFAULT_LENGTH)
         self.assertEqual(response.data['description'], data['description'])
-        self.assertEqual(response.json()['expires'], data['expires'])
+        self.assertEqual(response.data['expires'], data['expires'])
         token = Token.objects.get(user=user)
         self.assertEqual(token.key, response.data['key'])
         self.assertEqual(token.enabled, response.data['enabled'])

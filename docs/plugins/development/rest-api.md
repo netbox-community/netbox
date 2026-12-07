@@ -82,19 +82,31 @@ An optional field can also be a writable field declared on the serializer, such 
 
 #### Native Values
 
-!!! info "This behavior was introduced in NetBox v4.8."
+!!! info "This feature was introduced in NetBox v4.8."
 
-Serializers return some values as native Python objects, which are converted to strings only when a response is rendered:
+Serializers represent IP addresses, prefixes, dates, and times as strings. Code which needs them as native Python objects can request this by setting `native_values` in the serializer's context:
 
-* IP addresses and prefixes (e.g. from `ipam.api.field_serializers.IPAddressField`) are netaddr `IPNetwork` objects.
-* Dates and times (e.g. `created` and `last_updated`) are `date`, `datetime`, and `time` objects. This applies to every `DateField`, `DateTimeField`, and `TimeField` which doesn't set its own `format`, including those on plugin serializers.
+```python
+serializer = MyModelSerializer(instance, context={'request': request, 'native_values': True})
+```
 
-Code which handles serialized data outside of NetBox's own response rendering must convert these values:
+This affects the following fields:
 
-* To encode serialized data as JSON (e.g. with `json.dumps()` or `JsonResponse`), use `utilities.json.APIJSONEncoder`.
-* To store serialized data or pass it on as a dictionary (e.g. in a `JSONField` or a background job's result), convert it first with `utilities.json.render_native_values()`, which returns a copy with these values rendered as strings.
-* A view which sets its own `renderer_classes` should use `netbox.api.renderers.JSONRenderer` rather than REST framework's `JSONRenderer`.
-* Tests which compare these values to strings should read them from `response.json()` rather than `response.data`.
+* IP addresses and prefixes (`ipam.api.field_serializers.IPAddressField` and `IPNetworkField`, and `netbox.api.fields.IPNetworkSerializer`) are netaddr `IPNetwork` objects.
+* Dates and times (`DateField`, `DateTimeField`, and `TimeField`) on serializers which inherit from `NetBoxModelSerializer` or another of NetBox's base serializers are `date`, `datetime`, and `time` objects. Datetimes aren't converted to the configured time zone. A field which sets its own `format` keeps it.
+
+Nested serializers declared as fields receive the option automatically. A serializer which instantiates another itself (e.g. for a `SerializerMethodField`) should pass its context on with `get_nested_serializer_context()`:
+
+```python
+from netbox.api.fields import get_nested_serializer_context
+
+class MyModelSerializer(NetBoxModelSerializer):
+    site = serializers.SerializerMethodField()
+
+    def get_site(self, obj):
+        serializer = SiteSerializer(obj.site, nested=True, context=get_nested_serializer_context(self.context))
+        return serializer.data
+```
 
 ## Viewsets
 

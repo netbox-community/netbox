@@ -1,3 +1,4 @@
+import datetime
 import hashlib
 import uuid
 from unittest.mock import patch
@@ -11,7 +12,8 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.timezone import now
-from rest_framework import status
+from netaddr import IPNetwork
+from rest_framework import serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.serializers import Serializer
@@ -38,14 +40,22 @@ from dcim.models import (
     Site,
     VirtualChassis,
 )
-from extras.models import ExportTemplate
+from extras.api.serializers import JournalEntrySerializer
+from extras.models import ExportTemplate, JournalEntry
 from ipam.api.serializers import IPAddressSerializer, RouteTargetSerializer, VRFSerializer
 from ipam.models import ASN, VRF, IPAddress, RouteTarget
 from netbox.api.exceptions import QuerySetNotOrdered, SerializerNotFound
-from netbox.api.fields import ContentTypeField, IntegerRangeSerializer, RelatedObjectCountField, RelatedObjectsField
+from netbox.api.fields import (
+    ContentTypeField,
+    IntegerRangeSerializer,
+    RelatedObjectCountField,
+    RelatedObjectsField,
+    get_nested_serializer_context,
+)
 from netbox.api.pagination import NetBoxPagination
 from netbox.api.serializers import ValidatedModelSerializer, WritableNestedSerializer
 from netbox.api.viewsets.mixins import BulkUpdateModelMixin
+from users.api.serializers import TokenSerializer
 from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
 from utilities.api import get_serializer_for_model
@@ -825,7 +835,7 @@ class IncludeFieldsTestCase(APITestCase):
     def get(self, url, status_code=status.HTTP_200_OK):
         response = self.client.get(url, **self.header)
         self.assertHttpStatus(response, status_code)
-        return response.json()
+        return response.data
 
     def test_include_optional_field(self):
         self.add_permissions('dcim.view_device', 'dcim.view_interface')
@@ -1145,3 +1155,95 @@ class IncludeFieldsTestCase(APITestCase):
             response = self.client.get(url, **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertFalse(any('"dcim_interface"' in query['sql'] for query in queries.captured_queries))
+
+
+class NativeValuesTestCase(TestCase):
+    """
+    Serializers return IP values, dates and times as native objects only where the native_values context option is set.
+    """
+    NATIVE = {'request': None, 'native_values': True}
+
+    @classmethod
+    def setUpTestData(cls):
+        IPAddress.objects.create(address='192.0.2.1/24')
+        IPAddress.objects.create(address='192.0.2.2/24', nat_inside=IPAddress.objects.get(address='192.0.2.1/24'))
+
+    def test_default_values_are_strings(self):
+        ip_address = IPAddress.objects.get(address='192.0.2.2/24')
+        data = IPAddressSerializer(ip_address, context={'request': None}).data
+        self.assertEqual(data['address'], '192.0.2.2/24')
+        self.assertIsInstance(data['created'], str)
+        self.assertEqual(data['nat_inside']['address'], '192.0.2.1/24')
+
+    def test_native_values(self):
+        ip_address = IPAddress.objects.get(address='192.0.2.2/24')
+        data = IPAddressSerializer(ip_address, context=self.NATIVE).data
+        self.assertEqual(data['address'], IPNetwork('192.0.2.2/24'))
+        self.assertIsInstance(data['address'], IPNetwork)
+        self.assertEqual(data['created'], ip_address.created)
+        self.assertIsInstance(data['last_updated'], datetime.datetime)
+        # Declared nested serializers share the parent's context
+        self.assertIsInstance(data['nat_inside']['address'], IPNetwork)
+
+    def test_ip_network_serializer(self):
+        token = Token(user=User.objects.create_user(username='user1'), allowed_ips=[IPNetwork('192.0.2.0/24')])
+        token.save()
+        token.refresh_from_db()
+        self.assertEqual(TokenSerializer(token, context={'request': None}).data['allowed_ips'], ['192.0.2.0/24'])
+        allowed_ips = TokenSerializer(token, context=self.NATIVE).data['allowed_ips']
+        self.assertEqual(allowed_ips, [IPNetwork('192.0.2.0/24')])
+        self.assertIsInstance(allowed_ips[0], IPNetwork)
+
+    def test_unreloaded_instance(self):
+        """
+        An IP value assigned as a string (e.g. on an instance which hasn't been reloaded) is returned as an IPNetwork.
+        """
+        ip_address = IPAddress.objects.create(address='192.0.2.3/24')
+        self.assertIsInstance(ip_address.address, str)
+        self.assertIsInstance(IPAddressSerializer(ip_address, context=self.NATIVE).data['address'], IPNetwork)
+
+    def test_instantiated_nested_serializer(self):
+        """
+        A serializer instantiated by another (here for a generic foreign key) receives the option.
+        """
+        entry = JournalEntry.objects.create(
+            assigned_object=IPAddress.objects.get(address='192.0.2.1/24'), comments='Entry 1'
+        )
+        self.assertEqual(
+            JournalEntrySerializer(entry, context={'request': None}).data['assigned_object']['address'], '192.0.2.1/24'
+        )
+        self.assertIsInstance(
+            JournalEntrySerializer(entry, context=self.NATIVE).data['assigned_object']['address'], IPNetwork
+        )
+
+    def test_explicit_format(self):
+        """
+        A date or time field which sets its own format keeps it.
+        """
+        class FormattedIPAddressSerializer(IPAddressSerializer):
+            created = serializers.DateTimeField(format='%Y', read_only=True)
+
+        ip_address = IPAddress.objects.get(address='192.0.2.1/24')
+        data = FormattedIPAddressSerializer(ip_address, context=self.NATIVE).data
+        self.assertEqual(data['created'], str(ip_address.created.year))
+        self.assertIsInstance(data['last_updated'], datetime.datetime)
+
+    def test_serializers_are_isolated(self):
+        """
+        Requesting native values from one serializer doesn't affect others of the same class.
+        """
+        ip_address = IPAddress.objects.get(address='192.0.2.1/24')
+        native = IPAddressSerializer(ip_address, context=self.NATIVE).data
+        default = IPAddressSerializer(ip_address, context={'request': None}).data
+        self.assertIsInstance(native['created'], datetime.datetime)
+        self.assertIsInstance(default['created'], str)
+        self.assertIsInstance(default['address'], str)
+
+    def test_get_nested_serializer_context(self):
+        request = RequestFactory().get('/')
+        self.assertEqual(
+            get_nested_serializer_context({'request': request, 'native_values': True, 'group': 1}),
+            {'request': request, 'native_values': True},
+        )
+        self.assertEqual(get_nested_serializer_context({'request': request, 'group': 1}), {'request': request})
+        self.assertEqual(get_nested_serializer_context({}), {'request': None})

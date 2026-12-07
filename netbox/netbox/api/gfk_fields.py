@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from netbox.api.exceptions import SerializerNotFound
+from netbox.api.fields import get_nested_serializer_context
 from utilities.api import get_serializer_for_model
 
 __all__ = (
@@ -26,7 +27,7 @@ class GFKSerializerField(serializers.Field):
     def to_representation(self, instance, **kwargs):
         if instance is None:
             return None
-        context = {'request': self.context['request']}
+        context = get_nested_serializer_context(self.context)
         if instance.__class__ not in self._serializer_cache:
             try:
                 serializer = get_serializer_for_model(instance)(nested=True, context=context)

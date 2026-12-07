@@ -7,7 +7,7 @@ from dcim.constants import LOCATION_SCOPE_TYPES
 from ipam.choices import *
 from ipam.constants import IPADDRESS_ASSIGNMENT_MODELS
 from ipam.models import Aggregate, IPAddress, IPRange, Prefix
-from netbox.api.fields import ChoiceField, ContentTypeField
+from netbox.api.fields import ChoiceField, ContentTypeField, get_nested_serializer_context
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -136,7 +136,7 @@ class AvailablePrefixSerializer(serializers.Serializer):
 
     @cached_property
     def _vrf_serializer(self):
-        return VRFSerializer(nested=True, context={'request': self.context['request']})
+        return VRFSerializer(nested=True, context=get_nested_serializer_context(self.context))
 
     def to_representation(self, instance):
         if self.context.get('vrf'):
@@ -251,7 +251,7 @@ class AvailableIPSerializer(serializers.Serializer):
 
     @cached_property
     def _vrf_serializer(self):
-        return VRFSerializer(nested=True, context={'request': self.context['request']})
+        return VRFSerializer(nested=True, context=get_nested_serializer_context(self.context))
 
     def to_representation(self, instance):
         if self.context.get('vrf'):
