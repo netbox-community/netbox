@@ -65,6 +65,37 @@ class CustomFieldsDataField(Field):
             )
         return self._nested_serializers[(serializer_class, many)]
 
+    def get_object_cache(self, instances):
+        """
+        Return the targets of object and multi-object custom fields set on the given objects, keyed by (model, pk).
+        """
+        object_type_cfs = [
+            cf for cf in self._get_custom_fields()
+            if cf.type in (CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT)
+        ]
+        pks_by_model = {}
+        for cf in object_type_cfs:
+            pks = pks_by_model.setdefault(cf.related_object_type.model_class(), set())
+            for item in instances:
+                raw = item.custom_field_data.get(cf.name)
+                if raw is not None:
+                    if cf.type == CustomFieldTypeChoices.TYPE_MULTIOBJECT:
+                        pks.update(raw)
+                    else:
+                        pks.add(raw)
+        cache = {}
+        for model, pks in pks_by_model.items():
+            objects = list(model.objects.filter(pk__in=pks))
+            # A target model may lack a REST serializer, so plan only for found targets
+            if objects:
+                serializer_class = get_serializer_for_model(model)
+                # Targets render with their nested (brief) representation
+                fields = getattr(serializer_class.Meta, 'brief_fields', None)
+                prefetch_related_objects(objects, *get_prefetches_for_serializer(serializer_class, fields=fields))
+            for obj in objects:
+                cache[(model, obj.pk)] = obj
+        return cache
+
     def to_representation(self, obj):
         data = {}
         cache = self.parent.context.get('cf_object_cache')
@@ -151,30 +182,5 @@ class CustomFieldListSerializer(ListSerializer):
     def to_representation(self, data):
         cf_field = self.child.fields.get('custom_fields')
         if isinstance(cf_field, CustomFieldsDataField):
-            object_type_cfs = [
-                cf for cf in cf_field._get_custom_fields()
-                if cf.type in (CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT)
-            ]
-            pks_by_model = {}
-            for cf in object_type_cfs:
-                pks = pks_by_model.setdefault(cf.related_object_type.model_class(), set())
-                for item in data:
-                    raw = item.custom_field_data.get(cf.name)
-                    if raw is not None:
-                        if cf.type == CustomFieldTypeChoices.TYPE_MULTIOBJECT:
-                            pks.update(raw)
-                        else:
-                            pks.add(raw)
-            cache = {}
-            for model, pks in pks_by_model.items():
-                objects = list(model.objects.filter(pk__in=pks))
-                # A target model may lack a REST serializer, so plan only for found targets
-                if objects:
-                    serializer_class = get_serializer_for_model(model)
-                    # Targets render with their nested (brief) representation
-                    fields = getattr(serializer_class.Meta, 'brief_fields', None)
-                    prefetch_related_objects(objects, *get_prefetches_for_serializer(serializer_class, fields=fields))
-                for obj in objects:
-                    cache[(model, obj.pk)] = obj
-            self.child.context['cf_object_cache'] = cache
+            self.child.context['cf_object_cache'] = cf_field.get_object_cache(data)
         return super().to_representation(data)

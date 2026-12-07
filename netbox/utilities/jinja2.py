@@ -21,6 +21,15 @@ from markupsafe import Markup
 from netbox.config import get_config
 from netbox.constants import TEMPLATE_RENDERING_DEFAULT, TEMPLATE_RENDERING_FEATURES
 from netbox.registry import registry
+from utilities.template_objects import (
+    NATIVE_VALUE_TYPES,
+    ChoiceValue,
+    RelatedObjectList,
+    TemplateObject,
+    TemplateObjectList,
+    get_missing_field_hint,
+    template_json_default,
+)
 
 __all__ = (
     'DEFAULT_JINJA2_FILTERS',
@@ -129,6 +138,8 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
     allowed_types = (
         dict, list, tuple, str, int, float, Decimal, bool, type(None), range,
         Markup, _GroupTuple,  # Escaped strings and groupby() results
+        *NATIVE_VALUE_TYPES,  # IP addresses, dates and times
+        TemplateObject, TemplateObjectList, ChoiceValue, RelatedObjectList,
     )
     # Jinja's own template objects, matched including subclasses (e.g. StrictUndefined)
     allowed_template_types = (
@@ -139,6 +150,7 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         super().__init__(*args, **kwargs)
         # Jinja's built-in globals (range, dict, namespace, etc.) are the only functions and classes which may be called
         self.allowed_callables = tuple(self.globals.values())
+        self.policies['json.dumps_kwargs'] = {'sort_keys': True, 'default': template_json_default}
 
     def is_allowed(self, obj):
         return type(obj) in self.allowed_types or isinstance(obj, self.allowed_template_types)
@@ -159,12 +171,18 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
     def getattr(self, obj, attribute):
         if not self.is_allowed(obj):
             return self.unsafe_undefined(obj, attribute)
-        return super().getattr(obj, attribute)
+        return self._explain_undefined(obj, attribute, super().getattr(obj, attribute))
 
     def getitem(self, obj, argument):
         if not self.is_allowed(obj):
             return self.unsafe_undefined(obj, argument)
-        return super().getitem(obj, argument)
+        return self._explain_undefined(obj, argument, super().getitem(obj, argument))
+
+    def _explain_undefined(self, obj, name, value):
+        # Explain why a field of an object (or an attribute of a list of objects) is missing, e.g. a legacy name
+        if isinstance(value, Undefined) and isinstance(name, str) and (hint := get_missing_field_hint(obj, name)):
+            return self.undefined(hint=hint, obj=obj, name=name)
+        return value
 
     def unsafe_undefined(self, obj, attribute):
         # Fail rather than rendering an empty string
@@ -173,11 +191,13 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
 
 class RestrictedRenderState:
     """
-    State shared across a single restricted render: the user on whose behalf it runs, and a cache of fetched objects.
+    State shared across a single restricted render: the user on whose behalf it runs, a cache of fetched objects, and
+    the serializers which represent them.
     """
     def __init__(self, user=None):
         self.user = user
         self.cache = {}
+        self.serializers = {}
 
 
 #
