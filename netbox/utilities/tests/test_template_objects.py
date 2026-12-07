@@ -1,5 +1,6 @@
 import datetime
 import json
+import uuid
 from enum import Enum
 from unittest.mock import patch
 
@@ -9,23 +10,26 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils.safestring import mark_safe
-from jinja2 import UndefinedError
+from jinja2 import TemplateRuntimeError, UndefinedError
 from jinja2.sandbox import SecurityError
 from rest_framework.renderers import JSONRenderer
 
 from circuits.models import Provider
-from core.models import ObjectType
+from core.choices import ObjectChangeActionChoices
+from core.models import ObjectChange, ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
 from extras.choices import CustomFieldTypeChoices
-from extras.models import CustomField, Tag
+from extras.models import CustomField, SavedFilter, Tag
 from ipam.api.serializers import IPAddressSerializer
 from ipam.models import ASN, RIR, VLAN, IPAddress
 from tenancy.models import Tenant, TenantGroup
 from users.models import ObjectPermission, User
 from utilities.jinja2 import RestrictedRenderState, render_jinja2
 from utilities.template_objects import (
+    TemplateObjectList,
     _Batch,
     _get_related_objects,
+    _load_objects,
     get_template_object,
     get_template_objects,
     to_template_data,
@@ -300,8 +304,10 @@ class TemplateObjectTest(TestCase):
             ('{{ object.get_status_display() }}', 'Use status.label'),
             ('{{ object.get_absolute_url() }}', 'Use display_url'),
             ('{{ object.get_config_context() }}', 'Use config_context'),
-            ('{{ object.consoleports }}', "dcim.device has no field 'consoleports'"),
-            ('{{ object.images }}', "dcim.device has no field 'images'"),
+            ('{{ object.consoleports }}', 'Fetch the related dcim.consoleport objects with query()'),
+            ('{{ object.images }}', 'Fetch the related extras.imageattachment objects with query()'),
+            # A model which query() can't fetch isn't suggested
+            ('{{ object.port_mappings }}', "dcim.device has no field 'port_mappings'."),
             ('{{ object.get_vc_master() }}', "Model methods and properties aren't available"),
             ('{{ object.seriall }}', "Did you mean 'serial'?"),
             ('{{ object["cf"] }}', "dcim.device has no field 'cf'"),
@@ -542,6 +548,20 @@ class TemplateObjectListTest(TestCase):
             with self.subTest(template_code=template_code):
                 self.assertEqual(self.render(template_code, queryset), expected)
 
+        # A limit counts each object once
+        state = RestrictedRenderState(self.superuser)
+        objects = TemplateObjectList(queryset, state, limit=2)
+        self.assertEqual([site['name'] for site in objects], ['Site 1', 'Site 2'])
+
+    def test_max_results_does_not_apply(self):
+        state = RestrictedRenderState(self.superuser, max_results=1)
+        output = render_jinja2(
+            '{{ objects | map(attribute="name") | join(",") }}',
+            {'objects': get_template_objects(Site.objects.all(), state)},
+            restricted=state,
+        )
+        self.assertEqual(output, 'Site 1,Site 2')
+
     def test_batch_serialization(self):
         """
         The number of queries does not depend on the number of objects.
@@ -666,6 +686,214 @@ class TemplateObjectListTest(TestCase):
         )
         self.assertEqual(output, 'activeeth0 activeeth0 activeeth0 ')
         self.assertEqual(state.cache, {})
+
+
+class QueryTest(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        Site.objects.bulk_create([Site(name=f'Site {i}', slug=f'site-{i}') for i in range(1, 4)])
+        site = Site.objects.get(slug='site-1')
+        location = Location.objects.create(name='Location 1', slug='location-1', site=site)
+        device = create_test_device('Device 1', site=site, location=location)
+        interface = Interface.objects.create(device=device, name='Bu1', type='lag')
+        IPAddress.objects.create(address='192.0.2.1/24', assigned_object=interface)
+        IPAddress.objects.create(address='192.0.2.2/24')
+        cls.superuser = User.objects.create_user(username='superuser', is_superuser=True)
+
+    def render(self, template_code, user=None, max_results=None):
+        state = RestrictedRenderState(user or self.superuser, max_results=max_results)
+        return render_jinja2(template_code, {}, restricted=state)
+
+    def test_query(self):
+        cases = (
+            ('{{ query("dcim.site") | map(attribute="name") | join(",") }}', 'Site 1,Site 2,Site 3'),
+            ('{{ query("dcim.site", slug="site-2") | map(attribute="name") | join(",") }}', 'Site 2'),
+            ('{{ query("dcim.site", slug=["site-1", "site-3"]) | map(attribute="slug") | join }}', 'site-1site-3'),
+            ('{{ query("dcim.site", ordering="-name") | map(attribute="name") | join(",") }}', 'Site 3,Site 2,Site 1'),
+            ('{{ query("dcim.site", ordering=["-name"]).first().name }}', 'Site 3'),
+            ('{{ query("DCIM.Site", q="Site 2").first().slug }}', 'site-2'),
+            ('{{ query("ipam.ipaddress", parent="192.0.2.0/24", interface="Bu1").first().address }}', '192.0.2.1/24'),
+            ('{{ query("ipam.ipaddress", parent="192.0.2.0/24").count() }}', '2'),
+            ('{{ query("ipam.ipaddress", assigned_to_interface=False).first().address }}', '192.0.2.2/24'),
+            # IP addresses and dates are passed as they appear in a REST API query string
+            ('{{ query("ipam.ipaddress", parent=query("ipam.ipaddress").first().address.cidr).count() }}', '2'),
+            ('{{ query("ipam.ipaddress", created__gte=query("ipam.ipaddress").first().created).count() }}', '2'),
+            ('{{ query("dcim.device").first().site.name }}', 'Site 1'),
+            ('{{ query("dcim.site", slug="none") | length }}', '0'),
+            ('{{ query("dcim.site", slug=[]) | length }}/{{ query("dcim.site", slug=[]).count() }}', '0/0'),
+            ('{{ query("dcim.site", slug="site-2" | e).first().name }}', 'Site 2'),
+            ('{{ query("dcim.devicetype", model="Device Type 1").first().model }}', 'Device Type 1'),
+            ('{{ query("dcim.location").first().device_count }}', '1'),
+            ('{{ query("dcim.site", status=query("dcim.site").first().status).count() }}', '3'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    def test_results_are_restricted(self):
+        user = User.objects.create_user(username='user')
+        grant_view(user, Site, {'slug': 'site-2'})
+        self.assertEqual(self.render('{{ query("dcim.site") | map(attribute="name") | join(",") }}', user), 'Site 2')
+        self.assertEqual(self.render('{{ query("dcim.site").count() }}', user), '1')
+
+    def test_results_respect_sharing(self):
+        user = User.objects.create_user(username='user')
+        other = User.objects.create_user(username='other')
+        grant_view(user, SavedFilter)
+        for name, owner, shared in (('Own', user, False), ('Shared', other, True), ('Private', other, False)):
+            SavedFilter.objects.create(name=name, slug=name.lower(), user=owner, shared=shared, parameters={})
+        template_code = '{{ query("extras.savedfilter", ordering="name") | map(attribute="name") | join(",") }}'
+        self.assertEqual(self.render(template_code, user), 'Own,Shared')
+        self.assertEqual(self.render(template_code), 'Own,Private,Shared')
+
+        state = RestrictedRenderState(user)
+        private = SavedFilter.objects.get(slug='private')
+        self.assertEqual(list(get_template_objects(SavedFilter.objects.filter(pk=private.pk), state)), [])
+
+    def test_limit(self):
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2) | length }}'), '2')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2).count() }}'), '3')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2)[:3] | length }}'), '2')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2)[1:3] | map(attribute="name") | join }}'), 'Site 2')
+
+    def test_max_results(self):
+        # Counting doesn't load the objects, so the maximum doesn't apply
+        self.assertEqual(self.render('{{ query("dcim.site").count() }}', max_results=2), '3')
+        self.assertEqual(self.render('{{ query("dcim.site") | length }}', max_results=2), '3')
+        self.assertEqual(self.render('{{ query("dcim.site", limit=2) | join }}', max_results=2), 'Site 1Site 2')
+        # An index, a slice or first() within the maximum loads only the objects it needs
+        self.assertEqual(self.render('{{ query("dcim.site")[:2] | length }}', max_results=2), '2')
+        self.assertEqual(self.render('{{ query("dcim.site")[1].name }}', max_results=2), 'Site 2')
+        self.assertEqual(self.render('{{ query("dcim.site").first().name }}', max_results=2), 'Site 1')
+        for template_code in (
+            '{{ query("dcim.site") | join }}',
+            '{% for site in query("dcim.site") %}{% endfor %}',
+            '{{ query("dcim.site")[:3] | join }}',
+            '{{ query("dcim.site")[2] }}',
+            '{{ query("dcim.site")[-1] }}',
+        ):
+            with self.subTest(template_code=template_code):
+                with self.assertRaisesMessage(TemplateRuntimeError, 'more than 2 objects'):
+                    self.render(template_code, max_results=2)
+        with self.assertRaisesMessage(TemplateRuntimeError, 'no greater than 2'):
+            self.render('{{ query("dcim.site", limit=3) }}', max_results=2)
+
+        # Without a maximum, any number of objects can be loaded
+        self.assertEqual(self.render('{{ query("dcim.site", limit=5) | length }}'), '3')
+        self.assertEqual(self.render('{{ query("dcim.site")[-1].name }}'), 'Site 3')
+
+    def test_slices(self):
+        cases = (
+            ('{{ query("dcim.site")[1:] | map(attribute="name") | join(",") }}', 'Site 2,Site 3'),
+            ('{{ query("dcim.site")[::2] | map(attribute="name") | join(",") }}', 'Site 1,Site 3'),
+            ('{{ query("dcim.site")[1:].count() }}', '2'),
+            ('{{ query("dcim.site")[5:] | length }}', '0'),
+            ('{{ query("dcim.site")[5] is defined }}', 'False'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_chunked_iteration(self):
+        state = RestrictedRenderState(self.superuser)
+        objects = get_template_objects(Site.objects.order_by('-name'), state)
+        with patch('utilities.template_objects._load_objects', wraps=_load_objects) as load_objects:
+            self.assertEqual([site['name'] for site in objects], ['Site 3', 'Site 2', 'Site 1'])
+            self.assertEqual([len(call.args[1]) for call in load_objects.call_args_list], [2, 1])
+            # A list longer than one chunk isn't retained, so iterating it again loads it again
+            self.assertEqual(len([site for site in objects]), 3)
+            self.assertEqual(load_objects.call_count, 4)
+        self.assertEqual(state.cache, {})
+
+    @patch('utilities.template_objects.TEMPLATE_OBJECTS_CHUNK_SIZE', 2)
+    def test_reverse_iteration(self):
+        state = RestrictedRenderState(self.superuser)
+        objects = get_template_objects(Site.objects.order_by('name'), state)
+        with patch('utilities.template_objects._load_objects', wraps=_load_objects) as load_objects:
+            self.assertEqual([site['name'] for site in reversed(objects)], ['Site 3', 'Site 2', 'Site 1'])
+            self.assertEqual([len(call.args[1]) for call in load_objects.call_args_list], [1, 2])
+        self.assertEqual(
+            self.render('{{ query("dcim.site") | reverse | map(attribute="name") | join(",") }}'),
+            'Site 3,Site 2,Site 1'
+        )
+
+    def test_filters_using_the_request(self):
+        SavedFilter.objects.create(name='Filter 1', slug='filter-1', user=self.superuser, shared=False, parameters={})
+        self.assertEqual(self.render('{{ query("extras.savedfilter", usable=True) | length }}'), '1')
+
+    def test_saved_filters(self):
+        saved_filter = SavedFilter.objects.create(
+            name='Filter 1', slug='filter-1', user=self.superuser, shared=True, parameters={'slug': ['site-2']}
+        )
+        self.assertEqual(self.render('{{ query("dcim.site", filter="filter-1").first().name }}'), 'Site 2')
+        template_code = f'{{{{ query("dcim.site", filter_id={saved_filter.pk}) | map(attribute="name") | join }}}}'
+        self.assertEqual(self.render(template_code), 'Site 2')
+
+    def test_iterable_filter_values(self):
+        cases = (
+            ('{{ query("dcim.site", id=query("dcim.site", ordering="-name") | map(attribute="id")) | length }}', '3'),
+            ('{{ query("dcim.site", slug=query("dcim.site", slug="none") | map(attribute="slug")) | length }}', '0'),
+        )
+        for template_code, expected in cases:
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code), expected)
+
+    def test_max_results_counts_objects(self):
+        """
+        The maximum applies to objects rather than rows, which repeat an object ordered by a many-to-many field.
+        """
+        tags = [Tag.objects.create(name=f'Tag {i}', slug=f'tag-{i}') for i in range(1, 3)]
+        for site in Site.objects.all():
+            site.tags.set(tags)
+        template_code = '{{ query("dcim.site", ordering="tags") | map(attribute="name") | sort | join(",") }}'
+        self.assertEqual(self.render(template_code, max_results=3), 'Site 1,Site 2,Site 3')
+        with self.assertRaisesMessage(TemplateRuntimeError, 'more than 2 objects'):
+            self.render(template_code, max_results=2)
+
+    def test_change_records_for_uninstalled_models(self):
+        site = Site.objects.get(slug='site-1')
+        object_type = ObjectType.objects.get_for_model(Site)
+        uninstalled_type = ContentType.objects.create(app_label='uninstalled', model='thing')
+        for changed_object_type in (object_type, uninstalled_type):
+            ObjectChange.objects.create(
+                user_name='user', request_id=uuid.uuid4(), action=ObjectChangeActionChoices.ACTION_CREATE,
+                changed_object_type=changed_object_type, changed_object_id=site.pk, object_repr='Site 1',
+            )
+        output = self.render('{{ query("core.objectchange") | map(attribute="changed_object.name") | join(",") }}')
+        self.assertEqual(output, 'Site 1')
+
+    def test_invalid_queries(self):
+        for template_code in (
+            '{{ query("dcim.nonexistent") }}',
+            '{{ query("nonexistent") }}',
+            '{{ query(5) }}',
+            '{{ query("dcim.site", slug="") }}',
+            '{{ query("dcim.cablepath") }}',
+            '{{ query("dcim.site", nonexistent="x") }}',
+            '{{ query("dcim.site", id="abc") }}',
+            '{{ query("dcim.site", ordering="nonexistent") }}',
+            '{{ query("dcim.site", ordering=5) }}',
+            '{{ query("dcim.site", ordering=[none]) }}',
+            '{{ query("dcim.site", limit=0) }}',
+            '{{ query("dcim.site", limit="1") }}',
+            '{{ query("dcim.site", slug={"a": 1}) }}',
+            '{{ query("dcim.site", id=query("dcim.site").first()) }}',
+        ):
+            with self.subTest(template_code=template_code):
+                with self.assertRaises(TemplateRuntimeError):
+                    self.render(template_code)
+
+    def test_requires_user(self):
+        with self.assertRaises(UndefinedError):
+            render_jinja2('{{ query("dcim.site") }}', {}, restricted=RestrictedRenderState())
+        with self.assertRaises(UndefinedError):
+            render_jinja2('{{ query("dcim.site") }}', {})
+
+    def test_internals_are_inaccessible(self):
+        with self.assertRaises(SecurityError):
+            self.render('{{ query.__closure__ }}')
 
 
 class ToTemplateDataTest(SimpleTestCase):

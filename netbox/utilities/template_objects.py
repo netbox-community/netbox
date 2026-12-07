@@ -1,16 +1,21 @@
 import difflib
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from copy import copy, deepcopy
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from importlib import import_module
+from types import SimpleNamespace
 
 from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import prefetch_related_objects
+from django.db.models.fields.related_descriptors import ManyToManyDescriptor, ReverseManyToOneDescriptor
 from django.utils import timezone
+from django.utils.datastructures import MultiValueDict
+from jinja2.exceptions import TemplateRuntimeError
 from netaddr import IPAddress, IPNetwork
 from rest_framework import ISO_8601
 from rest_framework.fields import DateTimeField, SkipField
@@ -20,7 +25,10 @@ from rest_framework.utils.encoders import JSONEncoder
 
 from netbox.api.exceptions import SerializerNotFound
 from netbox.api.fields import ChoiceField, RelatedObjectsField
+from netbox.api.filters import OrderingFilter
 from netbox.api.gfk_fields import GFKSerializerField
+from netbox.models.features import model_is_public
+from netbox.registry import registry
 from utilities.api import (
     _get_base_queryset,
     _get_declared_prefetches,
@@ -38,6 +46,7 @@ __all__ = (
     'TemplateObject',
     'TemplateObjectList',
     'get_missing_field_hint',
+    'get_query_function',
     'get_template_object',
     'get_template_objects',
     'template_json_default',
@@ -101,6 +110,19 @@ def get_template_objects(queryset, state):
     return TemplateObjectList(queryset, state)
 
 
+def get_query_function(state):
+    """
+    Return the query() function for restricted rendering, which returns the objects of a model matching the given REST
+    API filters, limited to those the rendering user is permitted to view.
+    """
+    _check_state(state)
+
+    def query(model, /, ordering=None, limit=None, **filters):
+        return _query(state, model, ordering, limit, filters)
+
+    return query
+
+
 def get_missing_field_hint(obj, name):
     """
     Return a message explaining why a TemplateObject or list of objects has no attribute with the given name, or None
@@ -111,7 +133,7 @@ def get_missing_field_hint(obj, name):
     if type(obj) in (TemplateObjectList, RelatedObjectList):
         return (
             f"A list of objects has no attribute {name!r}. Lists provide all(), count() and first(). Filter them with "
-            f"selectattr() or rejectattr()."
+            f"selectattr() or rejectattr(), or fetch objects with query()."
         )
     return None
 
@@ -326,14 +348,16 @@ class TemplateObjectList:
     A lazy, read-only list of TemplateObjects, limited to the objects the rendering user is permitted to view. Objects
     are loaded in chunks as the list is iterated, so a long list is never held in memory as a whole.
     """
-    def __init__(self, queryset, state, pks=None, batches=None):
+    def __init__(self, queryset, state, limit=None, max_results=None, pks=None, batches=None):
         # Given the keys of its objects, the list never evaluates the queryset
         if pks is None:
-            queryset = queryset.restrict(state.user, 'view')
+            queryset = _restrict(queryset, state.user)
             # Order an unordered queryset, so that the objects returned are deterministic
             queryset = queryset if queryset.ordered else queryset.order_by('pk')
         self._queryset = queryset
         self._state = state
+        self._limit = limit
+        self._max_results = max_results
         self._pks = pks
         self._batches = batches
         # The loaded objects, retained only for a list which fits in one chunk
@@ -355,7 +379,8 @@ class TemplateObjectList:
             return len(self._items)
         if self._pks is not None:
             return len(self._pks)
-        return self._queryset.count()
+        count = self._queryset.count()
+        return min(count, self._limit) if self._limit is not None else count
 
     def __bool__(self):
         if self._items is not None:
@@ -381,6 +406,8 @@ class TemplateObjectList:
             stop = index.stop
         else:
             stop = None
+        if self._max_results is not None and (stop is None or stop > self._max_results):
+            self._check_max_results()
         pks = self._get_pks(stop)
         if isinstance(index, slice):
             return self._slice(pks[index])
@@ -395,7 +422,7 @@ class TemplateObjectList:
     def count(self):
         if self._pks is not None:
             return len(self._pks)
-        if self._items is not None:
+        if self._items is not None and self._limit is None:
             return len(self._items)
         return self._queryset.count()
 
@@ -407,6 +434,7 @@ class TemplateObjectList:
         return self._first[0] if self._first else None
 
     def _iter_objects(self, reverse=False):
+        self._check_max_results()
         pks = self._get_pks()
         if len(pks) <= TEMPLATE_OBJECTS_CHUNK_SIZE:
             self._items = self._load(pks, cache=True)
@@ -418,12 +446,23 @@ class TemplateObjectList:
             items = self._load(pks[start:start + TEMPLATE_OBJECTS_CHUNK_SIZE])
             yield from reversed(items) if reverse else items
 
+    def _check_max_results(self):
+        if self._max_results is None or self._limit is not None or self._pks is not None:
+            return
+        # Count objects rather than rows, which may repeat an object (e.g. ordered by a many-to-many field)
+        if len(self._get_pks(self._max_results + 1)) > self._max_results:
+            raise TemplateRuntimeError(
+                f"query() matched more than {self._max_results} objects. Narrow the filters, or pass a limit."
+            )
+
     def _get_pks(self, stop=None):
         """
-        Return the primary keys of the objects in the list, in order, up to the given position.
+        Return the primary keys of the objects in the list, in order, up to the given position and the list's limit.
         """
         if self._pks is not None:
             return self._pks[:stop]
+        if self._limit is not None:
+            stop = self._limit if stop is None else min(stop, self._limit)
         queryset = self._queryset.values_list('pk', flat=True)
         if stop is not None:
             pks = list(queryset[:stop])
@@ -522,7 +561,7 @@ class _Batch:
         queryset = _get_base_queryset(self.model).filter(pk__in=self.pks)
         if self.instance is not None:
             return queryset
-        return queryset.restrict(self.state.user, 'view') if hasattr(queryset, 'restrict') else queryset.none()
+        return _restrict(queryset, self.state.user) if hasattr(queryset, 'restrict') else queryset.none()
 
     def _fetch(self, queryset):
         instances = {instance.pk: instance for instance in queryset}
@@ -611,7 +650,7 @@ class _Batch:
         queryset, parent = _get_related_objects(self.model, self.pks, relation)
         if _get_serializer_class(queryset.model) is None or not hasattr(queryset, 'restrict'):
             return None
-        queryset = queryset.restrict(self.state.user, 'view')
+        queryset = _restrict(queryset, self.state.user)
         # Order an unordered queryset, so that the objects returned are deterministic
         queryset = queryset if queryset.ordered else queryset.order_by('pk')
         pks = {}
@@ -635,6 +674,17 @@ def _check_state(state):
         raise ValueError("Restricted rendering of NetBox objects requires a user.")
 
 
+def _restrict(queryset, user):
+    """
+    Return the objects in a queryset which the user is permitted to view, limited to those shared with or owned by the
+    user where the model has owners (e.g. saved filters), as in the UI and REST API.
+    """
+    queryset = queryset.restrict(user, 'view')
+    if hasattr(queryset, 'restrict_to_shared'):
+        queryset = queryset.restrict_to_shared(user)
+    return queryset
+
+
 def _get_serializer_class(model):
     if model is None:
         return None
@@ -651,6 +701,100 @@ def _get_model(label):
         return apps.get_model(label)
     except (LookupError, ValueError):
         return None
+
+
+def _get_filterset_class(model):
+    """
+    Return the FilterSet for a model which query() can fetch, or None if it can't.
+    """
+    if model is None or not model_is_public(model) or _get_serializer_class(model) is None:
+        return None
+    if not hasattr(_get_base_queryset(model), 'restrict'):
+        return None
+    # FilterSets are registered when their module is imported, which may not have happened yet (e.g. in a worker)
+    module_name = f'{model._meta.app_config.name}.filtersets'
+    try:
+        import_module(module_name)
+    except ModuleNotFoundError as e:
+        if e.name != module_name:
+            raise
+    return registry['filtersets'].get(model._meta.label_lower)
+
+
+def _query(state, label, ordering, limit, filters):
+    model = _get_model(label.lower()) if isinstance(label, str) else None
+    if (filterset_class := _get_filterset_class(model)) is None:
+        raise TemplateRuntimeError(f"query(): {label!r} is not a model which can be queried.")
+    serializer_class = _get_serializer_class(model)
+    queryset = _get_base_queryset(model).all()
+    if hasattr(queryset, 'valid_models'):
+        # Omit change records for models which are no longer installed, as the REST API does
+        queryset = queryset.valid_models()
+
+    # Apply the filters
+    data = MultiValueDict()
+    no_results = False
+    for name, value in filters.items():
+        # Multiple values may be given as a list, or as the result of a filter such as map()
+        values = list(value) if isinstance(value, (list, tuple, set, frozenset, Iterator)) else [value]
+        # An empty list matches nothing (rather than being ignored, which would match everything)
+        no_results = no_results or not values
+        data.setlist(name, [_get_filter_value(name, item) for item in values])
+    # Some filters (e.g. SavedFilter's "usable") depend on the requesting user
+    filterset = filterset_class(data, queryset, request=SimpleNamespace(user=state.user))
+    # The filterset applies saved filters (filter and filter_id) itself
+    if unknown := [name for name in data if name not in filterset.filters and name not in ('filter', 'filter_id')]:
+        raise TemplateRuntimeError(f"query(): unknown filters for {model._meta.label_lower}: {', '.join(unknown)}")
+    if not filterset.is_valid():
+        errors = '; '.join(f'{name}: {" ".join(messages)}' for name, messages in filterset.errors.items())
+        raise TemplateRuntimeError(f"query(): invalid filters for {model._meta.label_lower}: {errors}")
+    queryset = filterset.queryset.none() if no_results else filterset.qs
+
+    # Apply the ordering, as the REST API does
+    if ordering is not None:
+        terms = ordering.split(',') if isinstance(ordering, str) else ordering
+        if not isinstance(terms, (list, tuple)) or not all(isinstance(term, str) for term in terms):
+            raise TemplateRuntimeError("query(): ordering must be a string or a list of strings.")
+        terms = [term.strip() for term in terms]
+        view = SimpleNamespace(serializer_class=serializer_class)
+        ordering_filter = OrderingFilter()
+        valid_terms = ordering_filter.remove_invalid_fields(queryset, terms, view, None)
+        if invalid := [term for term in terms if term not in valid_terms]:
+            raise TemplateRuntimeError(f"query(): invalid ordering for {model._meta.label_lower}: {', '.join(invalid)}")
+        request = SimpleNamespace(query_params={ordering_filter.ordering_param: ','.join(terms)})
+        queryset = ordering_filter.filter_queryset(request, queryset, view)
+
+    max_results = state.max_results
+    if limit is None:
+        return TemplateObjectList(queryset, state, max_results=max_results)
+    if type(limit) is not int or limit < 1 or (max_results is not None and limit > max_results):
+        maximum = f' no greater than {max_results}' if max_results is not None else ''
+        raise TemplateRuntimeError(f"query(): limit must be a positive integer{maximum}.")
+    return TemplateObjectList(queryset, state, limit=limit)
+
+
+def _get_filter_value(name, value):
+    """
+    Return a filter value as it would appear in a REST API query string.
+    """
+    if value is None:
+        return 'null'
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if type(value) is ChoiceValue:
+        # A choice field's value (e.g. another object's status)
+        value = value.get('value')
+    if isinstance(value, str) and not value:
+        raise TemplateRuntimeError(f"query(): the {name} filter was given an empty string.")
+    if isinstance(value, (str, int, float, Decimal)):
+        return str(value)
+    if type(value) in NATIVE_VALUE_TYPES and type(value) is not timedelta:
+        # Rendered as in REST API responses (e.g. a prefix as 192.0.2.0/24)
+        return _render_native_value(value)
+    raise TemplateRuntimeError(
+        f"query(): the {name} filter takes strings, numbers, IP addresses, dates and times, or a list of them "
+        f"(found {type(value).__name__}). For a related object, pass its ID or slug."
+    )
 
 
 def _get_optional_relation(model, name):
@@ -737,6 +881,15 @@ def _get_legacy_name_hint(model, name):
     if match := re.fullmatch(r'get_(\w+)_display', name):
         return f"Use {match[1]}.label for a choice's label."
     attribute = getattr(model, name, None)
+    if isinstance(attribute, ReverseManyToOneDescriptor):
+        field = attribute.field
+        related_model = field.related_model if isinstance(field, GenericRelation) else field.model
+        if _get_filterset_class(related_model) is not None:
+            return f"Fetch the related {related_model._meta.label_lower} objects with query()."
+    if isinstance(attribute, ManyToManyDescriptor):
+        related_model = attribute.rel.related_model if attribute.reverse else attribute.rel.model
+        if _get_filterset_class(related_model) is not None:
+            return f"Fetch the related {related_model._meta.label_lower} objects with query()."
     if callable(attribute) or isinstance(attribute, property):
         return "Model methods and properties aren't available in restricted rendering."
     return None
