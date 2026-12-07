@@ -737,7 +737,6 @@ class CustomLinkColumn(tables.Column):
             return self.customlink.render(context, restricted=state)
 
         context = {
-            # TODO: Remove in NetBox v5.0
             'object': record,
             'debug': settings.DEBUG,
         }
@@ -745,7 +744,6 @@ class CustomLinkColumn(tables.Column):
             # If the request is available, include a sanitized subset of it as context
             context.update({
                 'request': get_safe_request_context(request),
-                # TODO: Remove in NetBox v5.0
                 **auth(request),
             })
         return self.customlink.render(context)
