@@ -4,7 +4,7 @@ from unittest import mock
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import connection, router, transaction
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -1800,3 +1800,65 @@ class ChannelizedBulkCreateTestCase(ViewTestCase):
         for i, template in enumerate(templates, start=1):
             self.assertEqual(template.name, f'et0:{i}')
             self.assertEqual(template.channel_id, i)
+
+
+class ChannelizedInterfaceViewTestCase(ViewTestCase):
+    """
+    Test the UI views of a cabled channelized interface, which carries no cable path of its own.
+    """
+
+    def setUp(self):
+        super().setUp()
+        manufacturer = Manufacturer.objects.create(name='Generic', slug='generic')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Test Device', slug='test-device')
+        role = DeviceRole.objects.create(name='Device Role', slug='device-role')
+        site = Site.objects.create(name='Site', slug='site')
+        device = Device.objects.create(site=site, device_type=device_type, role=role, name='Device 1')
+        self.parent = Interface.objects.create(
+            device=device, name='et0', type=InterfaceTypeChoices.TYPE_40GE_QSFP_PLUS, channels=4
+        )
+        self.channels = [
+            Interface.objects.create(
+                device=device, name=f'et0:{i}', type=InterfaceTypeChoices.TYPE_CHANNEL, parent=self.parent,
+                channel_id=i
+            )
+            for i in range(1, 5)
+        ]
+        self.far = [
+            Interface.objects.create(device=device, name=f'xe{i}', type=InterfaceTypeChoices.TYPE_10GE_SFP_PLUS)
+            for i in range(4)
+        ]
+        Cable(
+            profile=CableProfileChoices.BREAKOUT_1C4P_4C1P,
+            a_terminations=[self.parent],
+            b_terminations=self.far,
+        ).save()
+        self.add_permissions('dcim.view_interface', 'dcim.view_cable', 'dcim.view_device')
+
+    @tag('regression')  # Issue #23491
+    def test_connection_panel_shows_channel_paths(self):
+        response = self.client.get(self.parent.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+
+        # The parent has no path of its own, so the panel reports each channel's path instead
+        self.assertNotContains(response, 'Not Reachable')
+        self.assertContains(response, 'Reachable', count=4)
+        for channel, far in zip(self.channels, self.far):
+            self.assertContains(response, reverse('dcim:interface_trace', kwargs={'pk': channel.pk}))
+            self.assertContains(response, f'href="{far.get_absolute_url()}"')
+
+    @tag('regression')  # Issue #23491
+    def test_trace_lists_channel_paths(self):
+        url = reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk})
+        channel_paths = [channel.path for channel in Interface.objects.filter(parent=self.parent)]
+        self.assertNotIn(None, channel_paths)
+
+        response = self.client.get(url)
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, 'No paths found')
+        self.assertCountEqual(response.context['related_paths'], channel_paths)
+        self.assertIn(response.context['path'], channel_paths)
+
+        # A specific channel's path may be selected
+        response = self.client.get(url, {'cablepath_id': channel_paths[2].pk})
+        self.assertEqual(response.context['path'], channel_paths[2])

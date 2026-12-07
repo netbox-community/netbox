@@ -627,6 +627,14 @@ class InterfaceConnectionPanel(panels.ObjectPanel):
         obj = context.get('object')
         return False if (obj is None or obj.is_virtual) else True
 
+    def get_context(self, context):
+        ctx = super().get_context(context)
+        obj = ctx['object']
+        # A channelized interface has no path of its own; each channel subinterface carries one instead
+        if obj is not None and obj.channels:
+            ctx['channel_interfaces'] = obj.child_interfaces.filter(channel_id__isnull=False).order_by('channel_id')
+        return ctx
+
 
 class VirtualCircuitPanel(panels.ObjectPanel):
     """

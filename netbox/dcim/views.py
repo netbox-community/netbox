@@ -189,13 +189,21 @@ class PathTraceView(generic.ObjectView):
     def get_extra_context(self, request, instance):
         related_paths = []
 
+        # A channelized interface has no path of its own; its channel subinterfaces originate the paths
+        is_channelized = bool(getattr(instance, 'channels', None))
+
         # If tracing a PathEndpoint, locate the CablePath (if one exists) by its origin
-        if isinstance(instance, PathEndpoint):
+        if isinstance(instance, PathEndpoint) and not is_channelized:
             path = instance._path
 
         # Otherwise, find all CablePaths which traverse the specified object
         else:
-            related_paths = CablePath.objects.filter(_nodes__contains=instance)
+            if is_channelized:
+                related_paths = CablePath.objects.filter(
+                    pk__in=instance.child_interfaces.filter(channel_id__isnull=False).values('_path')
+                )
+            else:
+                related_paths = CablePath.objects.filter(_nodes__contains=instance)
             # Check for specification of a particular path (when tracing pass-through ports)
             try:
                 path_id = int(request.GET.get('cablepath_id'))
