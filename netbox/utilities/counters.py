@@ -1,4 +1,9 @@
+import threading
+from collections import defaultdict
+from contextlib import contextmanager
+
 from django.apps import apps
+from django.db import DEFAULT_DB_ALIAS, router, transaction
 from django.db.models import Count, F, OuterRef, QuerySet, Subquery
 from django.db.models.signals import post_delete, post_save, pre_delete
 
@@ -6,6 +11,9 @@ from netbox.registry import registry
 
 from .fields import CounterCacheField
 from .querysets import chunked_update
+
+# Stacks of buffered counter deltas for the current thread, keyed by database alias
+_buffers = threading.local()
 
 
 def get_counters_for_model(model):
@@ -15,11 +23,67 @@ def get_counters_for_model(model):
     return registry['counter_fields'][model].items()
 
 
+def _get_buffer_stack(alias):
+    """
+    Return the stack of delta buffers open on the current thread for the given database alias.
+    """
+    if not hasattr(_buffers, 'stacks'):
+        _buffers.stacks = defaultdict(list)
+    return _buffers.stacks[alias]
+
+
+def _flush_counter_updates(deltas, using):
+    """
+    Write the buffered deltas, issuing one UPDATE per parent row. Rows are visited in a fixed order so that
+    concurrent transactions acquire their row locks in the same sequence.
+    """
+    rows = defaultdict(dict)
+    for (model, pk, counter_name), value in deltas.items():
+        if value:
+            rows[(model, pk)][counter_name] = F(counter_name) + value
+    for model, pk in sorted(rows, key=lambda row: (row[0]._meta.label_lower, row[1])):
+        model.objects.using(using).filter(pk=pk).update(**rows[(model, pk)])
+
+
+@contextmanager
+def buffer_counter_updates(using=None):
+    """
+    Buffer the counter updates made on the given database within this block, and write them in a single pass when
+    the block exits. The lock on each parent row is then held only from that point, rather than from the first
+    change to one of its children, and N changes to a parent's counter collapse into a single UPDATE.
+
+    Must be entered *inside* the transaction whose rollback it guards: the buffered updates are discarded if the
+    block raises or its transaction is marked for rollback. When nested, an inner block hands its updates to the
+    enclosing block, so a block which may be rolled back while the outer transaction continues must be wrapped too.
+
+    Buffered updates are not visible to queries until the outermost block exits.
+    """
+    alias = using or DEFAULT_DB_ALIAS
+    stack = _get_buffer_stack(alias)
+    deltas = defaultdict(int)
+    stack.append(deltas)
+    try:
+        yield
+    finally:
+        stack.pop()
+    if transaction.get_connection(alias).needs_rollback:
+        return
+    if stack:
+        for key, value in deltas.items():
+            stack[-1][key] += value
+    else:
+        _flush_counter_updates(deltas, alias)
+
+
 def update_counter(model, pk, counter_name, value, using=None):
     """
     Increment or decrement a counter field on an object identified by its model and primary key (PK). Positive values
-    will increment; negative values will decrement.
+    will increment; negative values will decrement. Within a buffer_counter_updates() block for the same database,
+    the change is recorded and written when that block exits.
     """
+    if stack := _get_buffer_stack(using or router.db_for_write(model)):
+        stack[-1][(model, pk, counter_name)] += value
+        return
     model.objects.using(using).filter(pk=pk).update(
         **{counter_name: F(counter_name) + value}
     )

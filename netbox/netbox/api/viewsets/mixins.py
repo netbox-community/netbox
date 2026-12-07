@@ -18,6 +18,7 @@ from extras.models import ExportTemplate
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.serializers.bulk import get_bulk_update_serializer_class
 from netbox.jobs import AsyncAPIJob
+from utilities.counters import buffer_counter_updates
 from utilities.exceptions import AbortRequest, RQWorkerNotRunningException
 from utilities.request import copy_safe_request
 from utilities.rqworker import any_workers_for_queue
@@ -490,7 +491,11 @@ class BulkCreateModelMixin:
         errors = []
         error_statuses = set()
         using = router.db_for_write(self.queryset.model)
-        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             # Validate and save each object in turn, rather than validating the entire batch up front, so that
             # validation which depends on the state left by prior saves is evaluated correctly.
             for i, item in enumerate(data):
@@ -638,6 +643,7 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
         with (
             transaction.atomic(using=using),
             discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
             # Lock the objects before retrieving them, so that concurrent updates to the same objects
             # are applied one after the other
             self.lock_objects(self.queryset.model._default_manager.filter(pk__in=update_data.keys())),
@@ -790,7 +796,11 @@ class BulkDestroyModelMixin:
         total = 0
         error_statuses = set()
         using = router.db_for_write(self.queryset.model)
-        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             for obj in objects:
                 total += 1
                 if hasattr(obj, 'snapshot'):

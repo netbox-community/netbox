@@ -1,17 +1,22 @@
+import threading
 from unittest.mock import patch
 
+from django.db import connection, transaction
 from django.db.utils import ConnectionDoesNotExist
-from django.test import override_settings
+from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from dcim.models import *
 from utilities.counters import (
+    buffer_counter_updates,
     connect_counters,
     post_delete_receiver,
     post_save_receiver,
     pre_delete_receiver,
     update_counter,
 )
+from utilities.testing import APITestCase
 from utilities.testing.base import TestCase
 from utilities.testing.utils import create_test_device
 
@@ -289,3 +294,187 @@ class CounterConnectionTestCase(TestCase):
 
         self.device.refresh_from_db()
         self.assertEqual(self.device.interface_count, 0)
+
+
+def get_counter_updates(queries, table):
+    """Return the indexes of the captured queries which update the given table."""
+    return [i for i, query in enumerate(queries) if query['sql'].startswith(f'UPDATE "{table}"')]
+
+
+class BufferedCounterTestCase(TestCase):
+    """
+    Validate the buffering of counter updates within a buffer_counter_updates() block.
+    """
+    @classmethod
+    def setUpTestData(cls):
+        cls.device1 = create_test_device('Device 1')
+        cls.device2 = create_test_device('Device 2')
+
+    def test_updates_are_deferred_and_collapsed(self):
+        with CaptureQueriesContext(connection) as queries:
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device2, name='Interface 1')
+                Interface.objects.create(device=self.device1, name='Interface 2')
+                Interface.objects.create(device=self.device1, name='Interface 3')
+                FrontPort.objects.create(device=self.device1, name='Front Port 1', type='8p8c')
+                self.assertEqual(get_counter_updates(queries.captured_queries, 'dcim_device'), [])
+                self.device1.refresh_from_db()
+                self.assertEqual(self.device1.interface_count, 0)
+
+        # One UPDATE per parent row, in PK order
+        updates = [queries.captured_queries[i]['sql'] for i in get_counter_updates(queries, 'dcim_device')]
+        self.assertEqual(len(updates), 2)
+        self.assertIn(f'"id" = {self.device1.pk}', updates[0])
+        self.assertIn(f'"id" = {self.device2.pk}', updates[1])
+
+        self.device1.refresh_from_db()
+        self.device2.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 2)
+        self.assertEqual(self.device1.front_port_count, 1)
+        self.assertEqual(self.device2.interface_count, 1)
+
+    def test_net_zero_change_issues_no_update(self):
+        with CaptureQueriesContext(connection) as queries:
+            with transaction.atomic(), buffer_counter_updates():
+                interface = Interface.objects.create(device=self.device1, name='Interface 1')
+                interface.delete()
+
+        self.assertEqual(get_counter_updates(queries, 'dcim_device'), [])
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 0)
+
+    def test_nested_rollback_discards_updates(self):
+        """
+        Updates buffered within a nested block which is rolled back must be dropped, while those of
+        the enclosing transaction are kept.
+        """
+        with transaction.atomic(), buffer_counter_updates():
+            Interface.objects.create(device=self.device1, name='Interface 1')
+            with self.assertRaises(ValueError):
+                with transaction.atomic(), buffer_counter_updates():
+                    Interface.objects.create(device=self.device1, name='Interface 2')
+                    raise ValueError()
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device1, name='Interface 3')
+                transaction.set_rollback(True)
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device1, name='Interface 4')
+
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interfaces.count(), 2)
+        self.assertEqual(self.device1.interface_count, 2)
+
+    def test_outer_rollback_discards_updates(self):
+        with CaptureQueriesContext(connection) as queries:
+            with transaction.atomic(), buffer_counter_updates():
+                Interface.objects.create(device=self.device1, name='Interface 1')
+                transaction.set_rollback(True)
+
+        self.assertEqual(get_counter_updates(queries, 'dcim_device'), [])
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 0)
+
+    def test_other_database_is_not_buffered(self):
+        """
+        A buffer holds the updates for its own database only; any other is written to immediately.
+        """
+        with transaction.atomic(), buffer_counter_updates():
+            with self.assertRaises(ConnectionDoesNotExist):
+                update_counter(Device, self.device1.pk, 'interface_count', 1, using='nonexistent')
+
+    def test_updates_are_immediate_outside_block(self):
+        with transaction.atomic(), buffer_counter_updates():
+            pass
+        Interface.objects.create(device=self.device1, name='Interface 1')
+        self.device1.refresh_from_db()
+        self.assertEqual(self.device1.interface_count, 1)
+
+
+class BufferedCounterAPITestCase(APITestCase):
+    """
+    Validate that REST API writes buffer their counter updates until the end of the transaction.
+    """
+    model = Device
+    user_permissions = ('dcim.add_device', 'dcim.delete_device')
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.device = create_test_device('Device 1')
+
+    def test_bulk_create_updates_counter_once(self):
+        device_type = self.device.device_type
+        data = [
+            {
+                'name': f'Device {i}',
+                'device_type': device_type.pk,
+                'role': self.device.role_id,
+                'site': self.device.site_id,
+            }
+            for i in range(2, 5)
+        ]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+
+        # A single UPDATE, issued only once every device has been inserted
+        updates = get_counter_updates(queries, 'dcim_devicetype')
+        inserts = [i for i, q in enumerate(queries) if q['sql'].startswith('INSERT INTO "dcim_device"')]
+        self.assertEqual(len(inserts), 3)
+        self.assertEqual(len(updates), 1)
+        self.assertGreater(updates[0], inserts[-1])
+
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.device_count, 4)
+
+    def test_failed_bulk_create_leaves_counter_unchanged(self):
+        data = [
+            {
+                'name': name,
+                'device_type': self.device.device_type_id,
+                'role': self.device.role_id,
+                'site': self.device.site_id,
+            }
+            for name in ('Device 2', 'Device 1')  # The second duplicates an existing device
+        ]
+        response = self.client.post(reverse('dcim-api:device-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, 400)
+
+        device_type = DeviceType.objects.get(pk=self.device.device_type_id)
+        self.assertEqual(device_type.device_count, 1)
+
+    def test_delete_updates_counter(self):
+        response = self.client.delete(reverse('dcim-api:device-detail', kwargs={'pk': self.device.pk}), **self.header)
+        self.assertHttpStatus(response, 204)
+
+        device_type = DeviceType.objects.get(pk=self.device.device_type_id)
+        self.assertEqual(device_type.device_count, 0)
+
+
+class CounterLockContentionTestCase(TransactionTestCase):
+    """
+    Validate that a transaction which buffers its counter updates does not hold the parent's row
+    lock while it is open. Requires real transactions, and a second connection, to observe locking.
+    """
+    def test_buffered_update_does_not_block_concurrent_writer(self):
+        device1 = create_test_device('Device 1')
+        errors = []
+
+        def create_device():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '2s'")
+                create_test_device('Device 3')
+            except Exception as e:
+                errors.append(e)
+            finally:
+                connection.close()
+
+        with transaction.atomic(), buffer_counter_updates():
+            create_test_device('Device 2')
+            thread = threading.Thread(target=create_device)
+            thread.start()
+            thread.join()
+
+        self.assertEqual(errors, [])
+        device1.device_type.refresh_from_db()
+        self.assertEqual(device1.device_type.device_count, 3)
