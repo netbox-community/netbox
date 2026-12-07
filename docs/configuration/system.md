@@ -445,6 +445,17 @@ TEMPLATE_RENDERING = {
 | Export templates | `export_templates` | No |
 | Webhooks | `webhooks` | No |
 
+Restricted templates can't call model methods or read model properties, and most have an equivalent field or `query()` filter. The following IPAM methods and properties, which compute availability and utilization, have no equivalent in restricted mode. Templates which depend on them can't yet be converted.
+
+| Model       | Methods and properties |
+|-------------|------------------------|
+| Aggregate   | `get_utilization()`, `get_available_prefixes()`, `get_first_available_prefix()` |
+| Prefix      | `get_utilization()`, `get_available_prefixes()`, `get_first_available_prefix()`, `get_available_ips()`, `get_available_ip_count()`, `get_first_available_ip()` |
+| IP range    | `utilization`, `first_available_ip`, `get_available_ips()`, `get_available_ip_count()`, `get_first_available_ip()` |
+| IP address  | `get_next_available_ip()` |
+| ASN range   | `get_available_asns()` |
+| VLAN group  | `get_available_vids()`, `get_next_available_vid()` |
+
 NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
 
 !!! warning "Default changes in NetBox v5.0"

@@ -28,6 +28,7 @@ from utilities.template_objects import (
     TemplateObject,
     TemplateObjectList,
     get_missing_field_hint,
+    get_query_function,
     template_json_default,
 )
 
@@ -191,11 +192,12 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
 
 class RestrictedRenderState:
     """
-    State shared across a single restricted render: the user on whose behalf it runs, a cache of fetched objects, and
-    the serializers which represent them.
+    State shared across a single restricted render: the user on whose behalf it runs, the maximum number of objects
+    query() may return (if any), a cache of fetched objects, and the serializers which represent them.
     """
-    def __init__(self, user=None):
+    def __init__(self, user=None, max_results=None):
         self.user = user
+        self.max_results = max_results
         self.cache = {}
         self.serializers = {}
 
@@ -243,7 +245,7 @@ def render_jinja2(template_code, context, environment_params=None, data_file=Non
     (e.g. context-specific sanitization filters). These take precedence over the default and user-configured filters.
 
     Pass a RestrictedRenderState as `restricted` to render in the restricted environment, which uses RestrictedUndefined
-    unless `environment_params` sets `undefined`.
+    unless `environment_params` sets `undefined`. If the state has a user, the query() function is available.
     """
     if restricted is not None and not isinstance(restricted, RestrictedRenderState):
         raise TypeError(f"restricted must be a RestrictedRenderState or None (found {type(restricted).__name__})")
@@ -271,6 +273,11 @@ def render_jinja2(template_code, context, environment_params=None, data_file=Non
     environment_class = SandboxedEnvironment if restricted is None else RestrictedSandboxedEnvironment
     environment = environment_class(**environment_params)
     environment.filters.update(_jinja2_filters(filters))
+
+    # Provide query() where rendering runs on behalf of a user
+    if restricted is not None and restricted.user is not None:
+        environment.globals['query'] = query = get_query_function(restricted)
+        environment.allowed_callables += (query,)
 
     if data_file:
         template = environment.get_template(data_file.path)
