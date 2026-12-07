@@ -23,6 +23,22 @@ class DataFileTableTestCase(TableTestCases.StandardTableTestCase):
 class JobTableTestCase(TableTestCases.StandardTableTestCase):
     table = JobTable
 
+    def test_render_source_and_is_system(self):
+        table = JobTable([
+            Job(name='Job 1', source='removed_plugin', is_system=True),
+            Job(name='Job 2', is_system=False),
+            Job(name='Job 3'),
+        ])
+        table.columns.show('source')
+        table.columns.show('is_system')
+        rows = list(table.rows)
+
+        self.assertEqual(rows[0].get_cell('source'), 'removed_plugin')
+        self.assertEqual(rows[2].get_cell('source'), table.default)
+        self.assertIn('mdi-check-bold', rows[0].get_cell('is_system'))
+        self.assertIn('mdi-close-thick', rows[1].get_cell('is_system'))
+        self.assertEqual(rows[2].get_cell('is_system'), table.default)
+
 
 class JobExecutionTimeColumnTestCase(TestCase):
     """

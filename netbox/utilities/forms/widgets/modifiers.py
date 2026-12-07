@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from django import forms
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
@@ -35,6 +37,19 @@ class FilterModifierWidget(forms.Widget):
         self.original_widget = widget
         self.lookups = lookups
         super().__init__(attrs or getattr(widget, 'attrs', {}))
+
+    @property
+    def choices(self):
+        return self.original_widget.choices
+
+    @choices.setter
+    def choices(self, value):
+        self.original_widget.choices = value
+
+    def __deepcopy__(self, memo):
+        widget = super().__deepcopy__(memo)
+        widget.original_widget = deepcopy(self.original_widget, memo)
+        return widget
 
     def value_from_datadict(self, data, files, name):
         """
@@ -129,7 +144,11 @@ class FilterModifierWidget(forms.Widget):
 
                     self.original_widget.choices = choices
                 else:
-                    self.original_widget.choices = [choice for choice in original_choices if choice[0] in values]
+                    # Model choice keys may be integers, the submitted values are strings
+                    selected = {str(v) for v in values}
+                    self.original_widget.choices = [
+                        choice for choice in original_choices if str(choice[0]) in selected
+                    ]
             else:
                 # No selection - render empty select element
                 self.original_widget.choices = []

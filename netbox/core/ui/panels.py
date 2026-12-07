@@ -67,6 +67,8 @@ class JobPanel(panels.ObjectAttributesPanel):
         template_name='core/job/attrs/object_type.html',
     )
     name = attrs.TextAttr('name')
+    source = attrs.TextAttr('source')
+    is_system = attrs.BooleanAttr('is_system', label=_('System job'))
     status = attrs.ChoiceAttr('status')
     error = attrs.TextAttr('error')
     user = attrs.TextAttr('user', label=_('Created by'))

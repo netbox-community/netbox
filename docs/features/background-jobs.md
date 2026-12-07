@@ -26,6 +26,12 @@ A job runner may declare a lifetime for the jobs it creates. Once such a job has
 
 A job's lifetime applies regardless of the [`JOB_RETENTION`](../configuration/miscellaneous.md#job_retention) setting, which remains an upper limit: a job is deleted when it expires or when it exceeds the retention period, whichever comes first. Jobs without a lifetime are subject only to `JOB_RETENTION`.
 
+## Job Source
+
+!!! info "This feature was introduced in NetBox v4.8."
+
+Each job records its source, the application which provides it (`netbox` for built-in jobs, or a plugin's application label), and whether its runner is registered as a system job. The jobs list and the REST API can filter on both. For example, `?source=netbox_scripts&is_system=false` lists the jobs provided by a plugin, other than its system jobs. Excluding system jobs retains any job whose classification is unknown, such as a job created before NetBox v4.8.
+
 ## Scheduled Jobs
 
 Background jobs can be configured to run immediately, or at a set time in the future. Scheduled jobs can also be configured to repeat at a set interval.

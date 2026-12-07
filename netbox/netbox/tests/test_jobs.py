@@ -22,6 +22,7 @@ from dcim.models import Site
 from dcim.views import SiteBulkEditView
 from extras.jobs import ScriptJob
 from extras.models import Notification
+from netbox.tests.dummy_plugin.jobs import DummySystemJob
 from users.models import User
 from utilities.request import copy_safe_request
 from utilities.testing import disable_logging, disable_warnings
@@ -76,6 +77,28 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
                 name = 'TestName'
 
         self.assertEqual(NamedJobRunner.name, 'TestName')
+
+    def test_source(self):
+        """A runner's source is the application providing it, resolved without database queries."""
+        class PluginJobRunner(TestJobRunner):
+            __module__ = DummySystemJob.__module__
+
+        class ExternalJobRunner(TestJobRunner):
+            __module__ = 'unregistered_app.jobs'
+
+        expected = {
+            TestJobRunner: 'netbox',
+            AsyncAPIJob: 'netbox',
+            ScriptJob: 'netbox',
+            SyncDataSourceJob: 'netbox',
+            DummySystemJob: 'dummy_plugin',
+            PluginJobRunner: 'dummy_plugin',
+            ExternalJobRunner: '',
+        }
+        with self.assertNumQueries(0):
+            for runner, source in expected.items():
+                with self.subTest(runner=runner.__name__):
+                    self.assertEqual(runner.source, source)
 
     def test_handle(self):
         job = TestJobRunner.enqueue(immediate=True)
@@ -327,6 +350,37 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         self.assertEqual(successor.lifetime, 30)
         self.assertIsNone(successor.expires)
 
+    def test_handle_reschedule_keeps_classification(self):
+        """A recurring job's successor keeps its source and system classification."""
+        for runner, is_system in ((TestJobRunner, True), (TestSystemJobRunner, False)):
+            with self.subTest(runner=runner.__name__):
+                job = runner.enqueue(
+                    interval=60, schedule_at=self.get_schedule_at(), source='retired_plugin', is_system=is_system
+                )
+
+                runner.handle(job)
+
+                successor = runner.get_jobs().exclude(pk=job.pk).get()
+                self.assertEqual(successor.source, 'retired_plugin')
+                self.assertIs(successor.is_system, is_system)
+
+    def test_handle_reschedule_classifies_legacy_job(self):
+        """An unclassified job's successor is classified, and the job itself stays unclassified."""
+        for runner, source, is_system in ((TestJobRunner, 'netbox', False), (DummySystemJob, 'dummy_plugin', True)):
+            with self.subTest(runner=runner.__name__):
+                Job.objects.create(name=runner.name, job_id=uuid.uuid4(), interval=60)
+                # As unpickled from an RQ payload created before the fields existed
+                job = Job.objects.defer('source', 'is_system').get(name=runner.name)
+
+                runner.handle(job)
+
+                successor = runner.get_jobs().exclude(pk=job.pk).get()
+                self.assertEqual(successor.source, source)
+                self.assertIs(successor.is_system, is_system)
+                job.refresh_from_db()
+                self.assertEqual(job.source, '')
+                self.assertIsNone(job.is_system)
+
     def test_handle_object_job_without_object_is_not_rescheduled(self):
         """A periodic object job whose assigned object is gone completes without being rescheduled."""
         instance = DataSource.objects.create(name='Data Source 1', type='local')
@@ -521,6 +575,38 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         for runner, access in expected.items():
             with self.subTest(runner=runner.__name__):
                 self.assertEqual(getattr(runner.Meta, 'access', JobAccessChoices.ACCESS_SHARED), access)
+
+    def test_enqueue_classification(self):
+        class PluginJobRunner(DummySystemJob):
+            __module__ = DummySystemJob.__module__
+
+        for runner, source, is_system in (
+            (TestJobRunner, 'netbox', False),
+            (TestSystemJobRunner, 'netbox', True),
+            (DummySystemJob, 'dummy_plugin', True),
+            (PluginJobRunner, 'dummy_plugin', False),
+        ):
+            for instance in (None, DataSource()):
+                with self.subTest(runner=runner.__name__, instance=instance):
+                    job = runner.enqueue(instance, schedule_at=self.get_schedule_at())
+                    job.refresh_from_db()
+                    self.assertEqual(job.source, source)
+                    self.assertIs(job.is_system, is_system)
+
+    def test_enqueue_source_override(self):
+        class SourceJobRunner(TestJobRunner):
+            class Meta:
+                source = 'plugin_label'
+
+        for kwargs, source in (
+            ({}, 'plugin_label'),
+            ({'source': 'other_plugin'}, 'other_plugin'),
+            ({'source': ''}, 'plugin_label'),
+        ):
+            with self.subTest(kwargs=kwargs):
+                job = SourceJobRunner.enqueue(schedule_at=self.get_schedule_at(), **kwargs)
+                job.refresh_from_db()
+                self.assertEqual(job.source, source)
 
     def test_enqueue_once(self):
         job = TestJobRunner.enqueue_once(instance=DataSource(), schedule_at=self.get_schedule_at())

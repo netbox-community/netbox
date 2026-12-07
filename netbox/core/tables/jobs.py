@@ -19,6 +19,12 @@ class JobTable(NetBoxTable):
         verbose_name=_('Name'),
         linkify=True
     )
+    source = tables.Column(
+        verbose_name=_('Source'),
+    )
+    is_system = columns.BooleanColumn(
+        verbose_name=_('System Job'),
+    )
     object_type = columns.ContentTypeColumn(
         verbose_name=_('Type')
     )
@@ -74,9 +80,9 @@ class JobTable(NetBoxTable):
     class Meta(NetBoxTable.Meta):
         model = Job
         fields = (
-            'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'scheduled', 'interval', 'started',
-            'completed', 'execution_time', 'user', 'queue_name', 'access', 'lifetime', 'expires', 'log_entries',
-            'error', 'job_id', 'parent',
+            'pk', 'id', 'object_type', 'object', 'name', 'source', 'is_system', 'status', 'created', 'scheduled',
+            'interval', 'started', 'completed', 'execution_time', 'user', 'queue_name', 'access', 'lifetime',
+            'expires', 'log_entries', 'error', 'job_id', 'parent',
         )
         default_columns = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'started', 'completed', 'execution_time',

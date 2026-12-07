@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core.choices import *
 from core.models import *
+from netbox.context import current_request
 from netbox.data_backends import get_data_backend_choices
 from netbox.forms import NetBoxModelFilterSetForm, PrimaryModelFilterSetForm
 from netbox.forms.mixins import SavedFiltersMixin
@@ -95,33 +96,63 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
     model = Job
     fieldsets = (
         FieldSet('q', 'filter_id'),
-        FieldSet('object_type_id', 'status', 'access', 'queue_name', 'user_id', name=_('Attributes')),
+        FieldSet('object_type_id', 'source', 'is_system', 'status', 'queue_name', name=_('Job')),
+        FieldSet('user_id', 'access', name=_('Access')),
         FieldSet('parent_id', 'has_parent', name=_('Hierarchy')),
+        FieldSet('created__before', 'created__after', 'scheduled__before', 'scheduled__after', name=_('Scheduling')),
         FieldSet(
-            'created__before', 'created__after', 'scheduled__before', 'scheduled__after', 'started__before',
-            'started__after', 'completed__before', 'completed__after', 'expires__before', 'expires__after',
-            name=_('Scheduling')
+            'started__before', 'started__after', 'completed__before', 'completed__after', 'execution_time__gte',
+            'execution_time__lte', name=_('Execution')
         ),
-        FieldSet('execution_time__gte', 'execution_time__lte', name=_('Execution')),
+        FieldSet('expires__before', 'expires__after', name=_('Expiration')),
     )
     object_type_id = ContentTypeChoiceField(
         label=_('Object Type'),
         queryset=ObjectType.objects.with_feature('jobs'),
         required=False,
     )
+    source = forms.MultipleChoiceField(
+        label=_('Source'),
+        required=False
+    )
+    is_system = forms.NullBooleanField(
+        label=_('System job'),
+        required=False,
+        help_text=_('No also includes jobs whose classification is unknown'),
+        widget=forms.Select(
+            choices=BOOLEAN_WITH_BLANK_CHOICES
+        )
+    )
     status = forms.MultipleChoiceField(
         label=_('Status'),
         choices=JobStatusChoices,
         required=False
+    )
+    queue_name = forms.CharField(
+        label=_('Queue'),
+        required=False
+    )
+    user_id = DynamicModelMultipleChoiceField(
+        queryset=User.objects.all(),
+        required=False,
+        label=_('User')
     )
     access = forms.MultipleChoiceField(
         label=_('Access'),
         choices=JobAccessChoices,
         required=False
     )
-    queue_name = forms.CharField(
-        label=_('Queue'),
-        required=False
+    parent_id = DynamicModelMultipleChoiceField(
+        queryset=Job.objects.all(),
+        required=False,
+        label=_('Parent job')
+    )
+    has_parent = forms.NullBooleanField(
+        required=False,
+        label=_('Has a parent job'),
+        widget=forms.Select(
+            choices=BOOLEAN_WITH_BLANK_CHOICES
+        )
     )
     created__after = forms.DateTimeField(
         label=_('Created after'),
@@ -163,21 +194,6 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
         required=False,
         widget=DateTimePicker()
     )
-    expires__after = forms.DateTimeField(
-        label=_('Expires after'),
-        required=False,
-        widget=DateTimePicker()
-    )
-    expires__before = forms.DateTimeField(
-        label=_('Expires before'),
-        required=False,
-        widget=DateTimePicker()
-    )
-    user_id = DynamicModelMultipleChoiceField(
-        queryset=User.objects.all(),
-        required=False,
-        label=_('User')
-    )
     execution_time__gte = forms.DurationField(
         label=_('Execution time (minimum)'),
         required=False,
@@ -188,18 +204,26 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
         required=False,
         help_text=_('Seconds, or HH:MM:SS')
     )
-    parent_id = DynamicModelMultipleChoiceField(
-        queryset=Job.objects.all(),
+    expires__after = forms.DateTimeField(
+        label=_('Expires after'),
         required=False,
-        label=_('Parent job')
+        widget=DateTimePicker()
     )
-    has_parent = forms.NullBooleanField(
+    expires__before = forms.DateTimeField(
+        label=_('Expires before'),
         required=False,
-        label=_('Has a parent job'),
-        widget=forms.Select(
-            choices=BOOLEAN_WITH_BLANK_CHOICES
-        )
+        widget=DateTimePicker()
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Use recorded sources so removed plugins remain selectable
+        jobs = Job.objects.exclude(source='')
+        if request := current_request.get():
+            jobs = jobs.restrict(request.user, 'view')
+        sources = jobs.order_by('source').values_list('source', flat=True).distinct()
+        self.fields['source'].choices = [(source, source) for source in sources]
 
 
 class ObjectChangeFilterForm(SavedFiltersMixin, FilterForm):

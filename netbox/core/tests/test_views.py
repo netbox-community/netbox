@@ -316,6 +316,34 @@ class JobTestCase(
         self.assertIn('1 Completed', content)
         self.assertNotIn('1 Pending', content)
 
+    def test_source_and_is_system(self):
+        """A job's page shows its source and system classification."""
+        self.add_permissions('core.view_job')
+        job = Job.objects.get(name='Job 1')
+        Job.objects.filter(pk=job.pk).update(source='removed_plugin', is_system=False)
+
+        response = self.client.get(reverse('core:job', args=[job.pk]))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('removed_plugin', content)
+        self.assertIn('System job', content)
+        self.assertIn('mdi-close-thick', content)
+
+    def test_list_source_choices_respect_access(self):
+        """The source filter offers only the sources of jobs the user may view."""
+        self.add_permissions('core.view_job')
+        other_user = User.objects.create_user(username='otheruser')
+        Job.objects.bulk_create((
+            Job(name='Shared job', source='shared_plugin', job_id=uuid.uuid4()),
+            Job(name='Private job', source='private_plugin', job_id=uuid.uuid4(), user=other_user, access='requester'),
+        ))
+
+        response = self.client.get(reverse('core:job_list'))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('value="shared_plugin"', content)
+        self.assertNotIn('private_plugin', content)
+
 
 class ObjectJobsViewTestCase(TestCase):
     """
