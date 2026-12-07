@@ -668,6 +668,63 @@ class BufferedCounterPermissionTestCase(APITestCase):
         self.assertHttpStatus(response, 201)
         self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 1)
 
+    def add_interface_permission(self, *actions):
+        permission = ObjectPermission.objects.create(
+            name='Interfaces of small devices', actions=actions, constraints={'device__interface_count__lt': 3}
+        )
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(Interface))
+
+    def test_bulk_create_enforces_parent_counter_constraint(self):
+        self.add_interface_permission('add')
+        url = reverse('dcim-api:interface-list')
+        data = [
+            {'device': self.device.pk, 'name': f'Interface {i}', 'type': '1000base-t'} for i in range(1, 4)
+        ]
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 403)
+        self.assertEqual(Interface.objects.count(), 0)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.interface_count, 0)
+
+        # A batch which stays within the constraint still defers the parent's update to a single UPDATE
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.post(url, data[:2], format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+        self.assertEqual(len(get_counter_updates(queries, 'dcim_device')), 1)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.interface_count, 2)
+
+    def test_bulk_update_enforces_parent_counter_constraint(self):
+        permission = ObjectPermission.objects.create(
+            name='Devices of rare types', actions=['change'], constraints={'device_type__device_count__lt': 3}
+        )
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(Device))
+        manufacturer = self.device.device_type.manufacturer
+        device_types = [
+            DeviceType.objects.create(manufacturer=manufacturer, model=f'Device Type {i}', slug=f'device-type-{i}')
+            for i in (3, 4, 5)
+        ]
+        devices = [
+            Device.objects.create(
+                name=f'Device {i}', device_type=device_type, role=self.device.role, site=self.device.site
+            )
+            for i, device_type in enumerate(device_types[:2] * 2, start=2)
+        ][:3]
+        target = device_types[2]
+        url = reverse('dcim-api:device-list')
+        data = [{'id': device.pk, 'device_type': target.pk} for device in devices]
+        response = self.client.patch(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 403)
+        self.assertEqual(len(response.data['errors']), 3)
+        self.assertFalse(Device.objects.filter(device_type=target).exists())
+
+        response = self.client.patch(url, data[:2], format='json', **self.header)
+        self.assertHttpStatus(response, 200)
+        target.refresh_from_db()
+        self.assertEqual(target.device_count, 2)
+
 
 class BufferedCounterViewTestCase(TestCase):
     """

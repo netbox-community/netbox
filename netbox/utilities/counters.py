@@ -154,7 +154,7 @@ def flush_counter_updates(using=None, instance=None):
 
     If an instance is given and the innermost block is nested within another, only the updates to that instance's
     own counters are written. A batch can then check each object it saves, while still deferring the updates to
-    the parent rows which its objects share.
+    the parent rows which its objects share. Checks which depend on those rows must be repeated after a full flush.
     """
     alias = using or DEFAULT_DB_ALIAS
     if not (stack := _get_buffer_stack(alias)) or transaction.get_connection(alias).needs_rollback:

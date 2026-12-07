@@ -18,7 +18,7 @@ from extras.models import ExportTemplate
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.serializers.bulk import get_bulk_update_serializer_class
 from netbox.jobs import AsyncAPIJob
-from utilities.counters import buffer_counter_updates
+from utilities.counters import buffer_counter_updates, flush_counter_updates
 from utilities.exceptions import AbortRequest, RQWorkerNotRunningException
 from utilities.request import copy_safe_request
 from utilities.rqworker import any_workers_for_queue
@@ -439,6 +439,16 @@ class ExportTemplatesMixin:
         return super().list(request, *args, **kwargs)
 
 
+def get_unpermitted_pks(view, pks, using=None):
+    """
+    Write any buffered counter updates, then return those of the given PKs which are not matched by the view's
+    queryset, in the order given. Used to check a batch of saved objects against its final counts.
+    """
+    flush_counter_updates(using=using)
+    permitted = set(view.queryset.filter(pk__in=pks).values_list('pk', flat=True))
+    return [pk for pk in pks if pk not in permitted]
+
+
 class BulkCreateModelMixin:
     """
     Support the creation of multiple objects using the list endpoint for a model. Accepts a POST action with a list
@@ -488,6 +498,7 @@ class BulkCreateModelMixin:
         with which to report them (None if there were none).
         """
         created_pks = []
+        indexes = {}
         errors = []
         error_statuses = set()
         using = router.db_for_write(self.queryset.model)
@@ -536,6 +547,13 @@ class BulkCreateModelMixin:
                     error_statuses.add(status.HTTP_403_FORBIDDEN)
                 else:
                     created_pks.append(serializer.instance.pk)
+                    indexes[serializer.instance.pk] = i
+            if not errors:
+                # Permission constraints may reference the counters of a parent shared by the batch, which are
+                # complete only now
+                for pk in get_unpermitted_pks(self, created_pks, using):
+                    errors.append({'index': indexes[pk], 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
+                    error_statuses.add(status.HTTP_403_FORBIDDEN)
             if errors:
                 transaction.set_rollback(True, using=using)
         return created_pks, errors, resolve_bulk_error_status(error_statuses)
@@ -688,6 +706,12 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
                     error_statuses.add(status.HTTP_403_FORBIDDEN)
                 else:
                     updated_pks.append(obj.pk)
+            if not errors:
+                # Permission constraints may reference the counters of a parent shared by the batch, which are
+                # complete only now
+                for pk in get_unpermitted_pks(self, updated_pks, using):
+                    errors.append({'id': pk, 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
+                    error_statuses.add(status.HTTP_403_FORBIDDEN)
             if errors:
                 transaction.set_rollback(True, using=using)
         return updated_pks, errors, resolve_bulk_error_status(error_statuses)
