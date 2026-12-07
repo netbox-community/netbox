@@ -199,12 +199,10 @@ class Job(models.Model):
 
     def _is_rq_job_present(self):
         """
-        Return True if this job's RQ-side entry still exists. A "scheduled" Job row whose RQ entry
-        has been lost (e.g. by a Redis reset) will never run and is stale. A due job that RQ has
-        already moved from the scheduled registry into its queue is still present and must be kept.
-
-        Only meaningful while the Job row is "scheduled": the RQ entry also lingers after a job has
-        finished (briefly) or failed (up to a year), states a "scheduled" row never occupies.
+        Return whether this job's RQ entry exists, including scheduled, queued, and retained entries.
+        For a pending or scheduled job, absence can indicate a lost task, but callers must account
+        for enqueue callbacks deferred until transaction commit. Presence alone does not establish
+        that the task will run.
         """
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         queue = django_rq.get_queue(rq_queue_name)

@@ -15,15 +15,19 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.management.commands.makemessages import TranslatableFile
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings, tag
 from django.utils.translation import get_language, gettext, override
+from django_rq import get_queue
 
-from core.choices import DataSourceStatusChoices
+from core.choices import DataSourceStatusChoices, JobIntervalChoices, JobStatusChoices
+from core.jobs import SystemHousekeepingJob
 from core.management.commands import makemessages, nbshell, upgrade
 from core.management.commands.rqworker import DEFAULT_QUEUES
 from dcim.ui import panels as dcim_panels
 from netbox.ui import panels as netbox_panels
 from users.ui import panels as users_panels
+from utilities.testing import simulate_autocommit
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 class MakeMessagesTestCase(SimpleTestCase):
@@ -336,7 +340,7 @@ class NbShellTestCase(TestCase):
         self.assertIn('plugin', banner)
 
 
-class RQWorkerTestCase(TestCase):
+class RQWorkerTestCase(RQQueueTestMixin, TestCase):
     def test_defaults_to_all_queues_and_enables_scheduler(self):
         with (
             patch('core.management.commands.rqworker.registry', {'system_jobs': {}}),
@@ -375,6 +379,44 @@ class RQWorkerTestCase(TestCase):
         with patch('core.management.commands.rqworker.registry', {'system_jobs': {job: {}}}):
             with self.assertRaisesMessage(TypeError, 'System job must specify an interval'):
                 call_command('rqworker', stdout=StringIO(), stderr=StringIO())
+
+    @tag('regression')  # Ref: #23840
+    def test_recovers_pending_system_job_on_startup(self):
+        """Worker startup replaces a lost pending task once and restores its recurring schedule."""
+        interval = JobIntervalChoices.INTERVAL_DAILY
+        with self.captureOnCommitCallbacks(execute=True):
+            stale = SystemHousekeepingJob.enqueue_once(interval=interval)
+        queue = get_queue(stale.queue_name)
+        queue.fetch_job(str(stale.job_id)).delete()
+
+        with (
+            patch(
+                'core.management.commands.rqworker.registry',
+                {'system_jobs': {SystemHousekeepingJob: {'interval': interval}}},
+            ),
+            patch('core.management.commands.rqworker._Command.handle'),
+            simulate_autocommit('netbox.jobs'),
+        ):
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command('rqworker', 'default', stdout=StringIO(), stderr=StringIO())
+            replacement = SystemHousekeepingJob.get_jobs().get()
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command('rqworker', 'default', stdout=StringIO(), stderr=StringIO())
+
+        self.assertNotEqual(replacement.pk, stale.pk)
+        self.assertEqual(SystemHousekeepingJob.get_jobs().get(), replacement)
+        self.assertEqual(replacement.status, JobStatusChoices.STATUS_PENDING)
+        self.assertEqual(queue.job_ids, [str(replacement.job_id)])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_rq_jobs('default')
+
+        replacement.refresh_from_db()
+        self.assertEqual(replacement.status, JobStatusChoices.STATUS_COMPLETED)
+        successor = SystemHousekeepingJob.get_jobs().exclude(pk=replacement.pk).get()
+        self.assertEqual(successor.status, JobStatusChoices.STATUS_SCHEDULED)
+        self.assertEqual(successor.interval, interval)
+        self.assertTrue(successor._is_rq_job_present())
 
 
 class SyncDataSourceTestCase(TestCase):

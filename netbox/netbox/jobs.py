@@ -278,6 +278,10 @@ class JobRunner(ABC):
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
 
+        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
+        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit. Recovery
+        uses this call's arguments and may replace a system job whose enqueue callback has not yet run.
+
         For additional parameters see `enqueue()`.
 
         Args:
@@ -285,18 +289,40 @@ class JobRunner(ABC):
             schedule_at: Schedule the job to be executed at the passed date and time
             interval: Recurrence interval (in minutes)
         """
-        job = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES).first()
+        is_system_job = cls in registry['system_jobs']
+        using = router.db_for_write(Job)
+        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        can_recover_pending = (
+            is_system_job and
+            transaction.get_autocommit() and
+            transaction.get_autocommit(using=using)
+        )
+
+        jobs = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+        if can_recover_pending:
+            # A lagging read replica could hide a job committed moments ago and cause a duplicate.
+            jobs = jobs.using(using)
+        job = jobs.first()
+        # A waiting system job whose RQ entry was lost, e.g. by a Redis reset or a failed enqueue, would never run.
+        is_stale = (
+            job is not None and is_system_job and (
+                (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
+                (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
+            ) and not job._is_rq_job_present()
+        )
+        if is_stale:
+            # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
+            with transaction.atomic(using=using):
+                job = Job.objects.using(using).select_for_update().filter(
+                    pk=job.pk, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
+                ).first()
+                if job and job.status != JobStatusChoices.STATUS_RUNNING:
+                    # Not Job.delete(), whose RQ cancel would call Redis while the row is locked.
+                    Job.objects.using(using).filter(pk=job.pk).delete()
+                    job = None
+
         if job:
-            # A system job scheduled in the past whose RQ entry is gone (e.g. a Redis reset) will
-            # never run, so replace it (see #22714). A job still present in RQ, or a non-system job,
-            # is left alone.
-            is_stale = (
-                cls in registry['system_jobs'] and
-                job.status == JobStatusChoices.STATUS_SCHEDULED and
-                job.scheduled <= timezone.now() and
-                not job._is_rq_job_present()
-            )
-            if not is_stale and (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+            if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
                 return job
             job.delete()
 
