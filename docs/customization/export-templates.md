@@ -23,7 +23,7 @@ Height: {{ rack.u_height }}U
 ```
 
 !!! warning "Deprecation Warning"
-    The `queryset` variable and the model classes available in export templates (for example, `dcim.Device`) have been deprecated as of NetBox v4.8.0, and are scheduled for removal in NetBox v5.0. Export templates that use them will need to be updated for NetBox v5.0. Config templates are not affected.
+    The `queryset` variable and the model classes available in export templates (for example, `dcim.Device`) have been deprecated as of NetBox v4.8.0. Export templates can instead be rendered in restricted mode, selected by the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter, which will become the default in NetBox v5.0.
 
 To access custom fields of an object within a template, use the `cf` attribute. For example, `{{ obj.cf.color }}` will return the value (if any) for a custom field named `color` on `obj`.
 

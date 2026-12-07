@@ -21,7 +21,7 @@ Template code may optionally be sourced from a remote [data file](../core/datafi
 Jinja2 template code for rendering the exported data.
 
 !!! warning "Deprecation Warning"
-    Use of `queryset` and model classes in template code has been deprecated as of NetBox v4.8.0, and is scheduled for removal in NetBox v5.0. See the [export templates documentation](../../customization/export-templates.md) for details.
+    Use of `queryset` and model classes in template code has been deprecated as of NetBox v4.8.0. See the [export templates documentation](../../customization/export-templates.md) for details.
 
 ### Environment Parameters
 
