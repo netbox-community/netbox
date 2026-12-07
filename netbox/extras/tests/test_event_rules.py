@@ -191,10 +191,10 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
         # Evaluate the conditions (status='active')
         self.assertTrue(event_rule.eval_conditions(data))
 
-    def test_eventrule_conditions_native_values(self):
+    def test_eventrule_conditions_default_representation(self):
         """
-        IP values, dates and times in event data are strings, as in the REST API, so conditions can compare them to
-        strings.
+        Event data keeps the default representation of IP addresses (including those of nested objects) and of the
+        created timestamp: strings, as in the REST API, so conditions can compare them to strings.
         """
         event_rule = EventRule(
             name='Event Rule 1',

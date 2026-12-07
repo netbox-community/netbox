@@ -60,6 +60,7 @@ from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
 from utilities.api import get_serializer_for_model
 from utilities.testing import APITestCase, create_test_device, create_test_virtualmachine
+from virtualization.api.serializers import VMInterfaceSerializer
 from virtualization.models import VMInterface
 from vpn.api.serializers import L2VPNSerializer
 from vpn.choices import L2VPNTypeChoices
@@ -1215,6 +1216,19 @@ class NativeValuesTestCase(TestCase):
         self.assertIsInstance(
             JournalEntrySerializer(entry, context=self.NATIVE).data['assigned_object']['address'], IPNetwork
         )
+
+    def test_related_objects_field(self):
+        """
+        Related objects rendered by a RelatedObjectsField receive the option.
+        """
+        vm_interface = VMInterface.objects.create(virtual_machine=create_test_virtualmachine('VM 1'), name='eth0')
+        ip_address = IPAddress.objects.get(address='192.0.2.1/24')
+        ip_address.assigned_object = vm_interface
+        ip_address.save()
+        default = VMInterfaceSerializer(vm_interface, include=['ip_addresses'], context={'request': None}).data
+        self.assertEqual([ip['address'] for ip in default['ip_addresses']], ['192.0.2.1/24'])
+        native = VMInterfaceSerializer(vm_interface, include=['ip_addresses'], context=self.NATIVE).data
+        self.assertIsInstance(native['ip_addresses'][0]['address'], IPNetwork)
 
     def test_explicit_format(self):
         """

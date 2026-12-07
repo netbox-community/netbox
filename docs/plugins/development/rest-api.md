@@ -93,7 +93,7 @@ serializer = MyModelSerializer(instance, context={'request': request, 'native_va
 This affects the following fields:
 
 * IP addresses and prefixes (`ipam.api.field_serializers.IPAddressField` and `IPNetworkField`, and `netbox.api.fields.IPNetworkSerializer`) are netaddr `IPNetwork` objects.
-* Dates and times (`DateField`, `DateTimeField`, and `TimeField`) on serializers which inherit from `NetBoxModelSerializer` or another of NetBox's base serializers are `date`, `datetime`, and `time` objects. Datetimes aren't converted to the configured time zone. A field which sets its own `format` keeps it.
+* Dates and times from `DateField`, `DateTimeField`, and `TimeField` fields on serializers which inherit from `NetBoxModelSerializer` or another of NetBox's base serializers are returned as the instance holds them, without formatting or parsing: normally as `date`, `datetime`, and `time` objects. A value assigned as a string (e.g. on an instance which hasn't been reloaded from the database) remains a string. Datetimes aren't converted to the configured time zone. A field which sets its own `format` keeps it. Dates and times within other fields, such as custom field data, are unaffected by this option.
 
 Nested serializers declared as fields receive the option automatically. A serializer which instantiates another itself (e.g. for a `SerializerMethodField`) should pass its context on with `get_nested_serializer_context()`:
 
