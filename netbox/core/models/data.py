@@ -383,8 +383,12 @@ class DataSource(JobsMixin, PrimaryModel):
         """
         Return True if the file at the given path relative to root, or any directory between them, is a symbolic link.
         """
-        file_path = os.path.join(os.path.realpath(root), path)
-        return os.path.realpath(file_path) != os.path.normpath(file_path)
+        file_path = root
+        for part in path.split('/'):
+            file_path = os.path.join(file_path, part)
+            if os.path.islink(file_path):
+                return True
+        return False
 
     def _ignore(self, file_path):
         """

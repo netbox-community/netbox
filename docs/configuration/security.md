@@ -120,7 +120,7 @@ Determines whether [data source](../models/core/datasource.md) synchronization f
 
 When set to `False`, symbolic links are ignored, and their targets are not synchronized. A previously synchronized file that is now reached through a symbolic link (or whose parent directory is now a symbolic link) is removed at the next synchronization.
 
-Symbolic links to directories are never followed, regardless of this setting.
+Regardless of this setting, synchronization doesn't descend into symbolic links to directories when looking for new files.
 
 ---
 

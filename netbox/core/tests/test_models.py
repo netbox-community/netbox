@@ -281,6 +281,19 @@ class DataSourceTestCase(TestCase):
 
         self.assert_files_synced()
 
+    def test_sync_removes_looping_symlinks(self):
+        """A synced file replaced by a symbolic link to itself is removed when DATA_SOURCE_FOLLOW_SYMLINKS is off."""
+        (self.root / 'loop.txt').write_text('new\n')
+        self.datasource.sync()
+        self.assertTrue(self.datasource.datafiles.filter(path='loop.txt').exists())
+
+        (self.root / 'loop.txt').unlink()
+        (self.root / 'loop.txt').symlink_to('loop.txt')
+        with override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False):
+            self.datasource.sync()
+
+        self.assert_files_synced()
+
     def test_sync_rolls_back_create_failure(self):
         """A sync that fails creating its new files keeps the synced files."""
         with patch.object(RestrictedQuerySet, 'bulk_create', side_effect=IntegrityError('Simulated bulk create error')):
