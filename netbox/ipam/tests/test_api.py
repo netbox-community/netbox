@@ -2,6 +2,7 @@ import json
 import logging
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import override_settings, tag
 from django.urls import reverse
 from netaddr import IPNetwork
@@ -12,10 +13,13 @@ from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer,
 from ipam.api.serializers import RIRSerializer, VLANGroupSerializer, VRFSerializer
 from ipam.choices import *
 from ipam.models import *
+from netbox.constants import ADVISORY_LOCK_KEYS
+from netbox.jobs import AsyncAPIJob
 from tenancy.models import Tenant
 from users.models import ObjectPermission
 from utilities.data import string_to_ranges
 from utilities.testing import APITestCase, APIViewTestCases, create_tags, create_test_device, disable_logging
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 class AppTestCase(APITestCase):
@@ -981,6 +985,119 @@ class PrefixTestCase(APIViewTestCases.APIViewTestCase):
         self.assertNotIn('errors', data)
 
         self.assertTrue(data['data']['tenant_list'])  # tenant returned
+
+
+class PrefixUniquenessLockTestCase(RQQueueTestMixin, APITestCase):
+    """
+    Writes which may introduce a duplicate prefix must hold the available-prefixes advisory lock from
+    the uniqueness check until the change is committed (#23817).
+    """
+    @classmethod
+    def setUpTestData(cls):
+        cls.vrf = VRF.objects.create(name='VRF 1', enforce_unique=True)
+        cls.prefixes = (
+            Prefix.objects.create(prefix=IPNetwork('10.77.1.0/24'), vrf=cls.vrf),
+            Prefix.objects.create(prefix=IPNetwork('10.77.2.0/24'), vrf=cls.vrf),
+        )
+
+    def setUp(self):
+        super().setUp()
+        self.add_permissions('ipam.add_prefix', 'ipam.change_prefix', 'ipam.view_prefix', 'ipam.view_vrf')
+        self.url = reverse('ipam-api:prefix-list')
+
+        # Record whether the advisory lock is held each time prefix uniqueness is checked
+        self.lock_states = []
+        get_duplicates = Prefix.get_duplicates
+
+        def check_lock(prefix):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() "
+                    "AND classid = 0 AND objid = %s",
+                    [ADVISORY_LOCK_KEYS['available-prefixes']]
+                )
+                self.lock_states.append(bool(cursor.fetchone()[0]))
+            return get_duplicates(prefix)
+
+        patcher = patch.object(Prefix, 'get_duplicates', autospec=True, side_effect=check_lock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_background_jobs_inline(self):
+        """
+        Run background API jobs within the request, and report an RQ worker as available.
+        """
+        enqueue = AsyncAPIJob.enqueue.__func__
+
+        def enqueue_immediately(cls, *args, **kwargs):
+            return enqueue(cls, *args, **{**kwargs, 'immediate': True})
+
+        for patcher in (
+            patch.object(AsyncAPIJob, 'enqueue', classmethod(enqueue_immediately)),
+            patch('netbox.api.viewsets.mixins.any_workers_for_queue', return_value=True),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def assertLockHeld(self, checks):
+        self.assertEqual(self.lock_states, [True] * checks)
+
+    def test_create_holds_lock(self):
+        data = {'prefix': '10.77.0.0/24', 'vrf': self.vrf.pk}
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertLockHeld(1)
+
+        # The duplicate is still rejected
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Prefix.objects.filter(prefix='10.77.0.0/24', vrf=self.vrf).count(), 1)
+
+    def test_bulk_create_holds_lock(self):
+        data = [
+            {'prefix': '10.77.3.0/24', 'vrf': self.vrf.pk},
+            {'prefix': '10.77.4.0/24', 'vrf': self.vrf.pk},
+        ]
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertLockHeld(2)
+
+    def test_update_holds_lock(self):
+        url = reverse('ipam-api:prefix-detail', kwargs={'pk': self.prefixes[0].pk})
+        response = self.client.patch(url, {'prefix': '10.77.5.0/24'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(1)
+
+    def test_bulk_update_holds_lock(self):
+        data = [
+            {'id': self.prefixes[0].pk, 'prefix': '10.77.6.0/24'},
+            {'id': self.prefixes[1].pk, 'prefix': '10.77.7.0/24'},
+        ]
+        response = self.client.patch(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(2)
+
+    def test_background_bulk_create_holds_lock(self):
+        self.run_background_jobs_inline()
+        data = [
+            {'prefix': '10.77.8.0/24', 'vrf': self.vrf.pk},
+            {'prefix': '10.77.9.0/24', 'vrf': self.vrf.pk},
+        ]
+        response = self.client.post(f'{self.url}?background=true', data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_202_ACCEPTED)
+        self.assertEqual(Prefix.objects.filter(prefix__in=['10.77.8.0/24', '10.77.9.0/24']).count(), 2)
+        self.assertLockHeld(2)
+
+    def test_background_bulk_update_holds_lock(self):
+        self.run_background_jobs_inline()
+        data = [
+            {'id': self.prefixes[0].pk, 'prefix': '10.77.10.0/24'},
+            {'id': self.prefixes[1].pk, 'prefix': '10.77.11.0/24'},
+        ]
+        response = self.client.patch(f'{self.url}?background=true', data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_202_ACCEPTED)
+        self.assertEqual(Prefix.objects.filter(prefix__in=['10.77.10.0/24', '10.77.11.0/24']).count(), 2)
+        self.assertLockHeld(2)
 
 
 class IPRangeTestCase(APIViewTestCases.APIViewTestCase):
