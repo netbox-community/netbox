@@ -18,11 +18,13 @@ from jinja2 import TemplateError
 from core.models import ObjectType
 from extras.constants import DEFAULT_MIME_TYPE, JINJA_ENV_PARAMS_ALLOWED, SCRIPT_MODULE_NAME_PREFIX
 from extras.utils import filename_from_model, filename_from_object
-from utilities.jinja2 import render_jinja2
+from netbox.constants import TEMPLATE_RENDERING_RESTRICTED
+from utilities.jinja2 import get_template_rendering_mode, render_jinja2
 
 __all__ = (
     'PythonModuleMixin',
     'RenderTemplateMixin',
+    'RestrictedRenderingMixin',
 )
 
 logger = logging.getLogger(__name__)
@@ -91,6 +93,39 @@ class PythonModuleMixin:
         loader.exec_module(module)
 
         return module
+
+
+class TemplateRenderingModeMixin:
+    """
+    Determines whether an object's templates render in restricted mode.
+    """
+    # The TEMPLATE_RENDERING feature which governs this model's rendering (set by subclasses)
+    template_rendering_feature = None
+
+    def uses_restricted_rendering(self):
+        """
+        Return True if this object renders in restricted mode: either it's opted in (see RestrictedRenderingMixin), or
+        TEMPLATE_RENDERING selects restricted mode for its feature.
+        """
+        # Test for the mixin, since a model may have an unrelated attribute named "restricted"
+        return (isinstance(self, RestrictedRenderingMixin) and self.restricted) or (
+            self.template_rendering_feature is not None and
+            get_template_rendering_mode(self.template_rendering_feature) == TEMPLATE_RENDERING_RESTRICTED
+        )
+
+
+class RestrictedRenderingMixin(TemplateRenderingModeMixin, models.Model):
+    """
+    Enables opting an object into restricted template rendering where TEMPLATE_RENDERING selects legacy mode.
+    """
+    restricted = models.BooleanField(
+        verbose_name=_('restricted rendering'),
+        default=False,
+        help_text=_('Render in restricted mode, even where legacy mode is configured')
+    )
+
+    class Meta:
+        abstract = True
 
 
 class RenderTemplateMixin(models.Model):

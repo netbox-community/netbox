@@ -252,6 +252,7 @@ class WebhookTestCase(TestCase, BaseFilterSetTestMixin):
                 http_method='PATCH',
                 ssl_verification=False,
                 timeout=30,
+                restricted=True,
                 description='foobar3'
             ),
             Webhook(
@@ -288,6 +289,12 @@ class WebhookTestCase(TestCase, BaseFilterSetTestMixin):
     def test_ssl_verification(self):
         params = {'ssl_verification': True}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_restricted(self):
+        params = {'restricted': True}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'restricted': False}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 4)
 
     def test_timeout(self):
         params = {'timeout': [10, 20]}

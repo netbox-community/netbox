@@ -324,7 +324,8 @@ class WebhookFilterForm(OwnerFilterMixin, NetBoxModelFilterSetForm):
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
         FieldSet(
-            'payload_url', 'http_method', 'http_content_type', 'timeout__gte', 'timeout__lte', name=_('Attributes')
+            'payload_url', 'http_method', 'http_content_type', 'timeout__gte', 'timeout__lte', 'restricted',
+            name=_('Attributes')
         ),
         FieldSet('owner_group_id', 'owner_id', name=_('Ownership')),
     )
@@ -350,6 +351,13 @@ class WebhookFilterForm(OwnerFilterMixin, NetBoxModelFilterSetForm):
         required=False,
         min_value=1,
         label=_('Maximum timeout (seconds)')
+    )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=forms.Select(
+            choices=BOOLEAN_WITH_BLANK_CHOICES
+        )
     )
     tag = TagFilterField(model)
 

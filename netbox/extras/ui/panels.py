@@ -354,6 +354,7 @@ class WebhookHTTPPanel(panels.ObjectAttributesPanel):
     http_content_type = attrs.TextAttr('http_content_type', label=_('HTTP content type'))
     secret = attrs.TextAttr('secret')
     timeout = WebhookTimeoutAttr('timeout')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 class WebhookSSLPanel(panels.ObjectAttributesPanel):

@@ -43,6 +43,7 @@ __all__ = (
     'NATIVE_VALUE_TYPES',
     'ChoiceValue',
     'RelatedObjectList',
+    'TemplateDataJSONEncoder',
     'TemplateObject',
     'TemplateObjectList',
     'get_missing_field_hint',
@@ -151,6 +152,17 @@ def template_json_default(obj):
     if type(obj) in NATIVE_VALUE_TYPES:
         return _render_native_value(obj)
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
+class TemplateDataJSONEncoder(JSONEncoder):
+    """
+    REST framework's JSON encoder, which also renders IP addresses, dates and times as REST API responses do. Used to
+    reduce data supplied for restricted rendering (e.g. by plugins) to plain values.
+    """
+    def default(self, obj):
+        if type(obj) in NATIVE_VALUE_TYPES:
+            return _render_native_value(obj)
+        return super().default(obj)
 
 
 class ChoiceValue(dict):

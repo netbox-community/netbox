@@ -47,6 +47,14 @@ Whenever a header value incorporates data which may be influenced by other users
 X-Object-Name: {{ data.name | header_safe }}
 ```
 
+### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for webhooks, or a webhook has restricted rendering enabled, its URL, headers, and body template are rendered in a restricted environment which permits access only to plain data (dictionaries, lists, strings, numbers, booleans, and `None`). The available context is the same, with a few differences:
+
+* `request.GET` holds the last value of each query parameter.
+* Data provided by plugins under `context` is converted to plain data, as if serialized to JSON. If a plugin's data can't be serialized, all of it is omitted and a warning is logged.
+* Webhooks aren't rendered on behalf of a user, so the `query()` function isn't available.
+
 ### Default Request Body
 
 If no body template is specified, the request body will be populated with a JSON object containing the context data. For example, a newly created site might appear as follows:

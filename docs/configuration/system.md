@@ -443,7 +443,9 @@ TEMPLATE_RENDERING = {
 | Config templates | `config_templates` | No |
 | Custom links | `custom_links` | No |
 | Export templates | `export_templates` | No |
-| Webhooks | `webhooks` | No |
+| Webhooks | `webhooks` | Yes |
+
+Where a feature uses `legacy` mode, individual objects can opt into restricted mode by enabling their restricted rendering field. This allows templates to be converted and checked one at a time, before the whole feature is switched to `restricted` mode. The field has no effect on a feature which uses `restricted` mode: all of its objects are rendered in restricted mode. A template included by another (e.g. with `{% include %}`) is rendered in the mode of the template which includes it.
 
 Restricted templates can't call model methods or read model properties, and most have an equivalent field or can be replaced by [`query()`](#fetching-objects-with-query). The following IPAM methods and properties, which compute availability and utilization, have no equivalent in restricted mode. Templates which depend on them can't yet be converted.
 

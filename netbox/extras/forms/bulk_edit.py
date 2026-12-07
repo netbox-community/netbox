@@ -285,6 +285,11 @@ class WebhookBulkEditForm(OwnerMixin, NetBoxModelBulkEditForm):
         max_value=3600,
         label=_('Timeout')
     )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
 
     nullable_fields = ('secret', 'ca_file_path', 'timeout')
 

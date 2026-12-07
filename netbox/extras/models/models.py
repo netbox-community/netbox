@@ -21,7 +21,7 @@ from rest_framework.utils.encoders import JSONEncoder
 from extras.choices import *
 from extras.conditions import ConditionSet, InvalidCondition
 from extras.constants import *
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, RestrictedRenderingMixin
 from extras.querysets import SharedObjectQuerySet
 from extras.utils import image_upload
 from netbox.config import get_config
@@ -40,7 +40,13 @@ from netbox.models.features import (
 from netbox.models.mixins import OwnerMixin
 from netbox.settings_utils import parse_job_timeout
 from utilities.html import clean_html
-from utilities.jinja2 import JINJA2_TEMPLATE_RE, render_jinja2, sanitize_http_header, validate_jinja2_syntax
+from utilities.jinja2 import (
+    JINJA2_TEMPLATE_RE,
+    RestrictedRenderState,
+    render_jinja2,
+    sanitize_http_header,
+    validate_jinja2_syntax,
+)
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.tables import get_table_for_model
@@ -207,7 +213,9 @@ class EventRule(CustomFieldsMixin, ExportTemplatesMixin, OwnerMixin, TagsMixin, 
             return False
 
 
-class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel):
+class Webhook(
+    RestrictedRenderingMixin, CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel
+):
     """
     A Webhook defines a request that will be sent to a remote application when an object is created, updated, and/or
     delete in NetBox. The request will contain a representation of the object, which the remote application can act on.
@@ -313,6 +321,8 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         object_id_field='action_object_id'
     )
 
+    template_rendering_feature = 'webhooks'
+
     class Meta:
         ordering = ('name',)
         verbose_name = _('webhook')
@@ -386,7 +396,12 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         ret = {}
         # Expose the `header_safe` filter so template authors can sanitize interpolated values (e.g. user-controlled
         # object data) against HTTP header (CR/LF) injection. See utilities.jinja2.sanitize_http_header.
-        data = render_jinja2(self.additional_headers, context, filters={'header_safe': sanitize_http_header})
+        data = render_jinja2(
+            self.additional_headers,
+            context,
+            filters={'header_safe': sanitize_http_header},
+            restricted=self._get_render_state(),
+        )
         for line in data.splitlines():
             if ':' not in line:
                 continue
@@ -399,14 +414,23 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         Render the body template, if defined. Otherwise, jump the context as a JSON object.
         """
         if self.body_template:
-            return render_jinja2(self.body_template, context)
+            return render_jinja2(self.body_template, context, restricted=self._get_render_state())
         return json.dumps(context, cls=JSONEncoder)
 
     def render_payload_url(self, context):
         """
         Render the payload URL.
         """
-        return render_jinja2(self.payload_url, context)
+        return render_jinja2(self.payload_url, context, restricted=self._get_render_state())
+
+    def _get_render_state(self):
+        """
+        Return the state for rendering the webhook's templates in restricted mode, or None if it doesn't use it. In
+        restricted mode, the context must hold only plain data (see send_webhook()).
+        """
+        if self.uses_restricted_rendering():
+            return RestrictedRenderState()
+        return None
 
 
 class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
