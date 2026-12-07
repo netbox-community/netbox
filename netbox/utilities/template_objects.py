@@ -14,7 +14,7 @@ from django.utils import timezone
 from netaddr import IPAddress, IPNetwork
 from rest_framework import ISO_8601
 from rest_framework.fields import DateTimeField, SkipField
-from rest_framework.relations import PKOnlyObject
+from rest_framework.relations import ManyRelatedField, PKOnlyObject
 from rest_framework.serializers import Serializer
 from rest_framework.utils.encoders import JSONEncoder
 
@@ -426,9 +426,12 @@ class TemplateObjectList:
             return self._pks[:stop]
         queryset = self._queryset.values_list('pk', flat=True)
         if stop is not None:
-            queryset = queryset[:stop]
-        # Remove any duplicates (e.g. from a distinct queryset ordered by a related field)
-        return list(dict.fromkeys(queryset))
+            pks = list(queryset[:stop])
+            # Remove any duplicates (e.g. from a distinct queryset ordered by a related field). If there were some, the
+            # keys read may stop short of the position, so read them all.
+            if len(pks) < stop or len(set(pks)) == len(pks):
+                return list(dict.fromkeys(pks))
+        return list(dict.fromkeys(queryset))[:stop]
 
     def _load(self, pks, cache=False):
         return _load_objects(self._queryset.model, pks, self._state, cache=cache, batches=self._batches)
@@ -599,17 +602,13 @@ class _Batch:
 
     def _load_related(self, name):
         """
-        Return the queryset of an optional reverse relation (e.g. a device's interfaces), the primary keys of the
-        related objects the user may view for each object in the batch, and the objects whose lists are short enough
-        to be retained but have yet to be read. Return None if the name isn't one.
+        Return the queryset of an optional relation (e.g. a device's interfaces), the primary keys of the related
+        objects the user may view for each object in the batch, and the objects whose lists are short enough to be
+        retained but have yet to be read. Return None if the name isn't one.
         """
-        serializer_class = _get_serializer_class(self.model)
-        field = serializer_class._declared_fields.get(name)
-        if name not in getattr(serializer_class.Meta, 'optional_fields', ()) or not isinstance(
-            field, RelatedObjectsField
-        ):
+        if (relation := _get_optional_relation(self.model, name)) is None:
             return None
-        queryset, parent = _get_related_objects(self.model, self.pks, field.relation)
+        queryset, parent = _get_related_objects(self.model, self.pks, relation)
         if _get_serializer_class(queryset.model) is None or not hasattr(queryset, 'restrict'):
             return None
         queryset = queryset.restrict(self.state.user, 'view')
@@ -652,6 +651,23 @@ def _get_model(label):
         return apps.get_model(label)
     except (LookupError, ValueError):
         return None
+
+
+def _get_optional_relation(model, name):
+    """
+    Return the model relation listed by an optional serializer field (e.g. a device's interfaces, or a site's ASNs), or
+    None if the name isn't one.
+    """
+    serializer_class = _get_serializer_class(model)
+    if name not in getattr(serializer_class.Meta, 'optional_fields', ()):
+        return None
+    field = serializer_class._declared_fields.get(name)
+    if isinstance(field, RelatedObjectsField):
+        return field.relation
+    if isinstance(field, ManyRelatedField):
+        # A writable field rendered only on request (e.g. a site's ASNs)
+        return field.source or name
+    return None
 
 
 def _get_related_objects(model, pks, relation):

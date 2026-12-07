@@ -13,12 +13,13 @@ from jinja2 import UndefinedError
 from jinja2.sandbox import SecurityError
 from rest_framework.renderers import JSONRenderer
 
+from circuits.models import Provider
 from core.models import ObjectType
 from dcim.models import Cable, Device, Interface, Location, Site
 from extras.choices import CustomFieldTypeChoices
 from extras.models import CustomField, Tag
 from ipam.api.serializers import IPAddressSerializer
-from ipam.models import VLAN, IPAddress
+from ipam.models import ASN, RIR, VLAN, IPAddress
 from tenancy.models import Tenant, TenantGroup
 from users.models import ObjectPermission, User
 from utilities.jinja2 import RestrictedRenderState, render_jinja2
@@ -414,6 +415,28 @@ class TemplateObjectTest(TestCase):
         self.assertEqual(queryset.model, Interface)
         self.assertCountEqual(queryset.values_list(parent, 'pk'), [(vlans[1].pk, interfaces[0].pk)])
 
+    def test_writable_optional_relations(self):
+        """
+        A writable related field rendered only on request (e.g. a site's ASNs) is loaded when a template reads it,
+        limited to the objects the user may view. Like other optional fields, it's absent from the full representation.
+        """
+        rir = RIR.objects.create(name='RIR 1', slug='rir-1')
+        asns = (ASN.objects.create(asn=65001, rir=rir), ASN.objects.create(asn=65002, rir=rir))
+        site = self.device.site
+        site.asns.set(asns)
+        provider = Provider.objects.create(name='Provider 1', slug='provider-1')
+        provider.asns.set(asns[:1])
+        template_code = '{% for asn in object.asns %}{{ asn.asn }}{{ asn.rir.slug }} {% endfor %}'
+        self.assertEqual(self.render(template_code, object=site), '65001rir-1 65002rir-1 ')
+        self.assertEqual(self.render(template_code, object=provider), '65001rir-1 ')
+        self.assertNotIn('asns', json.loads(self.render('{{ object | tojson }}', object=site)))
+
+        user = User.objects.create_user(username='user1')
+        grant_view(user, Site)
+        grant_view(user, ASN, constraints={'asn': 65002})
+        output = self.render('{{ object.asns | map(attribute="asn") | join }}', user=user, object=site)
+        self.assertEqual(output, '65002')
+
     def test_reverse_relations_are_restricted(self):
         user = User.objects.create_user(username='user')
         grant_view(user, Interface, {'name': 'eth1'})
@@ -499,6 +522,25 @@ class TemplateObjectListTest(TestCase):
         grant_view(user, Site, {'slug': 'site-2'})
         output = self.render('{{ objects | map(attribute="name") | join(",") }}', Site.objects.all(), user)
         self.assertEqual(output, 'Site 2')
+
+    def test_duplicate_keys(self):
+        """
+        Indexing and slicing agree with iteration where the queryset yields an object more than once (e.g. a distinct
+        queryset ordered by a many-to-many field).
+        """
+        tags = [Tag.objects.create(name=f'Tag {i}', slug=f'tag-{i}') for i in range(1, 4)]
+        self.sites[0].tags.set(tags[:2])
+        self.sites[1].tags.set(tags[2:])
+        queryset = Site.objects.distinct().order_by('tags__name')
+        self.assertEqual(list(queryset.values_list('pk', flat=True))[:2], [self.sites[0].pk] * 2)
+        for template_code, expected in (
+            ('{{ objects | map(attribute="name") | join(",") }}', 'Site 1,Site 2'),
+            ('{{ objects[1].name }}', 'Site 2'),
+            ('{{ objects[:2] | map(attribute="name") | join(",") }}', 'Site 1,Site 2'),
+            ('{{ objects.first().name }}', 'Site 1'),
+        ):
+            with self.subTest(template_code=template_code):
+                self.assertEqual(self.render(template_code, queryset), expected)
 
     def test_batch_serialization(self):
         """
