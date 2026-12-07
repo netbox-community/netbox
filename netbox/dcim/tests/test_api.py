@@ -2752,6 +2752,48 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+        other_devicetype = DeviceType.objects.create(
+            manufacturer=manufacturer,
+            model='Device Type 2',
+            slug='device-type-2'
+        )
+        cls.foreign_interface = InterfaceTemplate.objects.create(
+            device_type=other_devicetype, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_create_rejects_foreign_component(self):
+        """A component template on another device type returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitemtemplate', 'dcim.view_interfacetemplate')
+        template_count = InventoryItemTemplate.objects.count()
+        data = {
+            'device_type': DeviceType.objects.get(slug='device-type-1').pk,
+            'name': 'Optic',
+            'component_type': 'dcim.interfacetemplate',
+            'component_id': self.foreign_interface.pk,
+        }
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('__all__', response.data)
+        self.assertEqual(InventoryItemTemplate.objects.count(), template_count)
+
+    @tag('regression')  # Ref: #23748
+    def test_update_rejects_foreign_component(self):
+        """A component template on another device type returns HTTP 400 and leaves the template unchanged."""
+        self.add_permissions('dcim.change_inventoryitemtemplate', 'dcim.view_interfacetemplate')
+        template = InventoryItemTemplate.objects.first()
+        data = {
+            'component_type': 'dcim.interfacetemplate',
+            'component_id': self.foreign_interface.pk,
+        }
+
+        response = self.client.patch(self._get_detail_url(template), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('__all__', response.data)
+        template.refresh_from_db()
+        self.assertIsNone(template.component)
+
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):
     model = DeviceRole

@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_save
@@ -4804,16 +4804,14 @@ class InventoryItemTemplateTestCase(TestCase):
                 template = InventoryItemTemplate(device_type=device_type, name='Optic', component=interface)
                 with self.assertRaises(ValidationError) as cm:
                     template.full_clean()
-                self.assertEqual(cm.exception.message_dict['device_type'], [message])
+                self.assertEqual(cm.exception.message_dict[NON_FIELD_ERRORS], [message])
 
         # Without a device type, report only the missing field, not a mismatch
         template = InventoryItemTemplate(name='Optic', component=other_device_type_interface)
         with self.assertRaises(ValidationError) as cm:
             template.full_clean()
-        self.assertNotIn(
-            'Component template (eth1) must belong to the same device type.',
-            cm.exception.message_dict['device_type']
-        )
+        self.assertEqual(cm.exception.error_dict['device_type'][0].code, 'null')
+        self.assertNotIn(NON_FIELD_ERRORS, cm.exception.error_dict)
 
 
 class InventoryItemTemplateCycleTestCase(TestCase):
