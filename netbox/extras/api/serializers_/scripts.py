@@ -10,6 +10,7 @@ from core.api.serializers_.jobs import JobSerializer
 from core.choices import JobNotificationChoices, ManagedFileRootPathChoices
 from extras.models import Script, ScriptModule
 from extras.utils import validate_script_content
+from netbox.api.fields import get_nested_serializer_context
 from netbox.api.serializers import ValidatedModelSerializer
 from utilities.datetime import local_now
 
@@ -178,7 +179,7 @@ class ScriptDetailSerializer(ScriptSerializer):
     def get_result(self, obj):
         # A job passed in by the run action takes precedence over the latest visible job
         if job := self.context.get('job') or self._get_latest_job(obj):
-            return JobSerializer(job, context={'request': self.context.get('request')}).data
+            return JobSerializer(job, context=get_nested_serializer_context(self.context)).data
         return None
 
 

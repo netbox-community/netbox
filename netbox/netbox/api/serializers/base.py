@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
-from rest_framework.fields import empty
+from rest_framework.fields import DateField, DateTimeField, TimeField, empty
 
 from netbox.api.fields import RelatedObjectCountField, merge_field_trees
 from utilities.api import get_related_object_by_attrs, parse_field_paths
@@ -157,6 +157,12 @@ class BaseModelSerializer(serializers.ModelSerializer):
                         _("Cannot select fields beneath {name}.").format(name=field_name)
                     )
                 field.select_fields(include=include, omit=omit)
+
+        # Return dates and times as native objects where requested, unless a field sets its own format
+        if self.context.get('native_values'):
+            for field in fields.values():
+                if isinstance(field, (DateField, DateTimeField, TimeField)) and not hasattr(field, 'format'):
+                    field.format = None
 
         return fields
 

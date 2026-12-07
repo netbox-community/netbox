@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from dcim.models import Site
 from ipam.models import ASN, RIR, ASNRange
-from netbox.api.fields import RelatedObjectCountField, SerializedPKRelatedField
+from netbox.api.fields import RelatedObjectCountField, SerializedPKRelatedField, get_nested_serializer_context
 from netbox.api.serializers import OrganizationalModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
 
@@ -93,7 +93,7 @@ class AvailableASNSerializer(serializers.Serializer):
 
     @cached_property
     def _rir_serializer(self):
-        return RIRSerializer(nested=True, context={'request': self.context['request']})
+        return RIRSerializer(nested=True, context=get_nested_serializer_context(self.context))
 
     def to_representation(self, asn):
         return {

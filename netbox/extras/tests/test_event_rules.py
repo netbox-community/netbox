@@ -13,6 +13,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 from requests import Session
 from rest_framework import status
@@ -189,6 +190,34 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
 
         # Evaluate the conditions (status='active')
         self.assertTrue(event_rule.eval_conditions(data))
+
+    def test_eventrule_conditions_default_representation(self):
+        """
+        Event data keeps the default representation of IP addresses (including those of nested objects) and of the
+        created timestamp: strings, as in the REST API, so conditions can compare them to strings.
+        """
+        event_rule = EventRule(
+            name='Event Rule 1',
+            event_types=[OBJECT_CREATED],
+            conditions={'attr': 'address', 'value': '192.0.2.1/24'},
+        )
+        ip_address = IPAddress.objects.create(address='192.0.2.1/24')
+        data = serialize_for_event(ip_address)
+        self.assertEqual(data['address'], '192.0.2.1/24')
+        self.assertTrue(event_rule.eval_conditions(data))
+
+        # Nested representations are converted too
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        device = create_test_device('Device 1', site=site)
+        interface = Interface.objects.create(device=device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        ip_address.assigned_object = interface
+        ip_address.save()
+        device.primary_ip4 = ip_address
+        device.save()
+        self.assertEqual(serialize_for_event(device)['primary_ip4']['address'], '192.0.2.1/24')
+
+        # So are dates and times
+        self.assertEqual(data['created'], timezone.localtime(ip_address.created).isoformat().replace('+00:00', 'Z'))
 
     def test_single_create_process_eventrule(self):
         """

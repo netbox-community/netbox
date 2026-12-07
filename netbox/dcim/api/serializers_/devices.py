@@ -12,7 +12,13 @@ from dcim.models import Device, DeviceBay, MACAddress, MACBlock, Module, Virtual
 from dcim.utils import get_module_bay_positions, resolve_module_placeholder
 from extras.api.serializers_.configtemplates import ConfigTemplateSerializer
 from ipam.api.serializers_.ip import IPAddressSerializer
-from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField, RelatedObjectsField
+from netbox.api.fields import (
+    ChoiceField,
+    ContentTypeField,
+    RelatedObjectCountField,
+    RelatedObjectsField,
+    get_nested_serializer_context,
+)
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -166,11 +172,11 @@ class DeviceSerializer(PrimaryModelSerializer):
 
     @cached_property
     def _parent_device_serializer(self):
-        return NestedDeviceSerializer(context={'request': self.context['request']})
+        return NestedDeviceSerializer(context=get_nested_serializer_context(self.context))
 
     @cached_property
     def _parent_bay_serializer(self):
-        return NestedDeviceBaySerializer(context={'request': self.context['request']})
+        return NestedDeviceBaySerializer(context=get_nested_serializer_context(self.context))
 
     @extend_schema_field(NestedDeviceSerializer(allow_null=True))
     def get_parent_device(self, obj):

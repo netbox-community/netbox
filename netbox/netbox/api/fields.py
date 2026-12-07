@@ -24,7 +24,19 @@ __all__ = (
     'RelatedObjectCountField',
     'RelatedObjectsField',
     'SerializedPKRelatedField',
+    'get_nested_serializer_context',
 )
+
+
+def get_nested_serializer_context(context):
+    """
+    Return the context for a serializer instantiated by another (e.g. in a method field), preserving the request and
+    any request for native values (see BaseModelSerializer).
+    """
+    nested_context = {'request': context.get('request')}
+    if 'native_values' in context:
+        nested_context['native_values'] = context['native_values']
+    return nested_context
 
 
 class FieldSelectionMixin:
@@ -40,7 +52,7 @@ class FieldSelectionMixin:
         self._omit = merge_field_trees(self._omit, omit)
 
     def _get_nested_serializer(self, serializer_class, **kwargs):
-        serializer = serializer_class(context={'request': self.context.get('request')}, **kwargs)
+        serializer = serializer_class(context=get_nested_serializer_context(self.context), **kwargs)
         if self._include or self._omit:
             serializer.select_fields(include=self._include, omit=self._omit)
         return serializer
@@ -161,6 +173,8 @@ class IPNetworkSerializer(serializers.Serializer):
     Representation of an IP network value (e.g. 192.0.2.0/24).
     """
     def to_representation(self, instance):
+        if self.context.get('native_values'):
+            return instance if isinstance(instance, IPNetwork) else IPNetwork(instance)
         return str(instance)
 
     def to_internal_value(self, value):

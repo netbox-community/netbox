@@ -80,6 +80,34 @@ class MyModelSerializer(NetBoxModelSerializer):
 
 An optional field can also be a writable field declared on the serializer, such as a `SerializedPKRelatedField` for a many-to-many field. It accepts input on every write, but is rendered only on request.
 
+#### Native Values
+
+!!! info "This feature was introduced in NetBox v4.8."
+
+Serializers represent IP addresses, prefixes, dates, and times as strings. Code which needs them as native Python objects can request this by setting `native_values` in the serializer's context:
+
+```python
+serializer = MyModelSerializer(instance, context={'request': request, 'native_values': True})
+```
+
+This affects the following fields:
+
+* IP addresses and prefixes (`ipam.api.field_serializers.IPAddressField` and `IPNetworkField`, and `netbox.api.fields.IPNetworkSerializer`) are netaddr `IPNetwork` objects.
+* Dates and times from `DateField`, `DateTimeField`, and `TimeField` fields on serializers which inherit from `NetBoxModelSerializer` or another of NetBox's base serializers are returned as the instance holds them, without formatting or parsing: normally as `date`, `datetime`, and `time` objects. A value assigned as a string (e.g. on an instance which hasn't been reloaded from the database) remains a string. Datetimes aren't converted to the configured time zone. A field which sets its own `format` keeps it. Dates and times within other fields, such as custom field data, are unaffected by this option.
+
+Nested serializers declared as fields receive the option automatically. A serializer which instantiates another itself (e.g. for a `SerializerMethodField`) should pass its context on with `get_nested_serializer_context()`:
+
+```python
+from netbox.api.fields import get_nested_serializer_context
+
+class MyModelSerializer(NetBoxModelSerializer):
+    site = serializers.SerializerMethodField()
+
+    def get_site(self, obj):
+        serializer = SiteSerializer(obj.site, nested=True, context=get_nested_serializer_context(self.context))
+        return serializer.data
+```
+
 ## Viewsets
 
 Just as in the user interface, a REST API view handles the business logic of displaying and interacting with NetBox objects. NetBox provides the `NetBoxModelViewSet` class, which extends DRF's built-in `ModelViewSet` to handle bulk operations and object validation.

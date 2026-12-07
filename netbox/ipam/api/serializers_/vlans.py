@@ -7,7 +7,13 @@ from dcim.api.serializers_.sites import SiteSerializer
 from ipam.choices import *
 from ipam.constants import VLANGROUP_SCOPE_TYPES
 from ipam.models import VLAN, VLANGroup, VLANTranslationPolicy, VLANTranslationRule
-from netbox.api.fields import ChoiceField, ContentTypeField, IntegerRangeSerializer, RelatedObjectCountField
+from netbox.api.fields import (
+    ChoiceField,
+    ContentTypeField,
+    IntegerRangeSerializer,
+    RelatedObjectCountField,
+    get_nested_serializer_context,
+)
 from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import NetBoxModelSerializer, OrganizationalModelSerializer, PrimaryModelSerializer
 from tenancy.api.serializers_.tenants import TenantSerializer
@@ -89,7 +95,7 @@ class AvailableVLANSerializer(serializers.Serializer):
 
     @cached_property
     def _group_serializer(self):
-        return VLANGroupSerializer(nested=True, context={'request': self.context['request']})
+        return VLANGroupSerializer(nested=True, context=get_nested_serializer_context(self.context))
 
     def to_representation(self, instance):
         return {
