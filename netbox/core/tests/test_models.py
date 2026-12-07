@@ -228,6 +228,59 @@ class DataSourceTestCase(TestCase):
         self.assertTrue(AutoSyncRecord.objects.filter(pk=autosync.pk, datafile=obsolete).exists())
         send.assert_not_called()
 
+    def test_sync_follows_symlinks(self):
+        """Symbolic links to files are synced by default, including those to files outside the source."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'secret.txt').write_text('secret\n')
+        (self.root / 'outside.txt').symlink_to(Path(outside.name) / 'secret.txt')
+        (self.root / 'inside.txt').symlink_to('a.txt')
+        (self.root / 'subdir').symlink_to(outside.name, target_is_directory=True)
+
+        self.datasource.sync()
+
+        self.assertEqual(
+            dict(self.datasource.datafiles.values_list('path', 'data')),
+            {'a.txt': b'new\n', 'b.txt': b'new\n', 'inside.txt': b'new\n', 'outside.txt': b'secret\n'},
+        )
+
+    @override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False)
+    def test_sync_ignores_symlinks(self):
+        """Symbolic links are skipped when DATA_SOURCE_FOLLOW_SYMLINKS is disabled, even those with missing targets."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'secret.txt').write_text('secret\n')
+        (self.root / 'outside.txt').symlink_to(Path(outside.name) / 'secret.txt')
+        (self.root / 'inside.txt').symlink_to('a.txt')
+        (self.root / 'dangling.txt').symlink_to('missing.txt')
+
+        self.datasource.sync()
+
+        self.assert_files_synced()
+
+    def test_sync_removes_symlinked_files(self):
+        """Files synced through symbolic links are removed once DATA_SOURCE_FOLLOW_SYMLINKS is disabled."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'c.txt').write_text('new\n')
+        (self.root / 'link.txt').symlink_to('a.txt')
+        (self.root / 'subdir').mkdir()
+        (self.root / 'subdir' / 'c.txt').write_text('new\n')
+        self.datasource.sync()
+        self.assertEqual(
+            set(self.datasource.datafiles.values_list('path', flat=True)),
+            {'a.txt', 'b.txt', 'link.txt', 'subdir/c.txt'},
+        )
+
+        # Replace the directory with a symbolic link to one holding the same file
+        (self.root / 'subdir' / 'c.txt').unlink()
+        (self.root / 'subdir').rmdir()
+        (self.root / 'subdir').symlink_to(outside.name, target_is_directory=True)
+        with override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False):
+            self.datasource.sync()
+
+        self.assert_files_synced()
+
     def test_sync_rolls_back_create_failure(self):
         """A sync that fails creating its new files keeps the synced files."""
         with patch.object(RestrictedQuerySet, 'bulk_create', side_effect=IntegrityError('Simulated bulk create error')):

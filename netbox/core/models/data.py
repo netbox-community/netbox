@@ -271,9 +271,15 @@ class DataSource(JobsMixin, PrimaryModel):
             logger.debug(f'Starting with {len(known_paths)} known files')
 
             # Check for any updated/deleted files
+            follow_symlinks = settings.DATA_SOURCE_FOLLOW_SYMLINKS
             updated_files = []
             deleted_file_ids = []
             for datafile in data_files:
+
+                # A file reached through a symbolic link is treated as removed when symlinks aren't followed
+                if not follow_symlinks and self._is_symlink(local_path, datafile.path):
+                    deleted_file_ids.append(datafile.pk)
+                    continue
 
                 try:
                     if datafile.refresh_from_disk(source_root=local_path):
@@ -355,17 +361,30 @@ class DataSource(JobsMixin, PrimaryModel):
         logger.debug(f"Walking {root}...")
         paths = set()
 
-        for path, dir_names, file_names in os.walk(root):
-            path = path.removeprefix(root).lstrip('/')  # Strip root path
+        follow_symlinks = settings.DATA_SOURCE_FOLLOW_SYMLINKS
+
+        # Symbolic links to directories are never descended into
+        for dir_path, dir_names, file_names in os.walk(root):
+            path = dir_path.removeprefix(root).lstrip('/')  # Strip root path
             if path.startswith('.'):
                 continue
             for file_name in file_names:
+                if not follow_symlinks and os.path.islink(os.path.join(dir_path, file_name)):
+                    continue
                 file_path = os.path.join(path, file_name)
                 if not self._ignore(file_path):
                     paths.add(file_path)
 
         logger.debug(f"Found {len(paths)} files")
         return paths
+
+    @staticmethod
+    def _is_symlink(root, path):
+        """
+        Return True if the file at the given path relative to root, or any directory between them, is a symbolic link.
+        """
+        file_path = os.path.join(os.path.realpath(root), path)
+        return os.path.realpath(file_path) != os.path.normpath(file_path)
 
     def _ignore(self, file_path):
         """
