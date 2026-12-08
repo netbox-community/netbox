@@ -6,13 +6,12 @@ from datetime import timedelta
 from django.db import DEFAULT_DB_ALIAS, connections, transaction
 from django.utils import timezone
 from django_pg_utils import advisory_lock
-from django_rq.queues import get_connection
 from redis.exceptions import RedisError, ResponseError
 
 from netbox.constants import RQ_QUEUE_DEFAULT
 from netbox.search.backends import search_backend
 from netbox.search.jobs import SearchCacheJob
-from utilities.rqworker import any_workers_for_queue
+from utilities.rqworker import any_workers_for_queue, get_rq_connection
 
 # This module is internal plumbing for the search signal handlers; nothing here
 # is part of the public/plugin API, so no symbols are exported via __all__.
@@ -436,7 +435,7 @@ def _warn_if_stale(staging, log):
 
 
 def _connection():
-    return get_connection(RQ_QUEUE_DEFAULT)
+    return get_rq_connection(RQ_QUEUE_DEFAULT)
 
 
 def _field(object_type_id, pk):

@@ -25,7 +25,7 @@ from extras.models import Notification
 from netbox.models.features import has_feature
 from utilities.json import JobLogDecoder
 from utilities.querysets import RestrictedQuerySet
-from utilities.rqworker import get_queue_for_model
+from utilities.rqworker import get_queue_for_model, get_rq_connection
 
 __all__ = (
     'Job',
@@ -344,7 +344,7 @@ class Job(models.Model):
         else:
             object_type = object_id = None
         rq_queue_name = queue_name if queue_name else get_queue_for_model(object_type.model if object_type else None)
-        queue = django_rq.get_queue(rq_queue_name)
+        queue = django_rq.get_queue(rq_queue_name, connection=get_rq_connection(rq_queue_name))
         status = JobStatusChoices.STATUS_SCHEDULED if schedule_at else JobStatusChoices.STATUS_PENDING
         job = Job(
             object_type=object_type,
