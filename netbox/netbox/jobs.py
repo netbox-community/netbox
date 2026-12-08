@@ -8,6 +8,7 @@ from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
@@ -24,7 +25,7 @@ from rq.timeouts import JobTimeoutException
 from core.choices import JobAccessChoices, JobIntervalChoices, JobStatusChoices
 from core.exceptions import JobFailed
 from core.models import Job, ObjectType
-from netbox.constants import ADVISORY_LOCK_KEYS
+from netbox.constants import ADVISORY_LOCK_KEYS, CORE_APPS
 from netbox.registry import registry
 from utilities.exceptions import AbortRequest
 from utilities.request import apply_request_processors
@@ -97,6 +98,17 @@ class JobRunner(ABC):
     @classproperty
     def name(cls):
         return getattr(cls.Meta, 'name', cls.__name__)
+
+    @classproperty
+    def source(cls):
+        if (source := getattr(cls.Meta, 'source', None)) is not None:
+            return source
+        if app_config := apps.get_containing_app_config(cls.__module__):
+            return 'netbox' if app_config.name in CORE_APPS else app_config.label
+        # The netbox package itself is not an installed Django application.
+        if cls.__module__.partition('.')[0] == 'netbox':
+            return 'netbox'
+        return ''
 
     @abstractmethod
     def run(self, *args, **kwargs):
@@ -201,6 +213,8 @@ class JobRunner(ABC):
                 access=job.access,
                 lifetime=job.lifetime,
                 parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
+                source=job.source,
+                is_system=job.is_system,
                 **kwargs,
             )
         except (ValidationError, ValueError) as e:
@@ -245,7 +259,13 @@ class JobRunner(ABC):
         access = kwargs.pop('access', None) or getattr(cls.Meta, 'access', JobAccessChoices.ACCESS_SHARED)
         # An explicit lifetime of None disables the runner's default
         lifetime = kwargs.pop('lifetime', getattr(cls.Meta, 'lifetime', None))
-        return Job.enqueue(cls.handle, name=name, access=access, lifetime=lifetime, *args, **kwargs)
+        source = kwargs.pop('source', None) or cls.source
+        is_system = kwargs.pop('is_system', None)
+        if is_system is None:
+            is_system = cls in registry['system_jobs']
+        return Job.enqueue(
+            cls.handle, name=name, access=access, lifetime=lifetime, source=source, is_system=is_system, *args, **kwargs
+        )
 
     @classmethod
     @advisory_lock(ADVISORY_LOCK_KEYS['job-schedules'])

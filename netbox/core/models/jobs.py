@@ -58,6 +58,18 @@ class Job(models.Model):
         verbose_name=_('name'),
         max_length=200
     )
+    source = models.CharField(
+        verbose_name=_('source'),
+        max_length=100,
+        blank=True,
+        help_text=_('Application providing the job (blank if unknown)')
+    )
+    is_system = models.BooleanField(
+        verbose_name=_('system job'),
+        blank=True,
+        null=True,
+        help_text=_('Whether the job runner is registered as a system job (null if unknown)')
+    )
     created = models.DateTimeField(
         verbose_name=_('created'),
         auto_now_add=True
@@ -181,6 +193,7 @@ class Job(models.Model):
             models.Index(fields=('-created',)),  # Default ordering
             models.Index(fields=('object_type', 'object_id')),
             models.Index(fields=('expires',)),
+            models.Index(fields=('source',)),
         )
         verbose_name = _('job')
         verbose_name_plural = _('jobs')
@@ -374,6 +387,8 @@ class Job(models.Model):
             access=None,
             lifetime=None,
             parent=None,
+            source='',
+            is_system=None,
             **kwargs
     ):
         """
@@ -392,6 +407,8 @@ class Job(models.Model):
             access: The job's access class (requester, object, or shared; defaults to shared)
             lifetime: Time to retain the job after it finishes (in minutes; optional)
             parent: The Job which is enqueuing this job (optional)
+            source: Application providing the job (blank if unknown)
+            is_system: Whether the runner is registered as a system job (None if unknown)
         """
         if schedule_at and immediate:
             raise ValueError(_("enqueue() cannot be called with values for both schedule_at and immediate."))
@@ -412,6 +429,8 @@ class Job(models.Model):
             object_type=object_type,
             object_id=object_id,
             name=name,
+            source=source or '',
+            is_system=is_system,
             status=status,
             scheduled=schedule_at,
             interval=interval,

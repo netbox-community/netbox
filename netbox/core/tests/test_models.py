@@ -538,6 +538,34 @@ class JobTestCase(TestCase):
         self.assertEqual(received['foo'], 'bar')
         self.assertNotIn('parent', received)
 
+    def test_enqueue_with_classification(self):
+        """
+        A job enqueued with a source and a system classification records both, and passes neither to its callable.
+        """
+        received = {}
+
+        def func(**kwargs):
+            received.update(kwargs)
+
+        job = Job.enqueue(func, name='Plugin Job', source='removed_plugin', is_system=False, immediate=True, foo='bar')
+
+        job.refresh_from_db()
+        self.assertEqual(job.source, 'removed_plugin')
+        self.assertIs(job.is_system, False)
+        self.assertEqual(received['foo'], 'bar')
+        self.assertNotIn('source', received)
+        self.assertNotIn('is_system', received)
+
+    def test_enqueue_without_classification(self):
+        """
+        A job enqueued without a source or a system classification records both as unknown.
+        """
+        job = Job.enqueue(lambda **kwargs: None, name='Unclassified Job', source=None, immediate=True)
+
+        job.refresh_from_db()
+        self.assertEqual(job.source, '')
+        self.assertIsNone(job.is_system)
+
     @patch('core.models.jobs.django_rq.get_queue')
     def test_delete_parent_retains_children(self, mock_get_queue):
         """

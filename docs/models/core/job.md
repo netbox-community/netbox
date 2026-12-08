@@ -4,13 +4,25 @@ The Job model is used to schedule and record the execution of [background tasks]
 
 ## Fields
 
+### Object Type
+
+The type of object (model) associated with this job.
+
 ### Name
 
 The name or other identifier of the NetBox object with which the job is associated.
 
-## Object Type
+### Source
 
-The type of object (model) associated with this job.
+!!! info "This field was introduced in NetBox v4.8."
+
+The application which provides the job: `netbox` for a built-in job, or the plugin's application label (for example, `netbox_scripts`). It is recorded when the job is enqueued, and is retained if the plugin is later removed. It is empty if the source is unknown.
+
+### System Job
+
+!!! info "This field was introduced in NetBox v4.8."
+
+Whether the job is classified as a [system job](../../plugins/development/background-jobs.md#system-jobs). This is independent of its source and assigned object. The value is unknown when no classification was recorded, including for jobs created before NetBox v4.8.
 
 ### Created
 

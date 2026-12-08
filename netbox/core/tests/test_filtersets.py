@@ -311,7 +311,7 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
 
         jobs = (
             Job(
-                name='Job 1', job_id=uuid.uuid4(), user=users[0],
+                name='Job 1', source='netbox', is_system=True, job_id=uuid.uuid4(), user=users[0],
                 notifications=JobNotificationChoices.NOTIFICATION_ALWAYS,
                 execution_time=timedelta(seconds=30),
                 access=JobAccessChoices.ACCESS_REQUESTER,
@@ -319,7 +319,7 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
                 expires=datetime(2026, 1, 1, tzinfo=UTC),
             ),
             Job(
-                name='Job 2', job_id=uuid.uuid4(), user=users[0],
+                name='Job 2', source='removed_plugin', is_system=False, job_id=uuid.uuid4(), user=users[0],
                 notifications=JobNotificationChoices.NOTIFICATION_ALWAYS,
                 execution_time=timedelta(seconds=60),
                 access=JobAccessChoices.ACCESS_OBJECT,
@@ -327,7 +327,7 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
                 expires=datetime(2026, 1, 2, tzinfo=UTC),
             ),
             Job(
-                name='Job 3', job_id=uuid.uuid4(), user=users[1],
+                name='Job 3', source='removed_plugin', is_system=True, job_id=uuid.uuid4(), user=users[1],
                 notifications=JobNotificationChoices.NOTIFICATION_ON_FAILURE,
                 execution_time=timedelta(seconds=120),
             ),
@@ -392,6 +392,24 @@ class JobTestCase(TestCase, BaseFilterSetTestMixin):
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
         params = {'execution_time__lte': timedelta(seconds=60)}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_source(self):
+        """Filter Jobs by source."""
+        params = {'source': ['netbox', 'removed_plugin']}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 3)
+        params = {'source__n': ['netbox']}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 3)
+        params = {'source__empty': True}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+
+    def test_is_system(self):
+        """Filter Jobs by system classification, retaining unclassified Jobs when excluding system jobs."""
+        params = {'is_system': True}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+        params = {'is_system': False}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+        params = {'source': ['removed_plugin'], 'is_system': False}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
 
 
 class ObjectTypeTestCase(TestCase, BaseFilterSetTestMixin):

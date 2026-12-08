@@ -39,6 +39,13 @@ You can schedule the background job from within your code (e.g. from a model's `
 
 This is the human-friendly names of your background job. If omitted, the class name will be used.
 
+#### `source`
+
+The [source](../../models/core/job.md#source) recorded on jobs created by this runner. If omitted, this is the label of the application containing the runner's module, or `netbox` for a built-in runner. If the source cannot be determined, it is left empty. The default may be overridden for an individual job by passing `source` to `enqueue()`. Recurring jobs retain known source and [system job](#system-jobs) values. Unknown values are resolved when the next run is enqueued.
+
+!!! note
+    The `source` and `is_system` arguments of `enqueue()` are recorded on the job, and are not passed to `run()`. Both are available as attributes of `self.job`.
+
 #### `access`
 
 The default [access class](../../models/core/job.md#access) for jobs created by this runner, which determines which users may access them in addition to the permissions assigned for jobs. Choices are defined in `core.choices.JobAccessChoices`:
@@ -52,7 +59,7 @@ The default [access class](../../models/core/job.md#access) for jobs created by 
 A job with the `object` access class must be assigned to an object: calling `enqueue()` without an `instance` raises a `ValueError`. The default may be overridden for an individual job by passing `access` to `enqueue()`.
 
 !!! warning
-    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access` or `lifetime`: they fall back to `shared` and no lifetime, respectively. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare them again.
+    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access`, `lifetime` or `source`: they fall back to `shared`, no lifetime and the application containing the subclass's module, respectively. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare them again.
 
 ```python
 from core.choices import JobAccessChoices
@@ -182,6 +189,8 @@ def my_test_job_result_url(job):
 ### System Jobs
 
 Some plugins may implement background jobs that are decoupled from the request/response cycle. Typical use cases would be housekeeping tasks or synchronization jobs. These can be registered as _system jobs_ using the `system_job()` decorator. The job interval must be passed as an integer (in minutes) when registering a system job. System jobs are scheduled automatically when the RQ worker (`manage.py rqworker`) is run.
+
+By default, jobs created by a registered runner are marked as [system jobs](../../models/core/job.md#system-job), whatever their source or assigned object. A subclass of a registered runner is not marked unless it is registered too. A job created by calling `Job.enqueue()` directly has no source or classification unless they are passed to it.
 
 #### Example
 

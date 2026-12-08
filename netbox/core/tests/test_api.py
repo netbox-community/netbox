@@ -331,6 +331,8 @@ class JobTestCase(
             [
                 Job(
                     name='Job 1',
+                    source='removed_plugin',
+                    is_system=False,
                     object_type=ct,
                     object_id=datasource.pk,
                     status='pending',
@@ -339,6 +341,8 @@ class JobTestCase(
                 ),
                 Job(
                     name='Job 2',
+                    source='netbox',
+                    is_system=True,
                     object_type=ct,
                     object_id=datasource.pk,
                     status='running',
@@ -424,6 +428,27 @@ class JobTestCase(
         # Serialized without the viewset's annotation (e.g. as a script's result), the count is queried
         data = JobSerializer(parent, context={'request': response.wsgi_request}).data
         self.assertEqual(data['child_count'], 2)
+
+    def test_source_and_is_system(self):
+        """Jobs expose their source and system classification, and can be filtered by both."""
+        self.add_permissions('core.view_job')
+        url = reverse('core-api:job-list')
+
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        jobs = {job['name']: (job['source'], job['is_system']) for job in response.data['results']}
+        self.assertEqual(jobs, {
+            'Job 1': ('removed_plugin', False),
+            'Job 2': ('netbox', True),
+            'Job 3': ('', None),
+        })
+
+        response = self.client.get(f'{url}?source=netbox&source=removed_plugin', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1', 'Job 2'})
+        response = self.client.get(f'{url}?is_system=false', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1', 'Job 3'})
+        response = self.client.get(f'{url}?source=removed_plugin&is_system=false', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1'})
 
     def test_list_objects_reuse_object_serializer(self):
         """Jobs share one nested serializer per object type per request."""
