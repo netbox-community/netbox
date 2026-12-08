@@ -1231,6 +1231,7 @@ class ConfigTemplateTestCase(
             'template_code': TEMPLATE_CODE,
             'environment_params': ENVIRONMENT_PARAMS,
             'file_name': 'config_x',
+            'restricted': True,
         }
 
         cls.csv_update_data = (
@@ -1246,6 +1247,7 @@ class ConfigTemplateTestCase(
             'file_name': 'output',
             'file_extension': 'html',
             'as_attachment': True,
+            'restricted': True,
         }
 
     def test_content_is_not_cacheable(self):

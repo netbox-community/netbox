@@ -127,15 +127,19 @@ The returned dict is merged into the template context, so `my_plugin` becomes av
 
 Devices and virtual machines provide two methods for rendering their configuration outside of a web request, for example from a background job, a custom script, or a management command. For the same template and extra context, these produce the same output as the "Render Config" tab in the UI and the `render-config` REST API endpoint.
 
-### `render_config(config_template=None, extra_context=None)`
+### `render_config(config_template=None, extra_context=None, user=None)`
 
 Renders and returns the object's configuration as text. If `config_template` is not given, the template is resolved from the object, its role, or its platform (in that order). Returns `None` if no template applies. Rendering errors are raised to the caller.
 
+When config templates are rendered in [restricted mode](../../features/configuration-rendering.md#restricted-rendering), the template runs on behalf of `user`, which is required (calling `render_config()` without it raises a `ValueError`): related objects and `query()` results are limited to those the user is permitted to view. Objects, querysets, and related managers passed in `extra_context` (including in lists and dictionaries) are represented in the same way as the rendered object and its related objects. A sliced queryset (e.g. `device.interfaces.all()[:5]`) takes the same slice of the objects the user is permitted to view. IP addresses, dates and times are passed as they are, and other values are converted to plain data.
+
 ```python
 from dcim.models import Device
+from users.models import User
 
 device = Device.objects.get(name='router1')
-config = device.render_config(extra_context={'deploy_id': 42})
+user = User.objects.get(username='automation')
+config = device.render_config(extra_context={'deploy_id': 42}, user=user)
 ```
 
 !!! tip "Rendering many objects"
@@ -148,13 +152,16 @@ config = device.render_config(extra_context={'deploy_id': 42})
         .annotate_config_context_data(only_invalidated=True)
     )
 
+    user = User.objects.get(username='automation')
     for device in devices:
-        config = device.render_config()
+        config = device.render_config(user=user)
     ```
+
+    In restricted mode, each object is also loaded and serialized to its REST API representation for the template, which preloading doesn't avoid.
 
 ### `get_render_context(extra_context=None)`
 
 Returns the context used to render the object's config template: its [config context](../../features/context-data.md) data, then any extra context, then the object itself under its model name (`device` or `virtualmachine`). The object always takes precedence, so extra context can't replace it.
 
 !!! note "Permissions"
-    Neither method checks permissions. If you render a configuration on behalf of a user, confirm that the user has the `render_config` and `view` permissions for the object, as the UI and REST API do. If you pass a `config_template` the user selected, also confirm that they have `view` permission for that template.
+    Neither method checks permissions on the object being rendered, even in restricted mode. If you render a configuration on behalf of a user, confirm that the user has the `render_config` and `view` permissions for the object, as the UI and REST API do. If you pass a `config_template` the user selected, also confirm that they have `view` permission for that template. Likewise, confirm that the user has `view` permission for any objects you pass in `extra_context`. In restricted mode, querysets are limited to the objects the user may view, but individual objects aren't checked.

@@ -1435,6 +1435,7 @@ class ConfigTemplateTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
                 file_name='baz',
                 file_extension='baz',
                 as_attachment=False,
+                restricted=True,
                 data_file=data_files[2],
             ),
         )
@@ -1462,6 +1463,12 @@ class ConfigTemplateTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
 
     def test_file_extension(self):
         params = {'file_extension': ['foo', 'bar']}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_restricted(self):
+        params = {'restricted': True}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'restricted': False}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
     def test_as_attachment(self):

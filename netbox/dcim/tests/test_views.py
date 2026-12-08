@@ -3426,6 +3426,49 @@ class DeviceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.remove_permissions('dcim.view_device')
         self.assertHttpStatus(self.client.get(url), 403)
 
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_device_renderconfig_restricted(self):
+        device = Device.objects.first()
+        device.config_template = ConfigTemplate.objects.create(
+            name='Test Config Template',
+            template_code='Config for device {{ device.name }} at {{ device.site.slug }}'
+        )
+        device.save()
+        self.add_permissions('dcim.view_device', 'dcim.render_config_device', 'dcim.view_site')
+        response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))
+        self.assertHttpStatus(response, 200)
+        self.assertIn(f'Config for device {device.name} at {device.site.slug}', response.content.decode())
+
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_device_renderconfig_restricted_context_data(self):
+        """
+        In restricted mode, the context data panel shows the context the template receives.
+        """
+        device = Device.objects.first()
+        device.config_template = ConfigTemplate.objects.create(
+            name='Test Config Template',
+            template_code='{{ device.site.time_zone }}'
+        )
+        device.local_context_data = {'ntp': ['192.0.2.1']}
+        device.save()
+        self.add_permissions('dcim.view_device', 'dcim.render_config_device', 'dcim.view_site')
+        response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))
+        self.assertHttpStatus(response, 200)
+
+        context_data = response.context['context_data']
+        self.assertEqual(context_data['ntp'], ['192.0.2.1'])
+        self.assertEqual(context_data['device']['name'], device.name)
+        self.assertEqual(context_data['device']['status']['value'], device.status)
+        # The site is shown in its brief form, although the template fetched its full representation
+        self.assertEqual(context_data['device']['site']['slug'], device.site.slug)
+        self.assertNotIn('time_zone', context_data['device']['site'])
+        self.assertNotIn('&lt;Device', response.content.decode())
+
+        # In legacy mode, the panel shows the device instance
+        with override_settings(TEMPLATE_RENDERING='legacy'):
+            response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))
+        self.assertEqual(response.context['context_data']['device'], device)
+
     def test_device_renderconfig_matches_model(self):
         """
         The rendered config exported from the UI matches the output of Device.render_config().

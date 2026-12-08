@@ -484,6 +484,7 @@ class ConfigTemplatePanel(panels.ObjectAttributesPanel):
     file_extension = attrs.TextAttr('file_extension')
     as_attachment = attrs.BooleanAttr('as_attachment', label=_('Attachment'))
     debug = attrs.BooleanAttr('debug')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
     data_source = attrs.RelatedObjectAttr('data_source', linkify=True)
     data_file = attrs.TemplatedAttr(
         'data_path',

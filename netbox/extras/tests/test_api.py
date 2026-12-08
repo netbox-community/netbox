@@ -2080,10 +2080,12 @@ class ConfigTemplateTestCase(APIViewTestCases.APIViewTestCase):
         {
             'name': 'Config Template 6',
             'template_code': 'Baz: {{ baz }}',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'data_source': 99999,
@@ -2151,6 +2153,18 @@ class ConfigTemplateTestCase(APIViewTestCases.APIViewTestCase):
         response = self.client.post(url, {'foo': 'bar'}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data['content'], 'Foo: bar')
+
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_render_restricted(self):
+        configtemplate = ConfigTemplate.objects.first()
+        configtemplate.template_code = 'Foo: {{ foo.upper() }} {{ query("extras.configtemplate").count() }}'
+        configtemplate.save()
+
+        self.add_permissions('extras.render_configtemplate', 'extras.view_configtemplate')
+        url = reverse('extras-api:configtemplate-render', kwargs={'pk': configtemplate.pk})
+        response = self.client.post(url, {'foo': 'bar'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['content'], f'Foo: BAR {ConfigTemplate.objects.count()}')
 
     def test_render_without_permission(self):
         configtemplate = ConfigTemplate.objects.first()

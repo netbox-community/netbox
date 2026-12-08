@@ -14,13 +14,14 @@ from django.utils.translation import gettext_lazy as _
 from jinja2.exceptions import TemplateError
 from jsonschema.exceptions import ValidationError as JSONValidationError
 
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, RestrictedRenderingMixin
 from extras.querysets import ConfigContextQuerySet
 from netbox.models import ChangeLoggedModel, PrimaryModel
 from netbox.models.features import CloningMixin, CustomLinksMixin, ExportTemplatesMixin, SyncedDataMixin, TagsMixin
 from netbox.models.mixins import OwnerMixin
 from utilities.data import deepmerge
 from utilities.jsonschema import validate_schema
+from utilities.template_objects import to_template_data
 
 __all__ = (
     'ConfigContext',
@@ -427,6 +428,7 @@ class ConfigContextModel(models.Model):
 #
 
 class ConfigTemplate(
+    RestrictedRenderingMixin,
     RenderTemplateMixin,
     SyncedDataMixin,
     CustomLinksMixin,
@@ -452,6 +454,8 @@ class ConfigTemplate(
         )
     )
 
+    template_rendering_feature = 'config_templates'
+
     class Meta:
         ordering = ('name',)
         indexes = (
@@ -473,13 +477,22 @@ class ConfigTemplate(
         self.template_code = self.validate_synced_value('template_code', self.data_file.data_as_string)
     sync_data.alters_data = True
 
-    def get_environment_params(self):
+    def get_restricted_context(self, state, context=None, queryset=None):
+        """
+        In restricted mode, objects in the context (e.g. the device being rendered) are represented by TemplateObjects,
+        and everything else (e.g. config context data) by plain data. The caller is responsible for ensuring that the
+        user is permitted to view the objects.
+        """
+        context = to_template_data(context or {}, state)
+        return super().get_restricted_context(state, context=context, queryset=queryset)
+
+    def get_environment_params(self, restricted=False):
         """
         Config templates render plain text (network configs, scripts), not HTML. Force
         autoescape off so environment_params cannot enable it and create a latent XSS sink
         if output is ever rendered in an HTML context.
         """
-        params = super().get_environment_params()
+        params = super().get_environment_params(restricted=restricted)
         params['autoescape'] = False
         return params
 

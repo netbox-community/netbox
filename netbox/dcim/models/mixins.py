@@ -74,15 +74,21 @@ class RenderConfigMixin(models.Model):
         context[self._meta.model_name] = self
         return context
 
-    def render_config(self, config_template=None, extra_context=None):
+    def render_config(self, config_template=None, extra_context=None, user=None):
         """
         Render this object's configuration using the given ConfigTemplate, or the one resolved by
-        get_config_template(). Returns None if no template applies; rendering errors propagate to the caller.
+        get_config_template(). Returns None if no template applies; rendering errors propagate to the caller. In
+        restricted mode, rendering runs on behalf of the given user, which is required.
         """
         config_template = config_template or self.get_config_template()
         if config_template is None:
             return None
-        return config_template.render(context=self.get_render_context(extra_context))
+        if user is None and config_template.uses_restricted_rendering():
+            raise ValueError(
+                f"Config template {config_template} renders in restricted mode, which requires a user. Pass the user "
+                f"on whose behalf to render the configuration, e.g. render_config(user=user)."
+            )
+        return config_template.render(context=self.get_render_context(extra_context), user=user)
 
 
 class CachedScopeMixin(models.Model):

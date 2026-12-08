@@ -440,7 +440,7 @@ TEMPLATE_RENDERING = {
 
 | Feature | Key | Supports `restricted` |
 |---|---|---|
-| Config templates | `config_templates` | No |
+| Config templates | `config_templates` | Yes |
 | Custom links | `custom_links` | Yes |
 | Export templates | `export_templates` | Yes |
 | Webhooks | `webhooks` | Yes |

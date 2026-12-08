@@ -903,7 +903,7 @@ class ConfigTemplateFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
         model = ConfigTemplate
         fields = (
             'id', 'name', 'description', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'debug',
-            'auto_sync_enabled', 'data_synced'
+            'restricted', 'auto_sync_enabled', 'data_synced'
         )
 
     def search(self, queryset, name, value):
