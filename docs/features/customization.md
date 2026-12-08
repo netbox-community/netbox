@@ -69,6 +69,9 @@ An export template doesn't have to render CSV data: Its output can be in any cha
 
 To learn more about this feature, check out the [export template documentation](../customization/export-templates.md).
 
+!!! warning "Deprecation Warning"
+    The `queryset` variable and the model classes available in export templates have been deprecated as of NetBox v4.8.0. See the [export template documentation](../customization/export-templates.md) for details.
+
 ## Reports
 
 NetBox administrators can install custom Python scripts, known as _reports_, which run within NetBox and can be executed and analyzed within the NetBox UI. Reports are a great way to evaluate NetBox objects against a set of arbitrary rules. For example, you could write a report to check that every router has a loopback interface with an IP address assigned, or that every site has a minimum set of VLANs defined.
