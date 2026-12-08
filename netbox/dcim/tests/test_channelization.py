@@ -33,7 +33,7 @@ from dcim.svg.cables import Connector
 from dcim.tests.utils import BaseCablePathTestCase
 from dcim.utils import create_cablepaths, object_to_path_node
 from users.constants import TOKEN_PREFIX
-from users.models import Token, User
+from users.models import ObjectPermission, Token, User
 from utilities.ordering import naturalize_interface
 from utilities.testing import TestCase as ViewTestCase
 
@@ -1886,6 +1886,40 @@ class ChannelizedInterfaceViewTestCase(ViewTestCase):
         response = self.client.get(url)
         self.assertEqual(list(response.context['related_paths']), channel_paths)
         self.assertEqual(response.context['path'], channel_paths[0])
+
+    def test_channel_paths_respect_view_permission(self):
+        # Replace the unconstrained permission with one which excludes the last two channels
+        ObjectPermission.objects.filter(users=self.user).delete()
+        self.add_permissions('dcim.view_cable', 'dcim.view_device')
+        hidden = self.channels[2:]
+        obj_perm = ObjectPermission.objects.create(
+            name='Visible interfaces',
+            actions=['view'],
+            constraints={'id__in': [
+                i.pk for i in (self.parent, *self.channels[:2], *self.far)
+            ]},
+        )
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ContentType.objects.get_for_model(Interface))
+
+        response = self.client.get(self.parent.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        for channel in self.channels[:2]:
+            self.assertContains(response, reverse('dcim:interface_trace', kwargs={'pk': channel.pk}))
+        for channel in hidden:
+            self.assertNotContains(response, reverse('dcim:interface_trace', kwargs={'pk': channel.pk}))
+
+        response = self.client.get(reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk}))
+        self.assertHttpStatus(response, 200)
+        visible_paths = [Interface.objects.get(pk=channel.pk).path for channel in self.channels[:2]]
+        self.assertEqual(list(response.context['related_paths']), visible_paths)
+
+        # A hidden channel's path must not be selectable
+        hidden_path = Interface.objects.get(pk=hidden[0].pk).path
+        response = self.client.get(
+            reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk}), {'cablepath_id': hidden_path.pk}
+        )
+        self.assertEqual(response.context['path'], visible_paths[0])
 
     def test_trace_ignores_invalid_cablepath_id(self):
         url = reverse('dcim:interface_trace', kwargs={'pk': self.parent.pk})

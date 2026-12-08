@@ -199,8 +199,10 @@ class PathTraceView(generic.ObjectView):
         # Otherwise, find all CablePaths which traverse the specified object
         else:
             if is_channelized:
+                # Each channel is the sole origin of its path, so ordering by channel yields no duplicates
+                channels = instance.child_interfaces.restrict(request.user, 'view').filter(channel_id__isnull=False)
                 related_paths = CablePath.objects.filter(
-                    pk__in=instance.child_interfaces.filter(channel_id__isnull=False).values('_path')
+                    pk__in=channels.values('_path')
                 ).order_by('interface__channel_id')
             else:
                 related_paths = CablePath.objects.filter(_nodes__contains=instance)

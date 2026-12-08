@@ -632,7 +632,7 @@ class InterfaceConnectionPanel(panels.ObjectPanel):
         obj = ctx['object']
         # A channelized interface has no path of its own; each channel subinterface carries one instead
         if obj is not None and obj.channels:
-            ctx['channel_interfaces'] = obj.child_interfaces.filter(
+            ctx['channel_interfaces'] = obj.child_interfaces.restrict(ctx['request'].user, 'view').filter(
                 channel_id__isnull=False
             ).select_related('_path').order_by('channel_id')
         return ctx
