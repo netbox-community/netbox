@@ -11,6 +11,11 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField(
+            model_name='configtemplate',
+            name='restricted',
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
             model_name='customlink',
             name='restricted',
             field=models.BooleanField(default=False),

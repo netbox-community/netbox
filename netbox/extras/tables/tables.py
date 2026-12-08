@@ -744,6 +744,10 @@ class ConfigTemplateTable(NetBoxTable):
         verbose_name=_('Debug'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -776,7 +780,7 @@ class ConfigTemplateTable(NetBoxTable):
         model = ConfigTemplate
         fields = (
             'pk', 'id', 'name', 'description', 'data_source', 'data_file', 'data_synced', 'as_attachment', 'debug',
-            'mime_type', 'file_name', 'file_extension', 'role_count', 'platform_count', 'device_count',
+            'restricted', 'mime_type', 'file_name', 'file_extension', 'role_count', 'platform_count', 'device_count',
             'vm_count', 'created', 'last_updated', 'tags',
         )
         default_columns = (

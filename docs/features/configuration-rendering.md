@@ -39,11 +39,43 @@ When rendered for a specific NetBox device, the template's `device` variable wil
 
 ### Context Data
 
-The object for which the configuration is being rendered is made available as template context as `device` or `virtualmachine` for devices and virtual machines, respectively. Additionally, NetBox model classes can be accessed by the app or plugin in which they reside. For example:
+The object for which the configuration is being rendered is made available as template context as `device` or `virtualmachine` for devices and virtual machines, respectively. The object's [config context](./context-data.md) data is merged into the top level of the context, along with any data passed when rendering through the REST API.
+
+#### Legacy Rendering
+
+By default, `device` and `virtualmachine` are live object instances, and NetBox model classes can be accessed by the app or plugin in which they reside. For example:
 
 ```
 There are {{ dcim.Site.objects.count() }} sites.
 ```
+
+#### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, or a template has restricted rendering enabled, templates are rendered in a restricted environment which permits access only to plain data, IP addresses, and dates and times:
+
+* `device` and `virtualmachine` hold the object's REST API representation. Related objects and reverse relations (e.g. `device.interfaces`) are fetched as they're accessed, limited to those the requesting user is permitted to view.
+* A choice field (e.g. `device.status`) renders as its value and is equal to it (e.g. `device.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods need `.value` (e.g. `device.status.value.startswith('pl')`). Sorting and grouping use its value. A list of related objects (e.g. `device.tags`) provides `all()`, `count()`, and `first()`.
+* Config context data and REST API request data are unchanged.
+* Model classes aren't available. Use the [`query()`](../configuration/system.md#fetching-objects-with-query) function instead, which returns the objects matching the given REST API filters, limited to those the user is permitted to view. For example:
+
+```
+There are {{ query('dcim.site').count() }} sites.
+```
+
+Each variable provided by a plugin is included only if its value can be serialized to JSON, and a stored `finalize` environment parameter is ignored. The "Context Data" panel on an object's Render Config tab shows the context in this form, with related objects in their brief representation. Common changes needed when migrating a template:
+
+| Legacy                                   | Restricted                                        |
+|------------------------------------------|---------------------------------------------------|
+| `{% for i in device.interfaces.all() %}` | Unchanged (or `{% for i in device.interfaces %}`) |
+| `{{ device.cf.foo }}`                    | `{{ device.custom_fields.foo }}`                  |
+| `{{ device.get_status_display() }}`      | `{{ device.status.label }}`                       |
+| `{{ device.interfaces.all()[0].name }}`  | `{{ device.interfaces.first().name }}`            |
+| `{{ dcim.Site.objects.count() }}`        | `{{ query('dcim.site').count() }}`                |
+
+Some IPAM methods, such as `prefix.get_first_available_ip()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
+
+!!! warning "Permissions of the rendering user"
+    In restricted mode, objects which the rendering user isn't permitted to view are left out of the rendered configuration without an error. For example, an interface's IP addresses which the user can't view are omitted, and the configuration renders as though they weren't assigned. Ensure that every user who renders configurations, including the accounts behind API tokens used by automation, can view all of the objects the template reads.
 
 ## Rendering Templates
 

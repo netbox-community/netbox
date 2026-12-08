@@ -3422,6 +3422,30 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data['content'], f'Config for device {device.name}')
 
+    @override_settings(TEMPLATE_RENDERING={'config_templates': 'restricted'})
+    def test_render_config_restricted(self):
+        configtemplate = ConfigTemplate.objects.create(
+            name='Config Template 1',
+            template_code='{{ device.name }} {{ device.site.slug }} {{ extra }}'
+        )
+        device = Device.objects.first()
+        device.config_template = configtemplate
+        device.save()
+
+        self.add_permissions('dcim.render_config_device', 'dcim.view_device', 'dcim.view_site')
+        url = reverse('dcim-api:device-render-config', kwargs={'pk': device.pk})
+        response = self.client.post(url, {'extra': 'abc'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['content'], f'{device.name} {device.site.slug} abc')
+
+        # The template sees only the objects the user is permitted to view
+        self.assertTrue(Manufacturer.objects.exists())
+        configtemplate.template_code = '{{ query("dcim.device").count() }} {{ query("dcim.manufacturer").count() }}'
+        configtemplate.save()
+        response = self.client.post(url, {}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['content'], f'{Device.objects.count()} 0')
+
     def test_render_config_matches_model(self):
         """
         The rendered config returned by the REST API matches the output of Device.render_config().

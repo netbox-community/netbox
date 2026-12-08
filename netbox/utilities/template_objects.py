@@ -11,8 +11,10 @@ from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
+from django.db import models
 from django.db.models import prefetch_related_objects
 from django.db.models.fields.related_descriptors import ManyToManyDescriptor, ReverseManyToOneDescriptor
+from django.db.models.query import ModelIterable
 from django.utils import timezone
 from django.utils.datastructures import MultiValueDict
 from jinja2.exceptions import TemplateRuntimeError
@@ -48,6 +50,7 @@ __all__ = (
     'TemplateObjectList',
     'get_missing_field_hint',
     'get_query_function',
+    'get_template_context_data',
     'get_template_object',
     'get_template_objects',
     'template_json_default',
@@ -103,11 +106,17 @@ def get_template_object(instance, state):
 def get_template_objects(queryset, state):
     """
     Return a lazy TemplateObjectList representing the objects in the given queryset which the rendering user is
-    permitted to view.
+    permitted to view. A sliced queryset is represented by the same slice of those objects.
     """
     _check_state(state)
     if _get_serializer_class(queryset.model) is None or not hasattr(queryset, 'restrict'):
         raise ValueError(f"{queryset.model._meta.label} does not support restricted rendering.")
+    if queryset.query.is_sliced:
+        # A sliced queryset (e.g. interfaces[:5]) can't be restricted, so take the same slice of the permitted objects
+        start, stop = queryset.query.low_mark, queryset.query.high_mark
+        queryset = queryset.all()
+        queryset.query.clear_limits()
+        return TemplateObjectList(queryset, state)[start:stop]
     return TemplateObjectList(queryset, state)
 
 
@@ -122,6 +131,22 @@ def get_query_function(state):
         return _query(state, model, ordering, limit, filters)
 
     return query
+
+
+def get_template_context_data(value):
+    """
+    Return a copy of a restricted rendering context for display, with each TemplateObject replaced by its full
+    representation and each TemplateObjectList by its description.
+    """
+    if isinstance(value, TemplateObject):
+        return deepcopy(value._get_full_data())
+    if isinstance(value, TemplateObjectList):
+        return repr(value)
+    if isinstance(value, dict):
+        return {key: get_template_context_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [get_template_context_data(item) for item in value]
+    return value
 
 
 def get_missing_field_hint(obj, name):
@@ -1060,17 +1085,29 @@ def _load_objects(model, pks, state, cache=False, batches=None):
     return objects
 
 
-def to_template_data(value):
+def to_template_data(value, state=None):
     """
     Convert a value for restricted rendering to plain dicts, lists, strings, numbers, booleans, and None, keeping IP
-    addresses, dates and times as they are.
+    addresses, dates and times as they are. Given a render state, model instances are represented by TemplateObjects,
+    and querysets and related managers by TemplateObjectLists. A values queryset (e.g. values_list()) is represented by
+    its values.
     """
     if isinstance(value, (TemplateObject, TemplateObjectList)):
         return value
+    if state is not None:
+        if isinstance(value, models.Model):
+            return get_template_object(value, state)
+        if isinstance(value, models.Manager):
+            # A related manager (e.g. device.interfaces) is represented by its objects
+            value = value.all()
+        if isinstance(value, models.QuerySet):
+            if not issubclass(value._iterable_class, ModelIterable):
+                return to_template_data(list(value), state)
+            return get_template_objects(value, state)
     if isinstance(value, dict):
-        return {key: to_template_data(item) for key, item in value.items()}
+        return {key: to_template_data(item, state) for key, item in value.items()}
     if isinstance(value, (list, tuple, set, frozenset)):
-        return [to_template_data(item) for item in value]
+        return [to_template_data(item, state) for item in value]
     if value is None or type(value) in _PLAIN_VALUE_TYPES:
         return value
     if isinstance(value, str):
