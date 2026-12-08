@@ -15,6 +15,10 @@ jobs:
     if: github.event.issue.labels[0] == null
 
     steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
       - name: Close new issues without labels
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
