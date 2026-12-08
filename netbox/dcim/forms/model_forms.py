@@ -1817,12 +1817,13 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
         super().clean()
 
         # Handle object assignment
-        selected_objects = [
-            field for field in (
-                'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
-                'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate'
-            ) if self.cleaned_data[field]
-        ]
+        component_fields = (
+            'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
+            'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate'
+        )
+        if any(field not in self.cleaned_data for field in component_fields):
+            return
+        selected_objects = [field for field in component_fields if self.cleaned_data[field]]
         if len(selected_objects) > 1:
             raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
         if selected_objects:
@@ -2437,11 +2438,12 @@ class InventoryItemForm(DeviceComponentForm):
         super().clean()
 
         # Handle object assignment
-        selected_objects = [
-            field for field in (
-                'consoleport', 'consoleserverport', 'frontport', 'interface', 'poweroutlet', 'powerport', 'rearport'
-            ) if self.cleaned_data[field]
-        ]
+        component_fields = (
+            'consoleport', 'consoleserverport', 'frontport', 'interface', 'poweroutlet', 'powerport', 'rearport'
+        )
+        if any(field not in self.cleaned_data for field in component_fields):
+            return
+        selected_objects = [field for field in component_fields if self.cleaned_data[field]]
         if len(selected_objects) > 1:
             raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
         if selected_objects:
@@ -2576,9 +2578,10 @@ class MACAddressForm(PrimaryModelForm):
         super().clean()
 
         # Handle object assignment
-        selected_objects = [
-            field for field in ('interface', 'vminterface') if self.cleaned_data[field]
-        ]
+        assignment_fields = ('interface', 'vminterface')
+        if any(field not in self.cleaned_data for field in assignment_fields):
+            return
+        selected_objects = [field for field in assignment_fields if self.cleaned_data[field]]
         if len(selected_objects) > 1:
             raise forms.ValidationError({
                 selected_objects[1]: _("A MAC address can only be assigned to a single object.")

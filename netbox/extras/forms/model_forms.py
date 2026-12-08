@@ -552,6 +552,9 @@ class NotificationGroupForm(ChangelogMessageMixin, forms.ModelForm):
     def clean(self):
         super().clean()
 
+        if 'groups' not in self.cleaned_data or 'users' not in self.cleaned_data:
+            return self.cleaned_data
+
         # At least one User or Group must be assigned
         if not self.cleaned_data['groups'] and not self.cleaned_data['users']:
             raise forms.ValidationError(_("A notification group specify at least one user or group."))

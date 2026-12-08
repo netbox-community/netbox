@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from core.choices import ManagedFileRootPathChoices
 from core.events import OBJECT_CREATED
@@ -16,7 +16,7 @@ from extras.forms import SavedFilterForm, TableConfigBulkEditForm, TableConfigFo
 from extras.forms.bulk_edit import EventRuleBulkEditForm
 from extras.forms.bulk_import import EventRuleImportForm
 from extras.forms.filtersets import EventRuleFilterForm
-from extras.forms.model_forms import CustomFieldChoiceSetForm, EventRuleForm, TagForm
+from extras.forms.model_forms import CustomFieldChoiceSetForm, EventRuleForm, NotificationGroupForm, TagForm
 from extras.forms.scripts import ScriptFileForm
 from extras.models import (
     CustomField,
@@ -31,6 +31,7 @@ from extras.models import (
 from netbox.event_rules import EventRuleAction, register_event_rule_action
 from netbox.events import EventType
 from netbox.registry import registry
+from users.models import User
 from utilities.forms.widgets import HTMXSelect
 
 
@@ -763,3 +764,17 @@ class TagFormTestCase(TestCase):
         """
         form = PowerOutletFilterForm(data={'color': 'ff0000;background:url(x)'})
         self.assertNotIn('background:url', str(form['color']))
+
+
+class NotificationGroupFormTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23919
+    def test_deleted_user(self):
+        user = User.objects.create_user(username='user1')
+        deleted_user_pk = user.pk
+        user.delete()
+
+        form = NotificationGroupForm(data={'name': 'Group 1', 'users': [deleted_user_pk]})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(list(form.errors), ['users'])
+        self.assertEqual([error.code for error in form.errors.as_data()['users']], ['invalid_choice'])
