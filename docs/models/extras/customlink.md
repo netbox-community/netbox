@@ -62,4 +62,4 @@ The following context variables are available in to the text and link templates.
 In [restricted mode](../../customization/custom-links.md#restricted-rendering), `object` and `user` hold plain data, and a `query()` function is available.
 
 !!! warning "Deprecation Warning"
-    Direct access to the in-memory objects provided as `object` and `user` has been deprecated as of NetBox v4.8.0. See the [custom links documentation](../../customization/custom-links.md) for details.
+    Direct access to the in-memory objects provided as `object` and `user` has been deprecated as of NetBox v4.8.0. See the [custom links documentation](../../customization/custom-links.md#restricted-rendering) for details.
