@@ -709,9 +709,12 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
             if not errors:
                 # Permission constraints may reference the counters of a parent shared by the batch, which are
                 # complete only now
-                for pk in get_unpermitted_pks(self, updated_pks, using):
-                    errors.append({'id': pk, 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
-                    error_statuses.add(status.HTTP_403_FORBIDDEN)
+                unpermitted_pks = set(get_unpermitted_pks(self, updated_pks, using))
+                for pk in updated_pks:
+                    if pk in unpermitted_pks:
+                        errors.append({'id': pk, 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
+                        error_statuses.add(status.HTTP_403_FORBIDDEN)
+                updated_pks = [pk for pk in updated_pks if pk not in unpermitted_pks]
             if errors:
                 transaction.set_rollback(True, using=using)
         return updated_pks, errors, resolve_bulk_error_status(error_statuses)

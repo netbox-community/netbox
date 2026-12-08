@@ -1,3 +1,4 @@
+import json
 import threading
 from unittest.mock import patch
 
@@ -718,6 +719,7 @@ class BufferedCounterPermissionTestCase(APITestCase):
         response = self.client.patch(url, data, format='json', **self.header)
         self.assertHttpStatus(response, 403)
         self.assertEqual(len(response.data['errors']), 3)
+        self.assertEqual(response.data['detail'], '3 of 3 objects could not be updated.')
         self.assertFalse(Device.objects.filter(device_type=target).exists())
 
         response = self.client.patch(url, data[:2], format='json', **self.header)
@@ -747,6 +749,38 @@ class BufferedCounterViewTestCase(TestCase):
         self.assertEqual(len(get_counter_updates(queries, 'dcim_devicetype')), 1)
         device.device_type.refresh_from_db()
         self.assertEqual(device.device_type.device_count, 4)
+
+    def test_bulk_import_enforces_related_object_counter_constraint(self):
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        self.add_permissions('dcim.add_devicetype')
+        permission = ObjectPermission.objects.create(
+            name='Interface templates of small device types',
+            actions=['add'],
+            constraints={'device_type__interface_template_count__lt': 3},
+        )
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(InterfaceTemplate))
+
+        def get_data(count):
+            interfaces = [{'name': f'Interface {i}', 'type': '1000base-t'} for i in range(1, count + 1)]
+            record = {
+                'manufacturer': manufacturer.name,
+                'model': f'Device Type {count}',
+                'slug': f'device-type-{count}',
+                'u_height': 1,
+                'interfaces': interfaces,
+            }
+            return {'data': json.dumps([record]), 'format': 'json'}
+
+        # The related objects are checked against the count which results from creating them
+        response = self.client.post(reverse('dcim:devicetype_bulk_import'), get_data(3))
+        self.assertHttpStatus(response, 200)
+        self.assertFalse(DeviceType.objects.exists())
+        self.assertFalse(InterfaceTemplate.objects.exists())
+
+        response = self.client.post(reverse('dcim:devicetype_bulk_import'), get_data(2))
+        self.assertHttpStatus(response, 302)
+        self.assertEqual(DeviceType.objects.get().interface_template_count, 2)
 
 
 class CounterLockContentionTestCase(TransactionTestCase):

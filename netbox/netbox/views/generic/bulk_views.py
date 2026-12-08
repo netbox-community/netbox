@@ -609,6 +609,8 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
 
             # Enforce object-level permissions on related objects
             if enforce_permissions and related_obj_pks and hasattr(model.objects, 'restrict'):
+                # Permission constraints may reference the buffered counters
+                flush_counter_updates(using=router.db_for_write(model))
                 permitted = model.objects.restrict(request.user, 'add').filter(pk__in=related_obj_pks)
                 if permitted.count() != len(related_obj_pks):
                     raise ValidationError(
