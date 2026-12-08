@@ -114,14 +114,14 @@ CSRF_TRUSTED_ORIGINS = (
 
 !!! info "This parameter was introduced in NetBox v4.8."
 
-Default: `False`
+Default: `True`
 
-Determines whether [data source](../models/core/datasource.md) synchronization follows symbolic links to files. By default, symbolic links are ignored, and their targets are not synchronized. A previously synchronized file that is now reached through a symbolic link (or whose parent directory is now a symbolic link) is removed at the next synchronization.
+Determines whether [data source](../models/core/datasource.md) synchronization follows symbolic links to files. A symbolic link may point to a file outside of the data source, such as elsewhere on the NetBox server. This applies to all data source types, including symbolic links committed to a git repository.
 
-When set to `True`, symbolic links to files are followed, as in earlier NetBox releases. A symbolic link may point to a file outside of the data source, such as elsewhere on the NetBox server. This applies to all data source types, including symbolic links committed to a git repository, so anyone who can commit to a repository used as a data source could have NetBox store the contents of a local file (e.g. its own configuration, including `SECRET_KEY` and database credentials) as a data file. Enable this only if every data source is fully trusted.
+!!! warning
+    While this is enabled, anyone who can commit to a repository used as a data source can have NetBox store the contents of a local file (e.g. its own configuration, including `SECRET_KEY` and database credentials) as a data file. Unless every data source is fully trusted, consider setting this to `False`.
 
-!!! warning "Changed in NetBox v4.8"
-    Earlier releases followed symbolic links to files during synchronization. Files which were synchronized through symbolic links are removed at the next synchronization after upgrading. To keep them, set `DATA_SOURCE_FOLLOW_SYMLINKS = True` before upgrading.
+When set to `False`, symbolic links are ignored, and their targets are not synchronized. A previously synchronized file that is now reached through a symbolic link (or whose parent directory is now a symbolic link) is removed at the next synchronization.
 
 Regardless of this setting, synchronization doesn't descend into symbolic links to directories when looking for new files.
 

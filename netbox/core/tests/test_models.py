@@ -203,7 +203,6 @@ class DataSourceTestCase(TestCase):
         self.assertEqual(objectchange.postchange_data['parameters']['username'], 'username2')
         self.assertEqual(objectchange.postchange_data['parameters']['password'], CENSOR_TOKEN)
 
-    @override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=True)
     def test_sync_rolls_back_read_failure(self):
         """A sync that fails reading a new file keeps the synced files and their links."""
         obsolete = self.datasource.datafiles.get(path='obsolete.txt')
@@ -229,9 +228,8 @@ class DataSourceTestCase(TestCase):
         self.assertTrue(AutoSyncRecord.objects.filter(pk=autosync.pk, datafile=obsolete).exists())
         send.assert_not_called()
 
-    @override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=True)
     def test_sync_follows_symlinks(self):
-        """Symbolic links to files are synced when enabled, including those to files outside the source."""
+        """Symbolic links to files are synced by default, including those to files outside the source."""
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
         (Path(outside.name) / 'secret.txt').write_text('secret\n')
@@ -246,8 +244,9 @@ class DataSourceTestCase(TestCase):
             {'a.txt': b'new\n', 'b.txt': b'new\n', 'inside.txt': b'new\n', 'outside.txt': b'secret\n'},
         )
 
+    @override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False)
     def test_sync_ignores_symlinks(self):
-        """Symbolic links are skipped by default, even those with missing targets."""
+        """Symbolic links are skipped when DATA_SOURCE_FOLLOW_SYMLINKS is disabled, even those with missing targets."""
         outside = tempfile.TemporaryDirectory()
         self.addCleanup(outside.cleanup)
         (Path(outside.name) / 'secret.txt').write_text('secret\n')
@@ -267,8 +266,7 @@ class DataSourceTestCase(TestCase):
         (self.root / 'link.txt').symlink_to('a.txt')
         (self.root / 'subdir').mkdir()
         (self.root / 'subdir' / 'c.txt').write_text('new\n')
-        with override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=True):
-            self.datasource.sync()
+        self.datasource.sync()
         self.assertEqual(
             set(self.datasource.datafiles.values_list('path', flat=True)),
             {'a.txt', 'b.txt', 'link.txt', 'subdir/c.txt'},
