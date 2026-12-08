@@ -1,8 +1,15 @@
 import logging
+import os
+from functools import cache
 
 from django.urls import get_resolver
 from django_rq.queues import get_connection
 from django_rq.utils import reset_db_connections
+from redis.backoff import NoBackoff
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import ReadOnlyError
+from redis.retry import Retry as RedisRetry
+from redis.sentinel import SentinelConnectionPool, SentinelManagedConnection
 from rq import Retry, Worker
 from rq.worker_registration import REDIS_WORKER_KEYS
 from rq.worker_registration import register as register_worker
@@ -15,6 +22,7 @@ __all__ = (
     'any_workers_for_queue',
     'get_all_workers',
     'get_queue_for_model',
+    'get_rq_connection',
     'get_rq_retry',
     'get_workers_for_queue',
 )
@@ -61,11 +69,86 @@ class NetBoxRQWorker(Worker):
         super().heartbeat(*args, **kwargs)
 
 
+class _WorkerInfo(Worker):
+    """
+    Inspect worker registrations without changing the connection's socket timeout.
+    """
+
+    def _set_connection(self, connection):
+        # Worker() raises the pool's socket timeout for blocking dequeues, which would stick to the shared client
+        return connection
+
+
+class _ReadOnlyRetry(RedisRetry):
+    """
+    Retry a command once if Redis rejected it as read-only, never after a lost reply.
+    """
+
+    def __init__(self):
+        super().__init__(NoBackoff(), 1)
+        self.update_supported_errors([ReadOnlyError])
+
+    def call_with_retry(self, do, fail, *args, **kwargs):
+        def fail_unless_read_only(error, *fail_args):
+            # fail() disconnects, and turns errors on a watched pipeline into WatchError
+            fail(error, *fail_args)
+            # Sentinel replaces a READONLY reply on a master connection with this error
+            demoted_master = (
+                type(error) is RedisConnectionError
+                and error.args == ('The previous master is now a slave',)
+                and isinstance(error.__context__, ReadOnlyError)
+            )
+            if not (isinstance(error, ReadOnlyError) or demoted_master):
+                raise error
+
+        return super().call_with_retry(do, fail_unless_read_only, *args, **kwargs)
+
+
+class _SentinelConnection(SentinelManagedConnection):
+    """
+    Rediscover the master before sending on a disconnected socket, which the inherited send path skips.
+    """
+
+    def send_packed_command(self, command, check_health=True):
+        if not self.is_connected:
+            self.connect()
+        super().send_packed_command(command, check_health=check_health)
+
+
 def get_queue_for_model(model):
     """
     Return the configured queue name for jobs associated with the given model.
     """
     return get_config().QUEUE_MAPPINGS.get(model, RQ_QUEUE_DEFAULT)
+
+
+@cache
+def get_rq_connection(queue_name):
+    """
+    Return the Redis client for the given queue, shared by every caller in this process.
+    """
+    connection = get_connection(queue_name)
+    kwargs = connection.get_connection_kwargs()
+    if kwargs.get('retry') is None and not (kwargs.get('retry_on_error') or kwargs.get('retry_on_timeout')):
+        # Retry rejected writes without enabling retries for transport failures
+        connection.set_retry(_ReadOnlyRetry())
+    else:
+        # Retrying ReadOnlyError reconnects a connection left on a demoted primary
+        kwargs['retry_on_error'] = [*(kwargs.get('retry_on_error') or ()), ReadOnlyError]
+        if connection.connection is not None:
+            # single_connection_client opened its connection before these kwargs changed
+            connection.connection.retry.update_supported_errors([ReadOnlyError])
+    # Extend SENTINEL_TIMEOUT, NetBox's connect timeout, to reads and writes on shared Sentinel connections
+    if isinstance(connection.connection_pool, SentinelConnectionPool) and kwargs.get('socket_timeout') is None:
+        kwargs['socket_timeout'] = kwargs.get('socket_connect_timeout')
+    # Swap only redis-py's own class, so a retry after a failover reconnects through Sentinel
+    if connection.connection_pool.connection_class is SentinelManagedConnection:
+        connection.connection_pool.connection_class = _SentinelConnection
+    return connection
+
+
+# Forked children build their own clients, since a held single_connection_client socket skips redis-py's fork check
+os.register_at_fork(after_in_child=get_rq_connection.cache_clear)
 
 
 def _is_live_worker(worker, queue_name):
@@ -88,9 +171,9 @@ def get_workers_for_queue(queue_name):
     """
     Return the number of live workers currently servicing the given queue.
     """
-    connection = get_connection(queue_name)
+    connection = get_rq_connection(queue_name)
     return sum(
-        1 for worker in Worker.all(connection=connection)
+        1 for worker in _WorkerInfo.all(connection=connection)
         if _is_live_worker(worker, queue_name)
     )
 
@@ -106,8 +189,8 @@ def get_all_workers():
     intent is "are any RQ workers running" rather than "are workers handling
     a specific queue."
     """
-    connection = get_connection(RQ_QUEUE_DEFAULT)
-    return {worker.name for worker in Worker.all(connection=connection)}
+    connection = get_rq_connection(RQ_QUEUE_DEFAULT)
+    return {worker.name for worker in _WorkerInfo.all(connection=connection)}
 
 
 def any_workers_for_queue(queue_name):
@@ -117,9 +200,9 @@ def any_workers_for_queue(queue_name):
     needed: workers are fetched one at a time and iteration stops at the first
     live match.
     """
-    connection = get_connection(queue_name)
-    for key in Worker.all_keys(connection=connection):
-        worker = Worker.find_by_key(key, connection=connection)
+    connection = get_rq_connection(queue_name)
+    for key in _WorkerInfo.all_keys(connection=connection):
+        worker = _WorkerInfo.find_by_key(key, connection=connection)
         if worker is None:
             continue
         if _is_live_worker(worker, queue_name):
