@@ -167,14 +167,15 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'weight': 100,
             'button_class': CustomLinkButtonClassChoices.DEFAULT,
             'link_text': 'Link X',
-            'link_url': 'http://example.com/?x'
+            'link_url': 'http://example.com/?x',
+            'restricted': True,
         }
 
         cls.csv_data = (
-            "name,object_types,enabled,weight,button_class,link_text,link_url",
-            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4",
-            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5",
-            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6",
+            "name,object_types,enabled,weight,button_class,link_text,link_url,restricted",
+            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4,True",
+            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5,False",
+            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6,",
         )
 
         cls.csv_update_data = (
@@ -188,6 +189,7 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'button_class': CustomLinkButtonClassChoices.CYAN,
             'enabled': False,
             'weight': 200,
+            'restricted': True,
         }
 
 

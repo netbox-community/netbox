@@ -169,7 +169,7 @@ class CustomLinkImportForm(OwnerCSVMixin, CSVModelForm):
         model = CustomLink
         fields = (
             'name', 'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window', 'link_text',
-            'link_url', 'owner',
+            'link_url', 'restricted', 'owner',
         )
 
 

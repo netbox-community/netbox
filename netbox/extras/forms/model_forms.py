@@ -353,7 +353,7 @@ class CustomLinkForm(ChangelogMessageMixin, OwnerMixin, forms.ModelForm):
             'name', 'object_types', 'weight', 'group_name', 'button_class', 'enabled', 'new_window',
             name=_('Custom Link')
         ),
-        FieldSet('link_text', 'link_url', name=_('Templates')),
+        FieldSet('link_text', 'link_url', 'restricted', name=_('Templates')),
     )
 
     class Meta:

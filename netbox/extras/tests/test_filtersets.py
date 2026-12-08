@@ -502,6 +502,7 @@ class CustomLinkTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
                 enabled=False,
                 weight=300,
                 new_window=True,
+                restricted=True,
                 link_text='Link 1',
                 link_url='http://example.com/?3'
             ),
@@ -533,6 +534,12 @@ class CustomLinkTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
         params = {'enabled': False}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+
+    def test_restricted(self):
+        params = {'restricted': True}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'restricted': False}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
 
     def test_new_window(self):
         params = {'new_window': False}

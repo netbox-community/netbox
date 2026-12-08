@@ -280,6 +280,7 @@ class CustomLinkFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
         model = CustomLink
         fields = (
             'id', 'name', 'enabled', 'link_text', 'link_url', 'weight', 'group_name', 'new_window', 'button_class',
+            'restricted',
         )
 
     def search(self, queryset, name, value):

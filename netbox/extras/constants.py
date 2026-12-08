@@ -229,3 +229,6 @@ CC_FIELDS_BY_MODEL = {
 
 # Webhook context which is provided only for some events, and defined as None for others in restricted rendering
 WEBHOOK_OPTIONAL_CONTEXT = ('request', 'snapshots', 'object_change_ids', 'context')
+
+# The maximum number of objects a custom link's query() may return, if MAX_PAGE_SIZE is 0 (unlimited)
+CUSTOM_LINK_QUERY_MAX_RESULTS = 1000
