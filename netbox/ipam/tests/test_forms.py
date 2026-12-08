@@ -1,19 +1,26 @@
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.template import Context, Template
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from dcim.constants import InterfaceTypeChoices
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Location, Manufacturer, Region, Site, SiteGroup
-from ipam.choices import PrefixStatusChoices
+from ipam.choices import IPAddressStatusChoices, PrefixStatusChoices
 from ipam.constants import SERVICE_PORT_MAX, VLANGROUP_SCOPE_TYPES
 from ipam.filtersets import ServiceFilterSet, ServiceTemplateFilterSet, VLANFilterSet
-from ipam.forms import PrefixForm, VLANGroupBulkEditForm, VLANGroupForm, VLANIDBulkCreateForm
+from ipam.forms import (
+    IPAddressForm,
+    PrefixForm,
+    ServiceCreateForm,
+    VLANGroupBulkEditForm,
+    VLANGroupForm,
+    VLANIDBulkCreateForm,
+)
 from ipam.forms.bulk_import import IPAddressImportForm, ServiceTemplateImportForm
 from ipam.forms.fields import PortMappingField
 from ipam.forms.filtersets import ServiceFilterForm, ServiceTemplateFilterForm, VLANFilterForm
 from ipam.forms.widgets import PortMappingWidget
-from ipam.models import Prefix, VLANGroup
+from ipam.models import Prefix, ServiceTemplate, VLANGroup
 from utilities.forms.widgets import FilterModifierWidget
 
 
@@ -570,3 +577,68 @@ class VLANGroupFormTestCase(TestCase):
             'scope_object_id': self.site.pk,
             **overrides,
         }
+
+
+class FailedFieldCleanTestCase(TestCase):
+    """clean() must not read a field that failed validation."""
+
+    @classmethod
+    def setUpTestData(cls):
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        role = DeviceRole.objects.create(name='Device Role 1', slug='device-role-1')
+        cls.device = Device.objects.create(name='Device 1', site=site, device_type=device_type, role=role)
+
+        interface = Interface.objects.create(device=cls.device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        cls.deleted_interface_pk = interface.pk
+        interface.delete()
+
+        service_template = ServiceTemplate.objects.create(name='HTTP', port_mappings=['tcp/80'])
+        cls.deleted_service_template_pk = service_template.pk
+        service_template.delete()
+
+    def assertOnlyInvalidChoice(self, form, field):
+        self.assertFalse(form.is_valid())
+        self.assertEqual(list(form.errors), [field])
+        self.assertEqual([error.code for error in form.errors.as_data()[field]], ['invalid_choice'])
+
+    @tag('regression')  # Ref: #23919
+    def test_ip_address_form(self):
+        """Marking the IP as primary for its parent doesn't add an error for the missing interface."""
+        form = IPAddressForm(data={
+            'address': '192.0.2.1/24',
+            'status': IPAddressStatusChoices.STATUS_ACTIVE,
+            'interface': self.deleted_interface_pk,
+            'primary_for_parent': True,
+        })
+        self.assertOnlyInvalidChoice(form, 'interface')
+
+    @tag('regression')  # Ref: #23919
+    def test_service_create_form(self):
+        """
+        Leaving the name and port mappings blank doesn't add the form's "must specify" error. The model still
+        reports the missing port mappings.
+        """
+        form = ServiceCreateForm(data={
+            'parent_content_type': ContentType.objects.get_for_model(Device).pk,
+            'parent_object_id': self.device.pk,
+            'service_template': self.deleted_service_template_pk,
+        })
+        self.assertFalse(form.is_valid())
+        self.assertEqual([error.code for error in form.errors.as_data()['service_template']], ['invalid_choice'])
+        self.assertEqual(form.non_field_errors(), [])
+
+    @tag('regression')  # Ref: #23919
+    def test_service_create_form_invalid_description(self):
+        """clean() copies the template's description, so it must not assume the submitted one is valid."""
+        service_template = ServiceTemplate.objects.create(name='HTTPS', port_mappings=['tcp/443'])
+
+        form = ServiceCreateForm(data={
+            'parent_content_type': ContentType.objects.get_for_model(Device).pk,
+            'parent_object_id': self.device.pk,
+            'service_template': service_template.pk,
+            'description': 'x' * 201,
+        })
+        self.assertFalse(form.is_valid())
+        self.assertEqual(list(form.errors), ['description'])
