@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from contextlib import contextmanager
 
@@ -6,7 +7,6 @@ from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
-from jinja2 import TemplateError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -436,8 +436,10 @@ class ExportTemplatesMixin:
             queryset = self.filter_queryset(self.get_queryset())
             try:
                 return et.render_to_response(queryset=queryset, user=request.user)
-            except TemplateError as e:
-                # e.g. an undefined field, which restricted rendering reports as an error
+            except Exception as e:
+                # e.g. an undefined field, which restricted rendering reports as an error. Report it as the UI does.
+                logger = logging.getLogger(f'netbox.api.views.{self.__class__.__name__}')
+                logger.exception(f"Error rendering export template {et}")
                 detail = _("There was an error rendering the selected export template ({template}): {error}").format(
                     template=et.name,
                     error=e

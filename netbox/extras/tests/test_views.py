@@ -866,6 +866,11 @@ class ExportTemplateExportFlowTestCase(TestCase):
         response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
         self.assertEqual(response.status_code, 500)
         self.assertIn("has no field 'nmae'", response.json()['detail'])
+        # As is any other error (e.g. a model which restricted rendering doesn't support)
+        with patch.object(ExportTemplate, 'render_to_response', side_effect=ValueError('Not supported')):
+            response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('Not supported', response.json()['detail'])
 
     def test_export_template_render_error_redirects(self):
         self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')
