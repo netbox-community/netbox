@@ -40,14 +40,33 @@ def custom_links(context, obj):
     if not custom_links:
         return ''
 
-    # Pass select context data when rendering the CustomLink
-    link_context = {
-        'object': obj,
-        'debug': context.get('debug', False),  # django.template.context_processors.debug
-        'request': get_safe_request_context(context['request']),  # Sanitized subset of the request
-        'user': context['user'],  # django.contrib.auth.context_processors.auth
-        'perms': context['perms'],  # django.contrib.auth.context_processors.auth
-    }
+    # Pass select context data when rendering the CustomLink. Each context is built only if a link renders in its mode.
+    legacy_context = render_state = restricted_context = context_error = None
+
+    def render_link(cl):
+        nonlocal legacy_context, render_state, restricted_context, context_error
+        if not cl.uses_restricted_rendering():
+            if legacy_context is None:
+                legacy_context = {
+                    'object': obj,
+                    'debug': context.get('debug', False),  # django.template.context_processors.debug
+                    'request': get_safe_request_context(context['request']),  # Sanitized subset of the request
+                    'user': context['user'],  # django.contrib.auth.context_processors.auth
+                    'perms': context['perms'],  # django.contrib.auth.context_processors.auth
+                }
+            return cl.render(legacy_context)
+        if render_state is None:
+            render_state = CustomLink.get_render_state(context['request'])
+            try:
+                restricted_context = CustomLink.get_restricted_context(
+                    obj, render_state, context['request'], debug=context.get('debug', False)
+                )
+            except Exception as e:
+                context_error = e
+        if context_error is not None:
+            raise context_error
+        return cl.render(restricted_context, restricted=render_state)
+
     template_code = ''
     group_names = {}
 
@@ -63,7 +82,7 @@ def custom_links(context, obj):
         else:
             button_class = 'outline-secondary' if cl.button_class == ButtonColorChoices.DEFAULT else cl.button_class
             try:
-                if rendered := cl.render(link_context):
+                if rendered := render_link(cl):
                     template_code += LINK_BUTTON.format(
                         rendered['link'], rendered['link_target'], button_class, rendered['text']
                     )
@@ -78,7 +97,7 @@ def custom_links(context, obj):
 
         for cl in links:
             try:
-                if rendered := cl.render(link_context):
+                if rendered := render_link(cl):
                     links_rendered.append(
                         GROUP_LINK.format(rendered['link'], rendered['link_target'], rendered['text'])
                     )

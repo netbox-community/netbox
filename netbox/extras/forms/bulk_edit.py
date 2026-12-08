@@ -154,6 +154,11 @@ class CustomLinkBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm):
         choices=add_blank_choice(CustomLinkButtonClassChoices),
         required=False
     )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
 
 
 class ExportTemplateBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm):

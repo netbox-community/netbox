@@ -258,6 +258,7 @@ class CustomLinkFilter(ChangeLoggedModelFilter):
         strawberry_django.filter_field()
     )
     new_window: FilterLookup[bool] | None = strawberry_django.filter_field()
+    restricted: FilterLookup[bool] | None = strawberry_django.filter_field()
 
 
 @register_filter(models.ExportTemplate, lookups=True)
