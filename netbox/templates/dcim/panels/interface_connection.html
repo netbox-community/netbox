@@ -54,6 +54,7 @@
           <thead>
             <tr>
               <th>{% trans "Channel" %}</th>
+              <th>{% trans "Interface" %}</th>
               <th>{% trans "Path status" %}</th>
               <th>{% trans "Path endpoints" %}</th>
             </tr>
@@ -61,6 +62,7 @@
           <tbody>
             {% for channel in channel_interfaces %}
               <tr>
+                <td>{{ channel.channel_id }}</td>
                 <td>
                   {{ channel|linkify }}
                   {% if channel.cable_id %}
@@ -91,7 +93,7 @@
               </tr>
             {% empty %}
               <tr>
-                <td colspan="3" class="text-muted">{% trans "No channel interfaces found" %}</td>
+                <td colspan="4" class="text-muted">{% trans "No channel interfaces found" %}</td>
               </tr>
             {% endfor %}
           </tbody>

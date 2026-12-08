@@ -1,6 +1,8 @@
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.utils.translation import gettext_lazy as _
 
+from dcim.models import Interface
 from netbox.ui import actions, attrs, panels
 
 
@@ -632,9 +634,12 @@ class InterfaceConnectionPanel(panels.ObjectPanel):
         obj = ctx['object']
         # A channelized interface has no path of its own; each channel subinterface carries one instead
         if obj is not None and obj.channels:
+            # Prefetch each path's nodes, and the devices of interface endpoints, to avoid per-channel queries
             ctx['channel_interfaces'] = obj.child_interfaces.restrict(ctx['request'].user, 'view').filter(
                 channel_id__isnull=False
-            ).select_related('_path').order_by('channel_id')
+            ).select_related('_path').prefetch_related(
+                GenericPrefetch('_path__path_objects', [Interface.objects.select_related('device')]),
+            ).order_by('channel_id')
         return ctx
 
 
