@@ -91,17 +91,18 @@ class LazyPrefixList:
     def __init__(self, entries, queryset):
         self.entries = entries
         self.queryset = queryset
-        self.rows = None  # Every row, loaded once sort() has run
+        self.rows = None  # Every row, once loaded in full
 
     def __len__(self):
         """
-        Return the number of rows. Each entry yields exactly one row.
+        Return the number of rows. Each entry yields one row, unless its prefix is deleted before it loads.
         """
         return len(self.entries)
 
     def __getitem__(self, key):
         """
-        Return the rows for a slice, or the row for an index.
+        Return the rows for a slice, or the row for an index. An index whose prefix has since been deleted
+        raises IndexError.
         """
         if self.rows is not None:
             return self.rows[key]
@@ -113,17 +114,22 @@ class LazyPrefixList:
         """
         Iterate over every row. This loads all of them, so a paginated table does not call it.
         """
-        if self.rows is not None:
-            return iter(self.rows)
-        return iter(self._load(self.entries))
+        return iter(self._load_all())
 
     def sort(self, key=None, reverse=False):
         """
         Load and sort every row, as the table does with list data. Views send sorted requests elsewhere, so
         this runs only if table_will_sort() misses an ordering source.
         """
-        self.rows = self._load(self.entries)
-        self.rows.sort(key=key, reverse=reverse)
+        self._load_all().sort(key=key, reverse=reverse)
+
+    def _load_all(self):
+        """
+        Return every row, loading them on the first call only.
+        """
+        if self.rows is None:
+            self.rows = self._load(self.entries)
+        return self.rows
 
     def _load(self, entries):
         """
@@ -134,13 +140,23 @@ class LazyPrefixList:
         objects = {obj.pk: obj for obj in self.queryset.filter(pk__in=pks)} if pks else {}
         rows = []
         for pk, prefix in entries:
-            if pk in objects:
-                rows.append(objects[pk])
-            else:
-                # A gap, or a prefix deleted since the entries were listed: its space is now free. Must stay
-                # unsaved (pk=None), see the #21176 note in add_requested_prefixes().
+            if pk is None:
+                # Must stay unsaved (pk=None), see the #21176 note in add_requested_prefixes()
                 rows.append(Prefix(prefix=prefix, status=None))
+            elif pk in objects:
+                rows.append(objects[pk])
+            # A prefix deleted since the entries were listed is skipped: other prefixes may still cover its space
         return rows
+
+
+class LazyPrefixTableData(TableListData):
+    """
+    Table data for a LazyPrefixList. An empty ordering leaves the rows as they are, so it skips the sort, which
+    would load every row.
+    """
+    def order_by(self, aliases):
+        if aliases:
+            super().order_by(aliases)
 
 
 def get_requested_prefixes(parent, queryset, show_available=True, show_assigned=True):
@@ -149,11 +165,12 @@ def get_requested_prefixes(parent, queryset, show_available=True, show_assigned=
     Assigned prefixes alone come back as a queryset, otherwise as table data that loads one page at a time.
     Only for an unsorted table: a column sort orders the full list in Python.
 
-    :param parent: Parent prefix (IPNetwork)
+    :param parent: Parent prefix (IPNetwork or string)
     :param queryset: Child prefixes queryset
     :param show_available: Include available prefixes.
     :param show_assigned: Show assigned prefixes.
     """
+    parent = netaddr.IPNetwork(parent)
     queryset = queryset.order_by('prefix', F('vrf').asc(nulls_first=True), 'pk')
     if not show_available:
         return queryset if show_assigned else []
@@ -181,7 +198,7 @@ def get_requested_prefixes(parent, queryset, show_available=True, show_assigned=
         entries += gap(cursor, parent.last)
 
     # Wrap the list ourselves: the table would otherwise call list() on it and load every row
-    return TableListData(LazyPrefixList(entries, queryset))
+    return LazyPrefixTableData(LazyPrefixList(entries, queryset))
 
 
 def annotate_ip_space(prefix, *, ip_addresses=None, ip_ranges=None):

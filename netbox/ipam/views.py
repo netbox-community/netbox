@@ -627,14 +627,14 @@ class ChildAvailabilityMixin:
 def table_will_sort(request, table):
     """
     Return True if the table will order its rows. Covers every source: the table's Meta.order_by, a sort
-    parameter, a table config, and a saved ordering preference (each applies even when empty).
+    parameter, a table config, and a saved ordering preference. An empty ordering leaves the rows as they are.
     """
-    if table._meta.order_by is not None:
+    if table._meta.order_by:
         return True
-    if 'sort' in request.GET or 'tableconfig_id' in request.GET:
+    if any(request.GET.getlist('sort')) or 'tableconfig_id' in request.GET:
         return True
     if request.user.is_authenticated:
-        return request.user.config.get(f'tables.{table.__name__}.ordering') is not None
+        return bool(request.user.config.get(f'tables.{table.__name__}.ordering'))
     return False
 
 
