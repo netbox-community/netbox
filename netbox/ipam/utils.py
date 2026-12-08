@@ -5,6 +5,7 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db.models import BooleanField, F, Func, Q
 from django.utils.translation import gettext_lazy as _
+from django_tables2.data import TableListData
 
 from .constants import *
 
@@ -17,6 +18,7 @@ __all__ = (
     'annotate_ip_space',
     'expand_port_mapping',
     'get_next_available_prefix',
+    'get_requested_prefixes',
     'group_port_mapping_rows',
     'group_port_mappings',
     'legacy_protocol_and_ports',
@@ -78,6 +80,125 @@ def add_requested_prefixes(parent, prefix_list, show_available=True, show_assign
     child_prefixes.sort(key=lambda p: p.prefix)
 
     return child_prefixes
+
+
+class LazyPrefixList:
+    """
+    Child prefix rows in display order, kept as (pk, prefix) pairs. Full rows are loaded only for the
+    entries requested, so a paginated table loads just its current page. A pair without a pk becomes an
+    available prefix, as in add_requested_prefixes().
+    """
+    def __init__(self, entries, queryset):
+        self.entries = entries
+        self.queryset = queryset
+        self.rows = None  # Every row, once loaded in full
+
+    def __len__(self):
+        """
+        Return the number of rows. Each entry yields one row, unless its prefix is deleted before it loads.
+        """
+        return len(self.entries)
+
+    def __getitem__(self, key):
+        """
+        Return the rows for a slice, or the row for an index. An index whose prefix has since been deleted
+        raises IndexError.
+        """
+        if self.rows is not None:
+            return self.rows[key]
+        if isinstance(key, slice):
+            return self._load(self.entries[key])
+        return self._load([self.entries[key]])[0]
+
+    def __iter__(self):
+        """
+        Iterate over every row. This loads all of them, so a paginated table does not call it.
+        """
+        return iter(self._load_all())
+
+    def sort(self, key=None, reverse=False):
+        """
+        Load and sort every row, as the table does with list data. Views send sorted requests elsewhere, so
+        this runs only if table_will_sort() misses an ordering source.
+        """
+        self._load_all().sort(key=key, reverse=reverse)
+
+    def _load_all(self):
+        """
+        Return every row, loading them on the first call only.
+        """
+        if self.rows is None:
+            self.rows = self._load(self.entries)
+        return self.rows
+
+    def _load(self, entries):
+        """
+        Return table rows for the given entries: saved prefixes from the queryset, unsaved ones for gaps.
+        """
+        Prefix = apps.get_model('ipam', 'Prefix')
+        pks = [pk for pk, _ in entries if pk is not None]
+        objects = {obj.pk: obj for obj in self.queryset.filter(pk__in=pks)} if pks else {}
+        rows = []
+        for pk, prefix in entries:
+            if pk is None:
+                # Must stay unsaved (pk=None), see the #21176 note in add_requested_prefixes()
+                rows.append(Prefix(prefix=prefix, status=None))
+            elif pk in objects:
+                rows.append(objects[pk])
+            # A prefix deleted since the entries were listed is skipped: other prefixes may still cover its space
+        return rows
+
+
+class LazyPrefixTableData(TableListData):
+    """
+    Table data for a LazyPrefixList. An empty ordering leaves the rows as they are, so it skips the sort, which
+    would load every row.
+    """
+    def order_by(self, aliases):
+        if aliases:
+            super().order_by(aliases)
+
+
+def get_requested_prefixes(parent, queryset, show_available=True, show_assigned=True):
+    """
+    Return the rows of add_requested_prefixes(), in the same order, without loading every child prefix.
+    Assigned prefixes alone come back as a queryset, otherwise as table data that loads one page at a time.
+    Only for an unsorted table: a column sort orders the full list in Python.
+
+    :param parent: Parent prefix (IPNetwork or string)
+    :param queryset: Child prefixes queryset
+    :param show_available: Include available prefixes.
+    :param show_assigned: Show assigned prefixes.
+    """
+    parent = netaddr.IPNetwork(parent)
+    queryset = queryset.order_by('prefix', F('vrf').asc(nulls_first=True), 'pk')
+    if not show_available:
+        return queryset if show_assigned else []
+
+    def gap(first, last):
+        # Pass the version: netaddr reads a bare integer below 2**32 as IPv4
+        span = netaddr.IPRange(netaddr.IPAddress(first, parent.version), netaddr.IPAddress(last, parent.version))
+        return [(None, cidr) for cidr in span.cidrs()]
+
+    entries = []
+    cursor = parent.first
+    has_children = False
+    for pk, prefix in queryset.prefetch_related(None).values_list('pk', 'prefix'):
+        has_children = True
+        if prefix.first > cursor:
+            entries += gap(cursor, prefix.first - 1)
+        if show_assigned:
+            entries.append((pk, prefix))
+        cursor = max(cursor, prefix.last + 1)
+
+    # With no child prefixes, add_requested_prefixes() shows no available prefixes either
+    if not has_children:
+        return []
+    if cursor <= parent.last:
+        entries += gap(cursor, parent.last)
+
+    # Wrap the list ourselves: the table would otherwise call list() on it and load every row
+    return LazyPrefixTableData(LazyPrefixList(entries, queryset))
 
 
 def annotate_ip_space(prefix, *, ip_addresses=None, ip_ranges=None):

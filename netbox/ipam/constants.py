@@ -22,6 +22,9 @@ VRF_RD_MAX_LENGTH = 21
 PREFIX_LENGTH_MIN = 1
 PREFIX_LENGTH_MAX = 127  # IPv6
 
+# Children get_first_available_prefix() reads before fetching the rest in one query. Most gaps fall within it.
+FIRST_AVAILABLE_PREFIX_BATCH_SIZE = 2000
+
 
 #
 # IPAddresses

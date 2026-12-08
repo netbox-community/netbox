@@ -36,7 +36,7 @@ from .choices import PrefixStatusChoices
 from .constants import *
 from .models import *
 from .ui import panels
-from .utils import add_available_vlans, add_requested_prefixes, annotate_ip_space
+from .utils import add_available_vlans, add_requested_prefixes, annotate_ip_space, get_requested_prefixes
 
 #
 # VRFs
@@ -624,6 +624,20 @@ class ChildAvailabilityMixin:
         return self._active_child_filters
 
 
+def table_will_sort(request, table):
+    """
+    Return True if the table will order its rows. Covers every source: the table's Meta.order_by, a sort
+    parameter, a table config, and a saved ordering preference. An empty ordering leaves the rows as they are.
+    """
+    if table._meta.order_by:
+        return True
+    if any(request.GET.getlist('sort')) or 'tableconfig_id' in request.GET:
+        return True
+    if request.user.is_authenticated:
+        return bool(request.user.config.get(f'tables.{table.__name__}.ordering'))
+    return False
+
+
 @register_model_view(Aggregate, 'prefixes')
 class AggregatePrefixesView(ChildAvailabilityMixin, generic.ObjectChildrenView):
     queryset = Aggregate.objects.all()
@@ -652,7 +666,10 @@ class AggregatePrefixesView(ChildAvailabilityMixin, generic.ObjectChildrenView):
         if show_available and self._has_active_child_filters(request):
             show_available = False
 
-        return add_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
+        # The table sorts list data in Python, which needs every row
+        if table_will_sort(request, self.table):
+            return add_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
+        return get_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
 
     def get_extra_context(self, request, instance):
         show_available = (
@@ -885,7 +902,10 @@ class PrefixPrefixesView(ChildAvailabilityMixin, generic.ObjectChildrenView):
         if show_available and self._has_active_child_filters(request):
             show_available = False
 
-        return add_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
+        # The table sorts list data in Python, which needs every row
+        if table_will_sort(request, self.table):
+            return add_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
+        return get_requested_prefixes(parent.prefix, queryset, show_available, show_assigned)
 
     def get_extra_context(self, request, instance):
         show_available = (
