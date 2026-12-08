@@ -6,6 +6,7 @@ from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
+from jinja2 import TemplateError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -433,7 +434,15 @@ class ExportTemplatesMixin:
             if et is None:
                 raise Http404
             queryset = self.filter_queryset(self.get_queryset())
-            return et.render_to_response(queryset=queryset)
+            try:
+                return et.render_to_response(queryset=queryset, user=request.user)
+            except TemplateError as e:
+                # e.g. an undefined field, which restricted rendering reports as an error
+                detail = _("There was an error rendering the selected export template ({template}): {error}").format(
+                    template=et.name,
+                    error=e
+                )
+                return Response({'detail': detail}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         return super().list(request, *args, **kwargs)
 

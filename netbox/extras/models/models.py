@@ -53,7 +53,7 @@ from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.request import get_safe_request_context
 from utilities.tables import get_table_for_model
-from utilities.template_objects import TemplateObject, get_template_object, to_template_data
+from utilities.template_objects import TemplateObject, get_template_object, get_template_objects, to_template_data
 
 __all__ = (
     'Bookmark',
@@ -592,6 +592,7 @@ def _get_user_data(user):
 
 
 class ExportTemplate(
+    RestrictedRenderingMixin,
     SyncedDataMixin,
     CloningMixin,
     ExportTemplatesMixin,
@@ -615,8 +616,10 @@ class ExportTemplate(
     )
 
     clone_fields = (
-        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment',
+        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'restricted',
     )
+
+    template_rendering_feature = 'export_templates'
 
     class Meta:
         ordering = ('name',)
@@ -651,12 +654,30 @@ class ExportTemplate(
         self.template_code = self.validate_synced_value('template_code', self.data_file.data_as_string)
     sync_data.alters_data = True
 
-    def get_context(self, context=None, queryset=None):
-        _context = super().get_context(context=context, queryset=queryset)
+    def get_context(self, context=None, queryset=None, user=None):
+        _context = super().get_context(context=context, queryset=queryset, user=user)
+        # Provide the user and objects as in restricted mode, so that templates can be migrated before switching modes
+        # (unless the names are already used, e.g. by a plugin)
+        if user is not None:
+            _context.setdefault('user', _get_user_data(user))
+            if queryset is not None and 'objects' not in _context:
+                try:
+                    _context['objects'] = get_template_objects(queryset, RestrictedRenderState(user))
+                except ValueError:
+                    # The model doesn't support restricted rendering (e.g. it has no REST API serializer)
+                    pass
         # Fetch each related object the template reads for the whole queryset at once
         if queryset is not None:
             queryset = queryset.fetch_mode(FETCH_PEERS)
         _context['queryset'] = queryset
+        return _context
+
+    def get_restricted_context(self, state, context=None, queryset=None):
+        _context = super().get_restricted_context(state, context=context, queryset=queryset)
+        if state.user is not None:
+            _context['user'] = _get_user_data(state.user)
+        if queryset is not None:
+            _context['objects'] = get_template_objects(queryset, state)
         return _context
 
 

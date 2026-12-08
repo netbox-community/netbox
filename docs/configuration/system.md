@@ -442,7 +442,7 @@ TEMPLATE_RENDERING = {
 |---|---|---|
 | Config templates | `config_templates` | No |
 | Custom links | `custom_links` | Yes |
-| Export templates | `export_templates` | No |
+| Export templates | `export_templates` | Yes |
 | Webhooks | `webhooks` | Yes |
 
 Where a feature uses `legacy` mode, individual objects can opt into restricted mode by enabling their restricted rendering field. This allows templates to be converted and checked one at a time, before the whole feature is switched to `restricted` mode. The field has no effect on a feature which uses `restricted` mode: all of its objects are rendered in restricted mode. A template included by another (e.g. with `{% include %}`) is rendered in the mode of the template which includes it.

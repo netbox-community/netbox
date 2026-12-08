@@ -16,6 +16,11 @@ class Migration(migrations.Migration):
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
+            model_name='exporttemplate',
+            name='restricted',
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
             model_name='webhook',
             name='restricted',
             field=models.BooleanField(default=False),

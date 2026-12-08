@@ -190,6 +190,11 @@ class ExportTemplateBulkEditForm(ChangelogMessageMixin, OwnerMixin, BulkEditForm
         required=False,
         widget=BulkEditNullBooleanSelect()
     )
+    restricted = forms.NullBooleanField(
+        label=_('Restricted rendering'),
+        required=False,
+        widget=BulkEditNullBooleanSelect()
+    )
 
     nullable_fields = ('description', 'mime_type', 'file_name', 'file_extension')
 

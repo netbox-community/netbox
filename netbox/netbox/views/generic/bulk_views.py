@@ -227,7 +227,7 @@ class ObjectListView(BaseMultiObjectView, ActionsMixin, TableMixin):
             request: The current request
         """
         try:
-            return template.render_to_response(queryset=self.queryset)
+            return template.render_to_response(queryset=self.queryset, user=request.user)
         except Exception as e:
             messages.error(
                 request,

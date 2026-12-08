@@ -116,6 +116,9 @@ The returned dict is merged into the template context, so `my_plugin` becomes av
 !!! note "No per-render context"
     `get_jinja_context()` receives no arguments — it has no access to the object being rendered or the caller-supplied context. It is intended for plugin-global namespaces (e.g. a lazily-evaluated query helper). Per-object logic belongs in the template itself or in a custom filter.
 
+!!! note "Restricted rendering"
+    When templates are rendered in [restricted mode](../../configuration/system.md#template_rendering), only values which can be serialized to JSON (e.g. strings, numbers, lists, and dictionaries) are included. Values are converted as if serialized to JSON, so IP addresses and dates are received as strings. Others, such as the namespace object above, are omitted, and a warning is logged.
+
 ---
 
 ## Rendering Configurations
