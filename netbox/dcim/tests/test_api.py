@@ -2752,13 +2752,13 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
-        other_devicetype = DeviceType.objects.create(
+        other_device_type = DeviceType.objects.create(
             manufacturer=manufacturer,
             model='Device Type 2',
             slug='device-type-2'
         )
         cls.foreign_interface = InterfaceTemplate.objects.create(
-            device_type=other_devicetype, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+            device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
         )
 
     @tag('regression')  # Ref: #23748
@@ -2792,7 +2792,8 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         self.assertIn('__all__', response.data)
         template.refresh_from_db()
-        self.assertIsNone(template.component)
+        self.assertIsNone(template.component_type_id)
+        self.assertIsNone(template.component_id)
 
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):
