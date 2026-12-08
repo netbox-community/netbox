@@ -1034,10 +1034,12 @@ class ExportTemplateTestCase(APIViewTestCases.APIViewTestCase):
             'name': 'Test Export Template 6',
             'template_code': '{% for obj in queryset %}{{ obj.name }}\n{% endfor %}',
             'file_name': 'test_export_template_6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'object_types': ['dcim.notamodel'],

@@ -7,7 +7,7 @@ from unittest.mock import PropertyMock, patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
-from django.test import tag
+from django.test import override_settings, tag
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.timezone import now
@@ -663,14 +663,15 @@ class ExportTemplateTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'template_code': TEMPLATE_CODE,
             'environment_params': ENVIRONMENT_PARAMS,
             'file_name': 'template_x',
+            'restricted': True,
         }
 
         cls.csv_data = {
             'default': (
-                "name,object_types,template_code,file_name",
-                f"Export Template 4,dcim.site,{TEMPLATE_CODE},",
-                f"Export Template 5,dcim.site,{TEMPLATE_CODE},template_5",
-                f"Export Template 6,dcim.site,{TEMPLATE_CODE},",
+                "name,object_types,template_code,file_name,restricted",
+                f"Export Template 4,dcim.site,{TEMPLATE_CODE},,True",
+                f"Export Template 5,dcim.site,{TEMPLATE_CODE},template_5,False",
+                f"Export Template 6,dcim.site,{TEMPLATE_CODE},,",
             ),
             'with_data_file': (
                 "name,object_types,data_file,auto_sync_enabled",
@@ -693,6 +694,7 @@ class ExportTemplateTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'mime_type': 'text/html',
             'file_extension': 'html',
             'as_attachment': True,
+            'restricted': True,
         }
 
     def test_bulk_import_objects_with_permission(self):
@@ -844,6 +846,32 @@ class ExportTemplateExportFlowTestCase(TestCase):
         # membership rather than line order so the test isn't coupled to Site's natural ordering.
         rendered_names = set(filter(None, response.content.decode().split('\n')))
         self.assertEqual(rendered_names, {'Site A', 'Site B'})
+
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'restricted'})
+    def test_restricted_export_template_invocation(self):
+        self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')
+        ExportTemplate.objects.filter(name='Sites Export').update(
+            template_code='{% for obj in objects %}{{ obj.name }}\n{% endfor %}{{ user.username }}'
+        )
+        for url in (reverse('dcim:site_list'), reverse('dcim-api:site-list')):
+            with self.subTest(url=url):
+                response = self.client.get(f'{url}?export=Sites Export')
+                self.assertEqual(response.status_code, 200)
+                lines = response.content.decode().split('\n')
+                self.assertEqual(set(lines[:-1]), {'Site A', 'Site B'})
+                self.assertEqual(lines[-1], self.user.username)
+
+        # A rendering error is reported by the REST API
+        ExportTemplate.objects.filter(name='Sites Export').update(template_code='{{ objects.first().nmae }}')
+        response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("has no field 'nmae'", response.json()['detail'])
+        # As is any other error, though only its message is logged, since it may expose internal details
+        with patch.object(ExportTemplate, 'render_to_response', side_effect=ValueError('Internal detail')):
+            response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('Sites Export', response.json()['detail'])
+        self.assertNotIn('Internal detail', response.json()['detail'])
 
     def test_export_template_render_error_redirects(self):
         self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')

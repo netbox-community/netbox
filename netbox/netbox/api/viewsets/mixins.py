@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from contextlib import contextmanager
 
@@ -6,6 +7,7 @@ from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
+from jinja2 import TemplateError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -433,7 +435,20 @@ class ExportTemplatesMixin:
             if et is None:
                 raise Http404
             queryset = self.filter_queryset(self.get_queryset())
-            return et.render_to_response(queryset=queryset)
+            try:
+                return et.render_to_response(queryset=queryset, user=request.user)
+            except Exception as e:
+                logger = logging.getLogger(f'netbox.api.views.{self.__class__.__name__}')
+                logger.exception(f"Error rendering export template {et}")
+                if isinstance(e, TemplateError):
+                    # An error in the template (e.g. an undefined field), which is safe to report
+                    message = _("There was an error rendering the selected export template ({template}): {error}")
+                    detail = message.format(template=et.name, error=e)
+                else:
+                    # Any other error may expose internal details, so is only logged
+                    message = _("There was an error rendering the selected export template ({template}).")
+                    detail = message.format(template=et.name)
+                return Response({'detail': detail}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         return super().list(request, *args, **kwargs)
 

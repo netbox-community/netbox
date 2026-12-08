@@ -243,6 +243,7 @@ class ExportTemplatePanel(panels.ObjectAttributesPanel):
     file_name = attrs.TextAttr('file_name')
     file_extension = attrs.TextAttr('file_extension')
     as_attachment = attrs.BooleanAttr('as_attachment', label=_('Attachment'))
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 #

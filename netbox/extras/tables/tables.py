@@ -243,6 +243,10 @@ class ExportTemplateTable(NetBoxTable):
         verbose_name=_('As Attachment'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     data_source = tables.Column(
         verbose_name=_('Data Source'),
         linkify=True
@@ -264,7 +268,7 @@ class ExportTemplateTable(NetBoxTable):
         model = ExportTemplate
         fields = (
             'pk', 'id', 'name', 'object_types', 'description', 'mime_type', 'file_name', 'file_extension',
-            'as_attachment', 'data_source', 'data_file', 'data_synced', 'created', 'last_updated',
+            'as_attachment', 'restricted', 'data_source', 'data_file', 'data_synced', 'created', 'last_updated',
         )
         default_columns = (
             'pk', 'name', 'object_types', 'description', 'mime_type', 'file_name', 'file_extension',

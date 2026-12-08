@@ -51,3 +51,7 @@ The file extension to append to the file name in the response (optional).
 ### As Attachment
 
 If selected, the rendered content will be returned as a file attachment, rather than displayed directly in-browser (where supported).
+
+### Restricted Rendering
+
+If enabled, the template is rendered in [restricted mode](../../customization/export-templates.md#restricted-rendering), even where the [`TEMPLATE_RENDERING`](../../configuration/system.md#template_rendering) configuration parameter selects legacy mode. This allows templates to be converted to restricted mode one at a time. Where restricted mode is selected, it applies regardless of this setting.

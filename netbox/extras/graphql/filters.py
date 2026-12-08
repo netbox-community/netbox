@@ -273,6 +273,7 @@ class ExportTemplateFilter(SyncedDataFilterMixin, ChangeLoggedModelFilter):
     file_name: StrFilterLookup | None = strawberry_django.filter_field()
     file_extension: StrFilterLookup | None = strawberry_django.filter_field()
     as_attachment: FilterLookup[bool] | None = strawberry_django.filter_field()
+    restricted: FilterLookup[bool] | None = strawberry_django.filter_field()
 
 
 @register_filter(models.ImageAttachment, lookups=True)
