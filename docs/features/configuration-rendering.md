@@ -49,6 +49,9 @@ By default, `device` and `virtualmachine` are live object instances, and NetBox 
 There are {{ dcim.Site.objects.count() }} sites.
 ```
 
+!!! warning "Deprecation Warning"
+    Access to live objects in config templates, through model classes (for example, `dcim.Site`) and through the `device` and `virtualmachine` objects, has been deprecated as of NetBox v4.8.0. Config templates can instead be rendered in restricted mode, selected by the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter, which will become the default in NetBox v5.0. Config context data and data passed through the REST API are not affected.
+
 #### Restricted Rendering
 
 When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for config templates, or a template has restricted rendering enabled, templates are rendered in a restricted environment which permits access only to plain data, IP addresses, and dates and times:

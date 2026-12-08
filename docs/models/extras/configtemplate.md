@@ -6,6 +6,9 @@ Context data is made available to [devices](../dcim/device.md) and/or [virtual m
 
 See the [configuration rendering documentation](../../features/configuration-rendering.md) for more information.
 
+!!! warning "Deprecation Warning"
+    Access to live objects in config templates, through model classes (for example, `dcim.Site`) and through the `device` and `virtualmachine` objects, has been deprecated as of NetBox v4.8.0. Config templates can instead be rendered in [restricted mode](../../features/configuration-rendering.md#restricted-rendering), selected by the [`TEMPLATE_RENDERING`](../../configuration/system.md#template_rendering) configuration parameter, which will become the default in NetBox v5.0. Config context data and data passed through the REST API are not affected.
+
 ## Fields
 
 ### Name
