@@ -3464,6 +3464,12 @@ class DeviceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.assertNotIn('time_zone', context_data['device']['site'])
         self.assertNotIn('&lt;Device', response.content.decode())
 
+        # If the restricted context can't be built, the panel shows none, rather than the legacy context
+        with patch.object(ConfigTemplate, 'prepare_render', side_effect=ValueError('Failed')):
+            response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))
+        self.assertEqual(response.context['context_data'], {})
+        self.assertNotIn('&lt;Device', response.content.decode())
+
         # In legacy mode, the panel shows the device instance
         with override_settings(TEMPLATE_RENDERING='legacy'):
             response = self.client.get(reverse('dcim:device_render-config', kwargs={'pk': device.pk}))

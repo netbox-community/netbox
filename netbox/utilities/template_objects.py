@@ -14,6 +14,7 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db import models
 from django.db.models import prefetch_related_objects
 from django.db.models.fields.related_descriptors import ManyToManyDescriptor, ReverseManyToOneDescriptor
+from django.db.models.query import ModelIterable
 from django.utils import timezone
 from django.utils.datastructures import MultiValueDict
 from jinja2.exceptions import TemplateRuntimeError
@@ -1088,7 +1089,8 @@ def to_template_data(value, state=None):
     """
     Convert a value for restricted rendering to plain dicts, lists, strings, numbers, booleans, and None, keeping IP
     addresses, dates and times as they are. Given a render state, model instances are represented by TemplateObjects,
-    and querysets and related managers by TemplateObjectLists.
+    and querysets and related managers by TemplateObjectLists. A values queryset (e.g. values_list()) is represented by
+    its values.
     """
     if isinstance(value, (TemplateObject, TemplateObjectList)):
         return value
@@ -1099,6 +1101,8 @@ def to_template_data(value, state=None):
             # A related manager (e.g. device.interfaces) is represented by its objects
             value = value.all()
         if isinstance(value, models.QuerySet):
+            if not issubclass(value._iterable_class, ModelIterable):
+                return to_template_data(list(value), state)
             return get_template_objects(value, state)
     if isinstance(value, dict):
         return {key: to_template_data(item, state) for key, item in value.items()}

@@ -483,6 +483,11 @@ class ConfigTemplate(
         and everything else (e.g. config context data) by plain data. The caller is responsible for ensuring that the
         user is permitted to view the objects.
         """
+        if state.user is None:
+            raise ValueError(
+                f"Config template {self} renders in restricted mode, which requires a user. Pass the user on whose "
+                f"behalf to render the configuration, e.g. render_config(user=user)."
+            )
         context = to_template_data(context or {}, state)
         return super().get_restricted_context(state, context=context, queryset=queryset)
 

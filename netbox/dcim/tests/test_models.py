@@ -1745,6 +1745,16 @@ class DeviceRestrictedRenderConfigTestCase(TestCase):
         )
         self.assertEqual(output, 'site-1 eth0,eth1 Device 1 site-1 BANNER')
 
+    def test_extra_context_values_queryset(self):
+        # A values queryset is passed as its values, as in legacy mode
+        interfaces = self.device.interfaces.order_by('name')
+        extra_context = {
+            'names': interfaces.values_list('name', flat=True),
+            'rows': interfaces.values('name'),
+        }
+        template_code = '{{ names | join(",") }} {{ names[0].upper() }} {{ rows[1].name }}'
+        self.assertEqual(self.render(template_code, extra_context=extra_context), 'eth0,eth1 ETH0 eth1')
+
     def test_extra_context_sliced_queryset(self):
         template_code = '{{ interfaces | map(attribute="name") | join(",") }}'
         interfaces = self.device.interfaces.order_by('name')
@@ -1774,10 +1784,10 @@ class DeviceRestrictedRenderConfigTestCase(TestCase):
             self.render('{{ device._model }}')
 
     def test_render_requires_user(self):
-        # Rendering the template directly without a user fails, rather than omitting the objects in its context
-        config_template = ConfigTemplate.objects.create(name='Template 1', template_code='{{ device.name }}')
-        with self.assertRaisesMessage(ValueError, 'requires a user'):
-            config_template.render(context=self.device.get_render_context())
+        # Rendering the template directly without a user fails too, even if its context holds no objects
+        config_template = ConfigTemplate.objects.create(name='Template 1', template_code='{{ foo }}')
+        with self.assertRaisesMessage(ValueError, 'renders in restricted mode, which requires a user'):
+            config_template.render(context={'foo': 'bar'})
 
     @override_settings(TEMPLATE_RENDERING={'config_templates': 'legacy'})
     def test_restricted_template(self):

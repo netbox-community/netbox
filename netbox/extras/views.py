@@ -1311,14 +1311,16 @@ class ObjectRenderConfigView(generic.ObjectView):
         # Render the config template
         rendered_config = None
         if config_template:
+            # Show the restricted context as the template receives it, and none if it can't be built
+            display_context = {} if config_template.uses_restricted_rendering() else context_data
             try:
                 render_context, state = config_template.prepare_render(context=context_data, user=request.user)
                 if state is not None:
-                    # Show the restricted context, as the template receives it
-                    context_data = get_template_context_data(render_context)
+                    display_context = get_template_context_data(render_context)
                 rendered_config = config_template.render_prepared(render_context, state)
             except Exception as e:
                 error_message = config_template.format_render_error(e)
+            context_data = display_context
 
         return {
             'base_template': self.base_template,
