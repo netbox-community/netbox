@@ -110,6 +110,25 @@ CSRF_TRUSTED_ORIGINS = (
 
 ---
 
+## DATA_SOURCE_FOLLOW_SYMLINKS
+
+!!! info "This parameter was introduced in NetBox v4.8."
+
+Default: `True`
+
+Determines whether [data source](../models/core/datasource.md) synchronization follows symbolic links to files. A symbolic link may point to a file outside of the data source, such as elsewhere on the NetBox server. This applies to all data source types, including symbolic links committed to a git repository.
+
+!!! warning
+    While this is enabled, anyone who can commit to a repository used as a data source can have NetBox store the contents of a local file (e.g. its own configuration, including `SECRET_KEY` and database credentials) as a data file. Unless every data source is fully trusted, consider setting this to `False`.
+
+When set to `False`, symbolic links are ignored, and their targets are not synchronized. A previously synchronized file that is now reached through a symbolic link (or whose parent directory is now a symbolic link) is removed at the next synchronization.
+
+Regardless of this setting, synchronization doesn't descend into symbolic links to directories when looking for new files.
+
+For local data sources, which are read in place, symbolic links are detected separately from reading the files, so a file replaced by a symbolic link during synchronization may still be read. Data sources which are copied before synchronization (e.g. git repositories) aren't affected.
+
+---
+
 ## DEFAULT_PERMISSIONS
 
 Default:

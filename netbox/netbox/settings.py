@@ -116,6 +116,7 @@ CSRF_COOKIE_PATH = f'/{BASE_PATH.rstrip("/")}'
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = param('CSRF_COOKIE_SECURE', False, types=bool)
 CSRF_TRUSTED_ORIGINS = param('CSRF_TRUSTED_ORIGINS', [], types=(list, tuple))
+DATA_SOURCE_FOLLOW_SYMLINKS = param('DATA_SOURCE_FOLLOW_SYMLINKS', True, types=bool)
 DATA_UPLOAD_MAX_MEMORY_SIZE = param('DATA_UPLOAD_MAX_MEMORY_SIZE', 2621440, types=int, allow_none=True)
 DATABASE = param('DATABASE', None, types=dict, allow_none=True)  # Legacy DB definition
 DATABASE_ROUTERS = param('DATABASE_ROUTERS', [], types=(list, tuple))
