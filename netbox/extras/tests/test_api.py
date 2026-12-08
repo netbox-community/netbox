@@ -72,11 +72,13 @@ class WebhookTestCase(APIViewTestCases.APIViewTestCase):
         {
             'name': 'Webhook 6',
             'payload_url': 'http://example.com/?6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'description': 'New description',
         'ssl_verification': False,
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'http_method': 'not-a-valid-http-method',
@@ -633,11 +635,13 @@ class CustomLinkTestCase(APIViewTestCases.APIViewTestCase):
             'enabled': False,
             'link_text': 'Link 6',
             'link_url': 'http://example.com/?6',
+            'restricted': True,
         },
     ]
     bulk_update_data = {
         'new_window': True,
         'enabled': False,
+        'restricted': True,
     }
     bulk_update_invalid_data = {
         'button_class': 'not-a-valid-button-class',

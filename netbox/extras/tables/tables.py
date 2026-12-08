@@ -204,6 +204,10 @@ class CustomLinkTable(NetBoxTable):
         verbose_name=_('New Window'),
         false_mark=None
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -213,7 +217,7 @@ class CustomLinkTable(NetBoxTable):
         model = CustomLink
         fields = (
             'pk', 'id', 'name', 'object_types', 'enabled', 'link_text', 'link_url', 'weight', 'group_name',
-            'button_class', 'new_window', 'created', 'last_updated',
+            'button_class', 'new_window', 'restricted', 'created', 'last_updated',
         )
         default_columns = ('pk', 'name', 'object_types', 'enabled', 'group_name', 'button_class', 'new_window')
 
@@ -499,6 +503,10 @@ class WebhookTable(NetBoxTable):
     timeout = tables.Column(
         verbose_name=_('Timeout (sec)'),
     )
+    restricted = columns.BooleanColumn(
+        verbose_name=_('Restricted Rendering'),
+        false_mark=None
+    )
     owner = tables.Column(
         linkify=True,
         verbose_name=_('Owner')
@@ -511,7 +519,7 @@ class WebhookTable(NetBoxTable):
         model = Webhook
         fields = (
             'pk', 'id', 'name', 'http_method', 'payload_url', 'http_content_type', 'secret', 'ssl_verification',
-            'ca_file_path', 'timeout', 'description', 'tags', 'created', 'last_updated',
+            'ca_file_path', 'timeout', 'restricted', 'description', 'tags', 'created', 'last_updated',
         )
         default_columns = (
             'pk', 'name', 'http_method', 'payload_url', 'description',

@@ -167,14 +167,15 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'weight': 100,
             'button_class': CustomLinkButtonClassChoices.DEFAULT,
             'link_text': 'Link X',
-            'link_url': 'http://example.com/?x'
+            'link_url': 'http://example.com/?x',
+            'restricted': True,
         }
 
         cls.csv_data = (
-            "name,object_types,enabled,weight,button_class,link_text,link_url",
-            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4",
-            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5",
-            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6",
+            "name,object_types,enabled,weight,button_class,link_text,link_url,restricted",
+            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4,True",
+            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5,False",
+            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6,",
         )
 
         cls.csv_update_data = (
@@ -188,6 +189,7 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'button_class': CustomLinkButtonClassChoices.CYAN,
             'enabled': False,
             'weight': 200,
+            'restricted': True,
         }
 
 
@@ -875,14 +877,15 @@ class WebhookTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'http_method': 'GET',
             'http_content_type': 'application/foo',
             'timeout': 45,
+            'restricted': True,
             'description': 'My webhook',
         }
 
         cls.csv_data = (
-            "name,payload_url,http_method,http_content_type,timeout,description",
-            "Webhook 4,http://example.com/?4,GET,application/json,15,Foo",
-            "Webhook 5,http://example.com/?5,GET,application/json,,Bar",
-            "Webhook 6,http://example.com/?6,GET,application/json,,Baz",
+            "name,payload_url,http_method,http_content_type,timeout,restricted,description",
+            "Webhook 4,http://example.com/?4,GET,application/json,15,True,Foo",
+            "Webhook 5,http://example.com/?5,GET,application/json,,False,Bar",
+            "Webhook 6,http://example.com/?6,GET,application/json,,,Baz",
         )
 
         cls.csv_update_data = (
@@ -895,6 +898,7 @@ class WebhookTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         cls.bulk_edit_data = {
             'http_method': 'GET',
             'timeout': 60,
+            'restricted': True,
         }
 
 

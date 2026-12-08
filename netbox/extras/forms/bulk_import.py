@@ -169,7 +169,7 @@ class CustomLinkImportForm(OwnerCSVMixin, CSVModelForm):
         model = CustomLink
         fields = (
             'name', 'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window', 'link_text',
-            'link_url', 'owner',
+            'link_url', 'restricted', 'owner',
         )
 
 
@@ -306,7 +306,7 @@ class WebhookImportForm(OwnerCSVMixin, NetBoxModelImportForm):
         model = Webhook
         fields = (
             'name', 'payload_url', 'http_method', 'http_content_type', 'additional_headers', 'body_template',
-            'secret', 'ssl_verification', 'ca_file_path', 'timeout', 'description', 'owner', 'tags'
+            'secret', 'ssl_verification', 'ca_file_path', 'timeout', 'restricted', 'description', 'owner', 'tags'
         )
 
 

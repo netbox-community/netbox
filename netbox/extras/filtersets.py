@@ -89,7 +89,7 @@ class WebhookFilterSet(OwnerFilterMixin, NetBoxModelFilterSet):
         model = Webhook
         fields = (
             'id', 'name', 'payload_url', 'http_method', 'http_content_type', 'secret', 'ssl_verification',
-            'ca_file_path', 'timeout', 'description',
+            'ca_file_path', 'timeout', 'restricted', 'description',
         )
 
     def search(self, queryset, name, value):
@@ -280,6 +280,7 @@ class CustomLinkFilterSet(OwnerFilterMixin, ChangeLoggedModelFilterSet):
         model = CustomLink
         fields = (
             'id', 'name', 'enabled', 'link_text', 'link_url', 'weight', 'group_name', 'new_window', 'button_class',
+            'restricted',
         )
 
     def search(self, queryset, name, value):

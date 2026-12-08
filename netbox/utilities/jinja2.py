@@ -6,6 +6,7 @@ from types import FunctionType
 
 from django.apps import apps
 from django.conf import settings
+from django.contrib.auth.context_processors import PermLookupDict, PermWrapper
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from jinja2 import BaseLoader, TemplateNotFound
@@ -146,6 +147,8 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
     allowed_template_types = (
         BlockReference, Cycler, Joiner, LoopContext, Macro, Namespace, TemplateModule, TemplateReference, Undefined,
     )
+    # Accessed only by item (e.g. perms.dcim.view_site), so that their attributes (such as the user) aren't reachable
+    item_only_types = (PermWrapper, PermLookupDict)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -170,12 +173,14 @@ class RestrictedSandboxedEnvironment(SandboxedEnvironment):
         return self.is_allowed(getattr(obj, '__self__', obj))
 
     def getattr(self, obj, attribute):
+        if type(obj) in self.item_only_types:
+            return super().getitem(obj, attribute)
         if not self.is_allowed(obj):
             return self.unsafe_undefined(obj, attribute)
         return self._explain_undefined(obj, attribute, super().getattr(obj, attribute))
 
     def getitem(self, obj, argument):
-        if not self.is_allowed(obj):
+        if not (self.is_allowed(obj) or type(obj) in self.item_only_types):
             return self.unsafe_undefined(obj, argument)
         return self._explain_undefined(obj, argument, super().getitem(obj, argument))
 

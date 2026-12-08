@@ -227,6 +227,7 @@ class CustomLinkPanel(panels.ObjectAttributesPanel):
     weight = attrs.NumericAttr('weight')
     button_class = attrs.ChoiceAttr('button_class')
     new_window = attrs.BooleanAttr('new_window')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 #
@@ -354,6 +355,7 @@ class WebhookHTTPPanel(panels.ObjectAttributesPanel):
     http_content_type = attrs.TextAttr('http_content_type', label=_('HTTP content type'))
     secret = attrs.TextAttr('secret')
     timeout = WebhookTimeoutAttr('timeout')
+    restricted = attrs.BooleanAttr('restricted', label=_('Restricted rendering'))
 
 
 class WebhookSSLPanel(panels.ObjectAttributesPanel):
