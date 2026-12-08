@@ -1823,11 +1823,11 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
         )
         if any(field not in self.cleaned_data for field in component_fields):
             return
-        selected_objects = [field for field in component_fields if self.cleaned_data[field]]
-        if len(selected_objects) > 1:
+        selected_fields = [field for field in component_fields if self.cleaned_data[field]]
+        if len(selected_fields) > 1:
             raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
-        if selected_objects:
-            self.instance.component = self.cleaned_data[selected_objects[0]]
+        if selected_fields:
+            self.instance.component = self.cleaned_data[selected_fields[0]]
         else:
             self.instance.component = None
 
@@ -2443,11 +2443,11 @@ class InventoryItemForm(DeviceComponentForm):
         )
         if any(field not in self.cleaned_data for field in component_fields):
             return
-        selected_objects = [field for field in component_fields if self.cleaned_data[field]]
-        if len(selected_objects) > 1:
+        selected_fields = [field for field in component_fields if self.cleaned_data[field]]
+        if len(selected_fields) > 1:
             raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
-        if selected_objects:
-            self.instance.component = self.cleaned_data[selected_objects[0]]
+        if selected_fields:
+            self.instance.component = self.cleaned_data[selected_fields[0]]
         else:
             self.instance.component = None
 
@@ -2581,12 +2581,12 @@ class MACAddressForm(PrimaryModelForm):
         assignment_fields = ('interface', 'vminterface')
         if any(field not in self.cleaned_data for field in assignment_fields):
             return
-        selected_objects = [field for field in assignment_fields if self.cleaned_data[field]]
-        if len(selected_objects) > 1:
+        selected_fields = [field for field in assignment_fields if self.cleaned_data[field]]
+        if len(selected_fields) > 1:
             raise forms.ValidationError({
-                selected_objects[1]: _("A MAC address can only be assigned to a single object.")
+                selected_fields[1]: _("A MAC address can only be assigned to a single object.")
             })
-        if selected_objects:
-            self.instance.assigned_object = self.cleaned_data[selected_objects[0]]
+        if selected_fields:
+            self.instance.assigned_object = self.cleaned_data[selected_fields[0]]
         else:
             self.instance.assigned_object = None

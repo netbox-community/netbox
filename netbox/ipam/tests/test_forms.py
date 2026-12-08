@@ -631,7 +631,7 @@ class FailedFieldCleanTestCase(TestCase):
 
     @tag('regression')  # Ref: #23919
     def test_service_create_form_invalid_description(self):
-        """The template supplies a description only when the submitted description is valid."""
+        """clean() copies the template's description, so it must not assume the submitted one is valid."""
         service_template = ServiceTemplate.objects.create(name='HTTPS', port_mappings=['tcp/443'])
 
         form = ServiceCreateForm(data={
