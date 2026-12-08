@@ -4763,24 +4763,32 @@ class ChannelizedInterfaceViewTestCase(TestCase):
             ('et1', 2, CableProfileChoices.BREAKOUT_1C2P_2C1P),
             ('et2', 8, CableProfileChoices.BREAKOUT_1C8P_8C1P),
         ):
-            parent, _ = self._create_channelized_interface(name, channels)
-            # Terminate each channel on a different device
-            far = [
-                self._create_far_interfaces('xe', 1, device=create_test_device(f'{name} far {i}'))[0]
-                for i in range(channels)
-            ]
-            Cable(profile=profile, a_terminations=[parent], b_terminations=far).save()
+            # An unnamed device is labeled by its device type and manufacturer
+            for named in (True, False):
+                parent, _ = self._create_channelized_interface(f'{name}-{named}', channels)
+                # Terminate each channel on a different device
+                far_devices = [
+                    Device.objects.create(
+                        name=f'{name} far {i}' if named else None,
+                        site=self.far_device.site,
+                        device_type=self.far_device.device_type,
+                        role=self.far_device.role,
+                    )
+                    for i in range(channels)
+                ]
+                far = [self._create_far_interfaces('xe', 1, device=device)[0] for device in far_devices]
+                Cable(profile=profile, a_terminations=[parent], b_terminations=far).save()
 
-            for url in (parent.get_absolute_url(), reverse('dcim:interface_trace', kwargs={'pk': parent.pk})):
-                # Warm any caches so that only the per-request queries are counted
-                self.client.get(url)
-                with CaptureQueriesContext(connection) as queries:
-                    response = self.client.get(url)
-                self.assertHttpStatus(response, 200)
-                counts.setdefault(url.endswith('/trace/'), []).append(len(queries))
+                for url in (parent.get_absolute_url(), reverse('dcim:interface_trace', kwargs={'pk': parent.pk})):
+                    # Warm any caches so that only the per-request queries are counted
+                    self.client.get(url)
+                    with CaptureQueriesContext(connection) as queries:
+                        response = self.client.get(url)
+                    self.assertHttpStatus(response, 200)
+                    counts.setdefault((named, url.endswith('/trace/')), []).append(len(queries))
 
-        for is_trace, (few, many) in counts.items():
-            with self.subTest(trace=is_trace):
+        for (named, is_trace), (few, many) in counts.items():
+            with self.subTest(named=named, trace=is_trace):
                 self.assertEqual(few, many)
 
     @tag('regression')  # Issue #23491
