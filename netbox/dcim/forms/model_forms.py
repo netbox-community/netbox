@@ -1781,6 +1781,10 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
             name=_('Component Assignment')
         )
     )
+    component_fields = (
+        'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
+        'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate',
+    )
 
     class Meta:
         model = InventoryItemTemplate
@@ -1817,15 +1821,15 @@ class InventoryItemTemplateForm(ComponentTemplateForm):
         super().clean()
 
         # Handle object assignment
-        component_fields = (
-            'consoleporttemplate', 'consoleserverporttemplate', 'frontporttemplate', 'interfacetemplate',
-            'poweroutlettemplate', 'powerporttemplate', 'rearporttemplate'
-        )
-        if any(field not in self.cleaned_data for field in component_fields):
+        if any(field not in self.cleaned_data for field in self.component_fields):
             return
-        selected_fields = [field for field in component_fields if self.cleaned_data[field]]
+        selected_fields = [field for field in self.component_fields if self.cleaned_data[field]]
         if len(selected_fields) > 1:
-            raise forms.ValidationError(_("An InventoryItem can only be assigned to a single component."))
+            # Don't also validate the saved component being replaced
+            self.instance.component = None
+            raise forms.ValidationError(
+                _("An inventory item template can only be assigned to a single component template.")
+            )
         if selected_fields:
             self.instance.component = self.cleaned_data[selected_fields[0]]
         else:

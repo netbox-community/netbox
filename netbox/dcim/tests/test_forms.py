@@ -1939,3 +1939,79 @@ class FailedFieldCleanTestCase(TestCase):
             'interface': self.deleted_interface_pk,
         })
         self.assertOnlyInvalidChoice(form, 'interface')
+
+
+class InventoryItemTemplateFormTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        cls.device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 1', slug='device-type-1'
+        )
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        cls.own_interface = InterfaceTemplate.objects.create(
+            device_type=cls.device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        cls.foreign_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+
+    def create_foreign_template(self):
+        # Saved without validation, as the REST API allowed before #23748
+        return InventoryItemTemplate.objects.create(
+            device_type=self.device_type, name='Optic', component=self.foreign_interface
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_foreign_component_rejected(self):
+        data = {'device_type': self.device_type.pk, 'name': 'Optic', 'interfacetemplate': self.foreign_interface.pk}
+
+        for instance in (None, self.create_foreign_template()):
+            with self.subTest(editing=instance is not None):
+                form = InventoryItemTemplateForm(data=data, instance=instance)
+                self.assertFalse(form.is_valid())
+                self.assertEqual(
+                    form.non_field_errors(),
+                    ['Component template (eth1) must belong to the same device type.']
+                )
+
+    @tag('regression')  # Ref: #23748
+    def test_multiple_components_ignore_saved_component(self):
+        """
+        Selecting two components reports only that error, not a mismatch for the saved component being replaced.
+        """
+        console_port = ConsolePortTemplate.objects.create(device_type=self.device_type, name='Console')
+        data = {
+            'device_type': self.device_type.pk,
+            'name': 'Optic',
+            'interfacetemplate': self.own_interface.pk,
+            'consoleporttemplate': console_port.pk,
+        }
+
+        form = InventoryItemTemplateForm(data=data, instance=self.create_foreign_template())
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.non_field_errors(),
+            ['An inventory item template can only be assigned to a single component template.']
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_existing_foreign_component_can_be_fixed(self):
+        """
+        A template saved with a foreign component before #23748 can be saved once its component is cleared or
+        replaced.
+        """
+        for component_field, component in ((None, None), ('interfacetemplate', self.own_interface)):
+            with self.subTest(component=component):
+                template = self.create_foreign_template()
+                data = {'device_type': self.device_type.pk, 'name': 'Optic'}
+                if component_field:
+                    data[component_field] = component.pk
+                form = InventoryItemTemplateForm(data=data, instance=template)
+                self.assertTrue(form.is_valid(), form.errors)
+                form.save()
+                template.refresh_from_db()
+                self.assertEqual(template.component, component)

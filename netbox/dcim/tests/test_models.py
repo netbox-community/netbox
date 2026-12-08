@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_save
@@ -4772,6 +4772,46 @@ class InventoryItemTemplateTestCase(TestCase):
         paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
         self.assertEqual(paginated, expected)
         self.assertTrue(queryset.totally_ordered)
+
+    @tag('regression')  # Ref: #23748
+    def test_component_must_belong_to_device_type(self):
+        """
+        A component template on another device type would make creating any device of this type fail.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        module_type = ModuleType.objects.create(manufacturer=manufacturer, model='Module Type 1')
+
+        own_interface = InterfaceTemplate.objects.create(
+            device_type=device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        InventoryItemTemplate(device_type=device_type, name='Optic', component=own_interface).full_clean()
+
+        other_device_type_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        module_type_interface = InterfaceTemplate.objects.create(
+            module_type=module_type, name='eth{module}', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        for interface, message in (
+            (other_device_type_interface, 'Component template (eth1) must belong to the same device type.'),
+            (module_type_interface, 'Component template (eth{module}) must belong to the same device type.'),
+        ):
+            with self.subTest(interface=interface):
+                template = InventoryItemTemplate(device_type=device_type, name='Optic', component=interface)
+                with self.assertRaises(ValidationError) as cm:
+                    template.full_clean()
+                self.assertEqual(cm.exception.message_dict[NON_FIELD_ERRORS], [message])
+
+        # Without a device type, report only the missing field, not a mismatch
+        template = InventoryItemTemplate(name='Optic', component=other_device_type_interface)
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(cm.exception.error_dict['device_type'][0].code, 'null')
+        self.assertNotIn(NON_FIELD_ERRORS, cm.exception.error_dict)
 
 
 class InventoryItemTemplateCycleTestCase(TestCase):
