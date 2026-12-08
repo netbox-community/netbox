@@ -17,8 +17,13 @@ concurrency:
 
 jobs:
   manage:
-    # Skip comments which can't contain a vouch command
-    if: github.repository == 'netbox-community/netbox' && contains(github.event.comment.body, '!')
+    # Skip comments which can't contain a vouch command, and comments from anyone who
+    # is not an org member or collaborator, so the app token is only created for them.
+    # The vouch action still checks the commenter's repository role.
+    if: >-
+      github.repository == 'netbox-community/netbox' &&
+      contains(github.event.comment.body, '!') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
