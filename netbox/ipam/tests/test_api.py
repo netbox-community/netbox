@@ -116,6 +116,22 @@ class ASNRangeTestCase(APIViewTestCases.APIViewTestCase):
         self.assertEqual(counts['ASN Range 1'], 2)
         self.assertEqual(counts['ASN Range 2'], 1)
 
+    def test_cursor_pagination(self):
+        """
+        The cursor pagination parameter (`start`) must not be applied as a filter on ASNRange.start (#23897).
+        """
+        self.add_permissions('ipam.view_asnrange')
+        url = reverse('ipam-api:asnrange-list')
+
+        response = self.client.get(f'{url}?start=0', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['results']), ASNRange.objects.count())
+
+        # Lookups on the `start` field remain available
+        response = self.client.get(f'{url}?start__gte=200&start__lte=200', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual([r['name'] for r in response.data['results']], ['ASN Range 2'])
+
     def test_asn_count_in_list_response(self):
         self.add_permissions('ipam.view_asnrange')
 

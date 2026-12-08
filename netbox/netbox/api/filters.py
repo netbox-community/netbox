@@ -1,11 +1,26 @@
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 
 from netbox.api.fields import RelatedObjectCountField
 from utilities.api import get_annotations_for_serializer
 
 __all__ = (
+    'NetBoxFilterBackend',
     'OrderingFilter',
 )
+
+
+class NetBoxFilterBackend(DjangoFilterBackend):
+    """
+    Extends DjangoFilterBackend to withhold the cursor pagination parameter (`start`) from the filterset, so that it
+    is not also applied as a filter on models having a field of the same name (e.g. ASNRange.start).
+    """
+    def get_filterset_kwargs(self, request, queryset, view):
+        kwargs = super().get_filterset_kwargs(request, queryset, view)
+        if start_param := getattr(getattr(view, 'paginator', None), 'start_query_param', None):
+            kwargs['data'] = kwargs['data'].copy()
+            kwargs['data'].pop(start_param, None)
+        return kwargs
 
 
 class OrderingFilter(filters.OrderingFilter):
