@@ -1,5 +1,54 @@
 # NetBox v4.7
 
+## v4.7.7 (2026-12-08)
+
+!!! warning "Resolving Related Objects by Attribute Outside a Request"
+    Related objects referenced by attributes (e.g. `{"site": {"slug": "dc1"}}` in a REST API serializer, or a `site.slug` column in a CSV import form) are now resolved with the view permissions of the requesting user. Custom scripts, plugins, and other code (e.g. management commands or `nbshell` sessions) which validate REST API serializers or CSV import forms outside a web request, including scripts run with commit disabled, must now supply the user: include a request in the serializer context, or pass `user=` to the import form. Otherwise, these references fail with a validation error. References by numeric ID are unaffected. See [#23943](https://github.com/netbox-community/netbox/issues/23943) and [#23944](https://github.com/netbox-community/netbox/issues/23944) for details.
+
+### Enhancements
+
+* [#23754](https://github.com/netbox-community/netbox/issues/23754) - Allow a request processor to abort a background job's request by raising `AbortRequest`, which fails the job with the exception's message
+
+### Performance Improvements
+
+* [#23289](https://github.com/netbox-community/netbox/issues/23289) - Avoid a query per installed child device when listing devices with the `parent_device` field in the REST API
+* [#23293](https://github.com/netbox-community/netbox/issues/23293) - Reduce database queries when listing console ports, console server ports, power ports, power outlets, and power feeds in the REST API by prefetching their connected endpoints and link peers
+* [#23573](https://github.com/netbox-community/netbox/issues/23573) - Load only the current page of child prefixes in an aggregate's prefixes tab and a prefix's child prefixes tab, rather than every child prefix on each request
+* [#23681](https://github.com/netbox-community/netbox/issues/23681) - Avoid per-row device and cable queries when listing MAC addresses assigned to cabled interfaces in the REST API
+* [#23870](https://github.com/netbox-community/netbox/issues/23870) - Reuse Redis connections for search cache updates, webhook dispatch, and job enqueueing, reducing the overhead of REST API writes
+
+### Bug Fixes
+
+* [#23237](https://github.com/netbox-community/netbox/issues/23237) - Link each object type in a custom field's related objects panel to its list view, filtered to the objects which have a value for the field
+* [#23598](https://github.com/netbox-community/netbox/issues/23598) - Fix `KeyError` exception when a notification event rule is triggered by a job event (e.g. a completed script)
+* [#23611](https://github.com/netbox-community/netbox/issues/23611) - Fix permission denied error when importing device types, module types, circuits, or virtual circuits without permission to add component templates or terminations which the import doesn't include
+* [#23653](https://github.com/netbox-community/netbox/issues/23653) - Fix "Select a valid choice" error when updating tokens or journal entries via bulk import with a `user` or `created_by` column, without permission to view users
+* [#23669](https://github.com/netbox-community/netbox/issues/23669) - Enforce device and virtual chassis permissions when creating or editing a virtual chassis or removing a member, and reject devices already assigned to another virtual chassis
+* [#23738](https://github.com/netbox-community/netbox/issues/23738) - Fix exception when listing plugins in the REST API (`/api/plugins/`) for plugins installed by a dotted module path
+* [#23743](https://github.com/netbox-community/netbox/issues/23743) - Fix `InventoryItem.DoesNotExist` exception when creating a device whose device type has nested inventory item templates
+* [#23744](https://github.com/netbox-community/netbox/issues/23744) - Fix `FrontPort.DoesNotExist` exception when deleting a module or module bay for a module which has port mappings and its own module bay
+* [#23748](https://github.com/netbox-community/netbox/issues/23748) - Reject an inventory item template whose component template belongs to another device type
+* [#23765](https://github.com/netbox-community/netbox/issues/23765) - Stop reporting an `ObjectDoesNotExist` exception raised while saving an object via the REST API as a permission error (HTTP 403)
+* [#23766](https://github.com/netbox-community/netbox/issues/23766) - Prevent a concurrently deleted object from being recreated when deleting an object clears foreign keys on related objects
+* [#23778](https://github.com/netbox-community/netbox/issues/23778) - Enable translation of panel attribute labels generated from attribute names (e.g. "Total weight", "Parent device")
+* [#23790](https://github.com/netbox-community/netbox/issues/23790) - Fix translation of core event type labels and of dashboard widget descriptions and default titles, which always rendered in English
+* [#23791](https://github.com/netbox-community/netbox/issues/23791) - Record changes to objects which reference a deleted object (e.g. clearing a device's primary IP) in the change log before the deletion, so that the changes can be reverted in order
+* [#23803](https://github.com/netbox-community/netbox/issues/23803) - Fix `UnicodeEncodeError` exception when a JSON form field contains unsupported Unicode characters, and report a validation error instead
+* [#23807](https://github.com/netbox-community/netbox/issues/23807) - Prevent concurrently deleted devices and virtual machines from being recreated when updating a related object (e.g. clearing a primary IP address)
+* [#23809](https://github.com/netbox-community/netbox/issues/23809) - Correct the pluralization of weight units in the total weight of racks and devices by displaying unit symbols (`kg`, `lb`)
+* [#23817](https://github.com/netbox-community/netbox/issues/23817) - Prevent concurrent REST API requests from creating duplicate prefixes in a VRF which enforces unique space
+* [#23818](https://github.com/netbox-community/netbox/issues/23818) - Fix REST API pagination returning duplicate objects or omitting objects when the default ordering is not unique (e.g. tenants, clusters, contacts)
+* [#23827](https://github.com/netbox-community/netbox/issues/23827) - Strip Unicode line breaks in the `header_safe` filter, so that they can't split rendered webhook headers
+* [#23828](https://github.com/netbox-community/netbox/issues/23828) - Require both the script module and managed file permissions to upload, edit, or delete a script module, in both the UI and the REST API
+* [#23840](https://github.com/netbox-community/netbox/issues/23840) - Recover a pending system job (e.g. system housekeeping) whose RQ entry was lost, rather than leaving it pending indefinitely
+* [#23844](https://github.com/netbox-community/netbox/issues/23844) - Prevent a background job deleted while running from being recreated when it completes
+* [#23919](https://github.com/netbox-community/netbox/issues/23919) - Fix exception when saving an inventory item, inventory item template, MAC address, IP address, service, or notification group form whose selected object was deleted, and report a validation error instead
+* [#23942](https://github.com/netbox-community/netbox/issues/23942) - Restrict the related objects matched by nested GraphQL filters to those the user is permitted to view
+* [#23943](https://github.com/netbox-community/netbox/issues/23943) - Restrict every object reached when resolving a related object referenced by attributes in a REST API write to those the user is permitted to view
+* [#23944](https://github.com/netbox-community/netbox/issues/23944) - Restrict the related objects referenced by attribute in bulk import column headers (e.g. `site.slug`) to those the user is permitted to view
+
+---
+
 ## v4.7.6 (2026-11-24)
 
 !!! note "Retracing Split Cable Paths"
