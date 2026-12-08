@@ -64,6 +64,8 @@ SOCIAL_AUTH_AZUREAD_OAUTH2_WHITELISTED_DOMAINS = ['example.com']
 SOCIAL_AUTH_AZUREAD_OAUTH2_EMAIL_TENANT_IDS = ['{TENANT_ID}']
 ```
 
+These settings can also be set globally (e.g. `SOCIAL_AUTH_WHITELISTED_DOMAINS`), and apply to every backend that doesn't set its own. A global allowlist therefore also requires `EMAIL_TENANT_IDS` for these backends, which can likewise be set globally as `SOCIAL_AUTH_EMAIL_TENANT_IDS`.
+
 A tenant backend with `TENANT_ID` set to a tenant GUID only accepts accounts from that tenant, so it doesn't need this setting.
 
 ### 2. Restart NetBox
