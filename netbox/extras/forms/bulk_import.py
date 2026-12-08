@@ -439,9 +439,11 @@ class JournalEntryImportForm(NetBoxModelImportForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # If not creating a new JournalEntry, disable the created_by field
+        # If not creating a new JournalEntry, ignore the created_by field (copy the shared headers rather than
+        # changing them in place)
         if self.instance and not self.instance._state.adding:
-            self.fields['created_by'].disabled = True
+            self.fields.pop('created_by')
+            self.headers = {k: v for k, v in self.headers.items() if k != 'created_by'}
 
 
 class NotificationGroupImportForm(CSVModelForm):

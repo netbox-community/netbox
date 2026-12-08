@@ -25,7 +25,6 @@ from core.models import ObjectChange, ObjectType
 from dcim.choices import *
 from dcim.constants import *
 from dcim.models import *
-from dcim.views import ModuleTypeImportView
 from extras.models import ConfigContext, ConfigTemplate
 from ipam.models import ASN, RIR, VLAN, VRF, IPAddress, VLANGroup
 from netbox.choices import (
@@ -1294,6 +1293,86 @@ inventory-items:
         ii1 = InventoryItemTemplate.objects.first()
         self.assertEqual(ii1.name, 'Inventory Item 1')
 
+    def test_import_objects_without_component_permissions(self):
+        """
+        Importing a device type requires only add_devicetype unless component templates are included.
+        """
+        Manufacturer.objects.create(name='Generic', slug='generic')
+        self.add_permissions('dcim.view_manufacturer', 'dcim.add_devicetype')
+        url = reverse('dcim:devicetype_bulk_import')
+
+        self.assertHttpStatus(self.client.get(url), 200)
+
+        import_data = "manufacturer: Generic\nmodel: TEST-2000\nslug: test-2000\nu_height: 1\n"
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 302)
+        self.assertTrue(DeviceType.objects.filter(model='TEST-2000').exists())
+
+        # Including component templates requires the corresponding add permission
+        import_data = (
+            "manufacturer: Generic\nmodel: TEST-3000\nslug: test-3000\nu_height: 1\n"
+            "console-ports:\n  - name: Console Port 1\n    type: de-9\n"
+        )
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'dcim.add_consoleporttemplate')
+        self.assertFalse(DeviceType.objects.filter(model='TEST-3000').exists())
+        self.assertFalse(ConsolePortTemplate.objects.exists())
+
+    def test_import_port_mappings_without_port_permissions(self):
+        """
+        Importing port mappings requires permission to add front and rear port templates.
+        """
+        device_type = DeviceType.objects.first()
+        front_port = FrontPortTemplate.objects.create(device_type=device_type, name='Front Port 1', type='8p8c')
+        rear_port = RearPortTemplate.objects.create(device_type=device_type, name='Rear Port 1', type='8p8c')
+        self.add_permissions(
+            'dcim.view_manufacturer', 'dcim.view_devicetype', 'dcim.add_devicetype', 'dcim.change_devicetype'
+        )
+        url = reverse('dcim:devicetype_bulk_import')
+        import_data = (
+            f"id: {device_type.pk}\n"
+            "port-mappings:\n  - front_port: Front Port 1\n    rear_port: Rear Port 1\n"
+        )
+
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'dcim.add_frontporttemplate')
+        self.assertFalse(PortTemplateMapping.objects.exists())
+
+        self.add_permissions('dcim.add_frontporttemplate', 'dcim.add_rearporttemplate')
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 302)
+        mapping = PortTemplateMapping.objects.get()
+        self.assertEqual(mapping.front_port, front_port)
+        self.assertEqual(mapping.rear_port, rear_port)
+
+    def test_import_objects_component_object_permissions(self):
+        """
+        Object-level constraints on component template permissions are enforced during import.
+        """
+        Manufacturer.objects.create(name='Generic', slug='generic')
+        self.add_permissions('dcim.view_manufacturer', 'dcim.add_devicetype')
+        obj_perm = ObjectPermission(name='Test permission', actions=['add'], constraints={'name': 'Console Port 1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(ConsolePortTemplate))
+        url = reverse('dcim:devicetype_bulk_import')
+
+        import_data = (
+            "manufacturer: Generic\nmodel: TEST-2000\nslug: test-2000\nu_height: 1\n"
+            "console-ports:\n  - name: Console Port 2\n    type: de-9\n"
+        )
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'Record 1 console-ports: Operation failed due to object-level permissions')
+        self.assertFalse(DeviceType.objects.filter(model='TEST-2000').exists())
+
+        import_data = import_data.replace('Console Port 2', 'Console Port 1')
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 302)
+        self.assertEqual(DeviceType.objects.get(model='TEST-2000').consoleporttemplates.count(), 1)
+
     def test_bulk_yaml_export_query_count_is_constant(self):
         """Query count shouldn't scale with the number of device types or module bays."""
         manufacturer = Manufacturer.objects.create(name='Export Query Manufacturer', slug='export-query-mfr')
@@ -1679,56 +1758,8 @@ class ModuleTypeTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             for name in images:
                 self.assertTrue(storage.exists(name))
 
-    def test_bulk_update_objects_with_permission(self):
-        self.add_permissions(
-            'dcim.add_consoleporttemplate',
-            'dcim.add_consoleserverporttemplate',
-            'dcim.add_powerporttemplate',
-            'dcim.add_poweroutlettemplate',
-            'dcim.add_coolingintaketemplate',
-            'dcim.add_coolingoutflowtemplate',
-            'dcim.add_interfacetemplate',
-            'dcim.add_frontporttemplate',
-            'dcim.add_rearporttemplate',
-            'dcim.add_modulebaytemplate',
-        )
-
-        # run base test
-        super().test_bulk_update_objects_with_permission()
-
-    def test_bulk_update_objects_without_change_permission(self):
-        # ModuleTypeImportView declares these as additional_permissions, so they're required to reach the view
-        self.add_permissions(
-            'dcim.add_consoleporttemplate',
-            'dcim.add_consoleserverporttemplate',
-            'dcim.add_powerporttemplate',
-            'dcim.add_poweroutlettemplate',
-            'dcim.add_coolingintaketemplate',
-            'dcim.add_coolingoutflowtemplate',
-            'dcim.add_interfacetemplate',
-            'dcim.add_frontporttemplate',
-            'dcim.add_rearporttemplate',
-            'dcim.add_modulebaytemplate',
-        )
-
-        # run base test
-        super().test_bulk_update_objects_without_change_permission()
-
     @tag('regression')
     def test_bulk_import_objects_with_permission(self):
-        self.add_permissions(
-            'dcim.add_consoleporttemplate',
-            'dcim.add_consoleserverporttemplate',
-            'dcim.add_powerporttemplate',
-            'dcim.add_poweroutlettemplate',
-            'dcim.add_coolingintaketemplate',
-            'dcim.add_coolingoutflowtemplate',
-            'dcim.add_interfacetemplate',
-            'dcim.add_frontporttemplate',
-            'dcim.add_rearporttemplate',
-            'dcim.add_modulebaytemplate',
-        )
-
         def verify_module_type_profile(scenario_name):
             # TODO: remove extra regression asserts once parent test supports testing all import fields
             module_type = ModuleType.objects.get(part_number='module-type-4')
@@ -1736,22 +1767,6 @@ class ModuleTypeTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
         # run base test
         super().test_bulk_import_objects_with_permission(post_import_callback=verify_module_type_profile)
-
-    def test_bulk_import_objects_with_constrained_permission(self):
-        self.add_permissions(
-            'dcim.add_consoleporttemplate',
-            'dcim.add_consoleserverporttemplate',
-            'dcim.add_powerporttemplate',
-            'dcim.add_poweroutlettemplate',
-            'dcim.add_coolingintaketemplate',
-            'dcim.add_coolingoutflowtemplate',
-            'dcim.add_interfacetemplate',
-            'dcim.add_frontporttemplate',
-            'dcim.add_rearporttemplate',
-            'dcim.add_modulebaytemplate',
-        )
-
-        super().test_bulk_import_objects_with_constrained_permission()
 
     @tag('regression')
     def test_get_object_renders_profile_attribute_lists(self):
@@ -1916,7 +1931,7 @@ class ModuleTypeTestCase(ViewTestCases.PrimaryObjectViewTestCase):
     def test_import_update_warns_about_incompatible_installed_modules(self):
         """An import can restrict an existing module type and gives a warning (doesn't remove installed modules)."""
         self.add_permissions(
-            *ModuleTypeImportView.additional_permissions,
+            'dcim.add_moduletype',
             'dcim.change_moduletype',
             'dcim.view_modulebaytype',
         )
@@ -2152,6 +2167,31 @@ module-bays:
         self.assertEqual(mb1.name, 'Module Bay 1')
         self.assertEqual(mb1.position, '1')
         self.assertEqual(list(mb1.module_bay_types.values_list('name', flat=True)), ['SFP28'])
+
+    def test_import_objects_without_component_permissions(self):
+        """
+        Importing a module type requires only add_moduletype unless component templates are included.
+        """
+        self.add_permissions('dcim.view_manufacturer', 'dcim.add_moduletype')
+        url = reverse('dcim:moduletype_bulk_import')
+
+        self.assertHttpStatus(self.client.get(url), 200)
+
+        import_data = "manufacturer: Manufacturer 1\nmodel: TEST-2000\n"
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 302)
+        self.assertTrue(ModuleType.objects.filter(model='TEST-2000').exists())
+
+        # Including component templates requires the corresponding add permission
+        import_data = (
+            "manufacturer: Manufacturer 1\nmodel: TEST-3000\n"
+            "interfaces:\n  - name: Interface 1\n    type: 1000base-t\n"
+        )
+        response = self.client.post(url, data={'data': import_data, 'format': 'yaml'})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'dcim.add_interfacetemplate')
+        self.assertFalse(ModuleType.objects.filter(model='TEST-3000').exists())
+        self.assertFalse(InterfaceTemplate.objects.exists())
 
     def test_import_channelized_interfaces(self):
         """
@@ -6113,7 +6153,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
     @tag('regression')  # Ref: #23212
     def test_remove_member_blocked_by_cross_chassis_lag(self):
-        self.add_permissions('dcim.change_device')
+        self.add_permissions('dcim.change_device', 'dcim.change_virtualchassis')
         master = Device.objects.get(name='Device 1')
         member = Device.objects.get(name='Device 2')
         lag = Interface.objects.create(device=master, name='lag0', type=InterfaceTypeChoices.TYPE_LAG)
@@ -6213,7 +6253,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
     @tag('regression')  # Ref: #23212
     def test_create_with_members_blocked_by_cross_chassis_lag(self):
-        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device')
+        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device', 'dcim.change_device')
         vc1_member = Device.objects.get(name='Device 1')
         device = Device.objects.get(name='Device 10')
         lag = Interface.objects.create(device=vc1_member, name='lag0', type=InterfaceTypeChoices.TYPE_LAG)
@@ -6229,7 +6269,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.assertIsNone(device.virtual_chassis)
 
     def test_create_with_members_allowed_with_lag_between_new_members(self):
-        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device')
+        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device', 'dcim.change_device')
         device1 = Device.objects.get(name='Device 10')
         device2 = Device.objects.get(name='Device 11')
         lag = Interface.objects.create(device=device1, name='lag0', type=InterfaceTypeChoices.TYPE_LAG)
@@ -6243,7 +6283,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.assertEqual(set(vc.members.values_list('name', flat=True)), {'Device 10', 'Device 11'})
 
     def test_remove_member(self):
-        self.add_permissions('dcim.change_device')
+        self.add_permissions('dcim.change_device', 'dcim.change_virtualchassis')
         master = Device.objects.get(name='Device 1')
         member = Device.objects.get(name='Device 2')
 
@@ -6268,7 +6308,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
     @tag('regression')  # Ref: #23486
     def test_edit_member_records_single_change_with_prechange_data(self):
-        self.add_permissions('dcim.change_virtualchassis')
+        self.add_permissions('dcim.change_virtualchassis', 'dcim.change_device')
         vc = VirtualChassis.objects.get(name='VC1')
         member1, member2, member3 = vc.members.order_by('vc_position')
 
@@ -6313,7 +6353,7 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
     @tag('regression')  # Ref: #23486
     def test_edit_member_swap_positions(self):
-        self.add_permissions('dcim.change_virtualchassis')
+        self.add_permissions('dcim.change_virtualchassis', 'dcim.change_device')
         vc = VirtualChassis.objects.get(name='VC1')
         member1, member2, member3 = vc.members.order_by('vc_position')
 
@@ -6368,31 +6408,264 @@ class VirtualChassisTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             self.assertIsNone(member.vc_position)
             self.assertIsNone(member.vc_priority)
 
-            # Each member is detached and then cleared in two changes, each with prechange data and valid on
-            # its own (a virtual chassis is never recorded without a position)
-            changes = list(self._get_member_changes(member))
-            self.assertEqual(len(changes), 2)
-            detach, clear = changes
-            self.assertEqual(detach.action, ObjectChangeActionChoices.ACTION_UPDATE)
-            self.assertEqual(detach.prechange_data['virtual_chassis'], vc.pk)
-            self.assertIsNotNone(detach.prechange_data['vc_position'])
-            self.assertIsNone(detach.postchange_data['virtual_chassis'])
-            self.assertEqual(detach.postchange_data['vc_position'], detach.prechange_data['vc_position'])
-            self.assertEqual(clear.action, ObjectChangeActionChoices.ACTION_UPDATE)
-            self.assertIsNone(clear.prechange_data['virtual_chassis'])
-            self.assertEqual(clear.prechange_data['vc_position'], detach.postchange_data['vc_position'])
-            self.assertIsNone(clear.postchange_data['vc_position'])
-            self.assertIsNone(clear.postchange_data['vc_priority'])
-        self.assertEqual(self._get_member_changes(members[0]).first().prechange_data['vc_priority'], 10)
+            # Each member is detached and cleared in a single change which is valid on its own
+            change = self._get_member_changes(member).get()
+            self.assertEqual(change.action, ObjectChangeActionChoices.ACTION_UPDATE)
+            self.assertEqual(change.prechange_data['virtual_chassis'], vc.pk)
+            self.assertIsNotNone(change.prechange_data['vc_position'])
+            self.assertIsNone(change.postchange_data['virtual_chassis'])
+            self.assertIsNone(change.postchange_data['vc_position'])
+            self.assertIsNone(change.postchange_data['vc_priority'])
+        self.assertEqual(self._get_member_changes(members[0]).get().prechange_data['vc_priority'], 10)
 
-        # The VC deletion is recorded once, before its (former) master is detached
-        vc_change = ObjectChange.objects.get(
+        # The master is released, then the members detached, then the VC deleted, so that reversing the changes
+        # restores the VC before its members rejoin it, and its master only once it is a member again
+        release, deletion = ObjectChange.objects.filter(
             changed_object_type=ContentType.objects.get_for_model(VirtualChassis),
             changed_object_id=vc.pk,
+        ).order_by('pk')
+        self.assertEqual(release.action, ObjectChangeActionChoices.ACTION_UPDATE)
+        self.assertEqual(release.prechange_data['master'], members[0].pk)
+        self.assertIsNone(release.postchange_data['master'])
+        self.assertEqual(deletion.action, ObjectChangeActionChoices.ACTION_DELETE)
+        self.assertIsNone(deletion.prechange_data['master'])
+        member_change_pks = [self._get_member_changes(member).get().pk for member in members]
+        self.assertLess(release.pk, min(member_change_pks))
+        self.assertGreater(deletion.pk, max(member_change_pks))
+
+    def _add_constrained_permission(self, model, actions, constraints):
+        obj_perm = ObjectPermission(name='Test permission', actions=actions, constraints=constraints)
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+
+    def _get_edit_data(self, vc, **member_data):
+        """
+        Build VC edit POST data with optional member position and priority overrides.
+        """
+        data = {
+            'name': vc.name,
+            'domain': vc.domain,
+            'master': vc.master.pk,
+            'form-MIN_NUM_FORMS': 0,
+            'form-MAX_NUM_FORMS': 1000,
+        }
+        members = vc.members.order_by('vc_position')
+        for i, member in enumerate(members):
+            position, priority = member_data.get(member.name, (member.vc_position, member.vc_priority))
+            data[f'form-{i}-id'] = member.pk
+            data[f'form-{i}-vc_position'] = position
+            data[f'form-{i}-vc_priority'] = '' if priority is None else priority
+        data['form-TOTAL_FORMS'] = data['form-INITIAL_FORMS'] = len(members)
+        return data
+
+    @tag('regression')  # Ref: #23669
+    def test_create_with_members_requires_change_device_permission(self):
+        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device')
+        device = Device.objects.get(name='Device 10')
+
+        data = {'name': 'VC4', 'members': [device.pk], 'initial_position': 1}
+        response = self.client.post(reverse('dcim:virtualchassis_add'), data)
+        self.assertHttpStatus(response, 200)
+        self.assertTrue(response.context['form'].has_error('members', code='invalid_choice'))
+        self.assertFalse(VirtualChassis.objects.filter(name='VC4').exists())
+
+        device.refresh_from_db()
+        self.assertIsNone(device.virtual_chassis)
+        self.assertFalse(self._get_member_changes(device).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_create_with_members_blocked_by_constrained_change_device_permission(self):
+        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device')
+        self._add_constrained_permission(Device, ['change'], {'virtual_chassis__isnull': True})
+        device = Device.objects.get(name='Device 10')
+
+        data = {'name': 'VC4', 'members': [device.pk], 'initial_position': 1}
+        response = self.client.post(reverse('dcim:virtualchassis_add'), data)
+        self.assertHttpStatus(response, 200)
+        self.assertIn(PermissionsViolation.message, response.context['form'].non_field_errors())
+
+        # The change is rolled back
+        self.assertFalse(VirtualChassis.objects.filter(name='VC4').exists())
+        device.refresh_from_db()
+        self.assertIsNone(device.virtual_chassis)
+        self.assertIsNone(device.vc_position)
+        self.assertFalse(self._get_member_changes(device).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_create_with_members_rejects_device_in_another_chassis(self):
+        self.add_permissions('dcim.add_virtualchassis', 'dcim.view_device', 'dcim.change_device')
+        device = Device.objects.get(name='Device 4')
+        vc2 = VirtualChassis.objects.get(name='VC2')
+
+        data = {'name': 'VC4', 'members': [device.pk], 'initial_position': 1}
+        response = self.client.post(reverse('dcim:virtualchassis_add'), data)
+        self.assertHttpStatus(response, 200)
+        self.assertTrue(response.context['form'].has_error('members'))
+        self.assertFalse(VirtualChassis.objects.filter(name='VC4').exists())
+
+        device.refresh_from_db()
+        self.assertEqual(device.virtual_chassis, vc2)
+        self.assertEqual(device.vc_position, 1)
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_ignores_changes_to_restricted_members(self):
+        self.add_permissions('dcim.change_virtualchassis', 'dcim.view_device')
+        vc = VirtualChassis.objects.get(name='VC1')
+        member = Device.objects.get(name='Device 2')
+
+        # Members the user cannot change are read-only, so submitted values are ignored
+        response = self.client.post(self._get_url('edit', vc), self._get_edit_data(vc, **{'Device 2': (5, 10)}))
+        self.assertHttpStatus(response, 302)
+
+        member.refresh_from_db()
+        self.assertEqual(member.vc_position, 2)
+        self.assertIsNone(member.vc_priority)
+        self.assertFalse(self._get_member_changes(member).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_members_shows_restricted_members_read_only(self):
+        self.add_permissions('dcim.change_virtualchassis')
+        self._add_constrained_permission(Device, ['change'], {'name': 'Device 1'})
+        vc = VirtualChassis.objects.get(name='VC1')
+
+        response = self.client.get(self._get_url('edit', vc))
+        self.assertHttpStatus(response, 200)
+        disabled = {
+            form.instance.name: form.fields['vc_position'].disabled and form.fields['vc_priority'].disabled
+            for form in response.context['formset'].forms
+        }
+        self.assertEqual(disabled, {'Device 1': False, 'Device 2': True, 'Device 3': True})
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_members_checks_constrained_change_device_permission_before_save(self):
+        self.add_permissions('dcim.change_virtualchassis')
+        self._add_constrained_permission(Device, ['change'], {'vc_priority__isnull': True})
+        vc = VirtualChassis.objects.get(name='VC1')
+        member = Device.objects.get(name='Device 2')
+        other_member = Device.objects.get(name='Device 3')
+        Device.objects.filter(pk=member.pk).update(vc_priority=50)
+
+        # A member's submitted changes cannot grant permission to modify it
+        response = self.client.post(
+            self._get_url('edit', vc),
+            self._get_edit_data(vc, **{'Device 2': (2, None), 'Device 3': (5, None)})
         )
-        self.assertEqual(vc_change.action, ObjectChangeActionChoices.ACTION_DELETE)
-        self.assertEqual(vc_change.prechange_data['master'], members[0].pk)
-        self.assertLess(vc_change.pk, self._get_member_changes(members[0]).first().pk)
+        self.assertHttpStatus(response, 302)
+
+        member.refresh_from_db()
+        self.assertEqual(member.vc_priority, 50)
+        self.assertFalse(self._get_member_changes(member).exists())
+        other_member.refresh_from_db()
+        self.assertEqual(other_member.vc_position, 5)
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_members_checks_device_permission_against_stored_chassis(self):
+        self.add_permissions('dcim.change_virtualchassis')
+        self._add_constrained_permission(Device, ['change'], {'virtual_chassis__domain': 'lab'})
+        vc = VirtualChassis.objects.get(name='VC1')
+        member = Device.objects.get(name='Device 2')
+
+        # Moving the chassis into the permitted domain must not grant change permission on its members
+        data = self._get_edit_data(vc, **{'Device 2': (2, 10)})
+        data['domain'] = 'lab'
+        response = self.client.post(self._get_url('edit', vc), data)
+        self.assertHttpStatus(response, 302)
+
+        vc.refresh_from_db()
+        self.assertEqual(vc.domain, 'lab')
+        member.refresh_from_db()
+        self.assertIsNone(member.vc_priority)
+        self.assertFalse(self._get_member_changes(member).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_members_blocked_by_constrained_change_device_permission_after_save(self):
+        self.add_permissions('dcim.change_virtualchassis')
+        self._add_constrained_permission(Device, ['change'], {'vc_position__lte': 5})
+        vc = VirtualChassis.objects.get(name='VC1')
+        member = Device.objects.get(name='Device 2')
+
+        response = self.client.post(self._get_url('edit', vc), self._get_edit_data(vc, **{'Device 2': (9, None)}))
+        self.assertHttpStatus(response, 200)
+        self.assertIn(PermissionsViolation.message, response.context['vc_form'].non_field_errors())
+        self.assertEqual(response.context['object'], vc)
+
+        # The change is rolled back
+        member.refresh_from_db()
+        self.assertEqual(member.vc_position, 2)
+        self.assertFalse(self._get_member_changes(member).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_edit_blocked_by_constrained_change_virtualchassis_permission(self):
+        self._add_constrained_permission(VirtualChassis, ['view', 'change'], {'name': 'VC1'})
+        vc = VirtualChassis.objects.get(name='VC1')
+
+        data = self._get_edit_data(vc)
+        data['name'] = 'VC-renamed'
+        response = self.client.post(self._get_url('edit', vc), data)
+        self.assertHttpStatus(response, 200)
+        self.assertIn(PermissionsViolation.message, response.context['vc_form'].non_field_errors())
+
+        # The change is rolled back
+        vc.refresh_from_db()
+        self.assertEqual(vc.name, 'VC1')
+        self.assertFalse(ObjectChange.objects.filter(
+            changed_object_type=ContentType.objects.get_for_model(VirtualChassis),
+            changed_object_id=vc.pk,
+        ).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_remove_member_requires_change_virtualchassis_permission(self):
+        self.add_permissions('dcim.view_device', 'dcim.change_device')
+        member = Device.objects.get(name='Device 2')
+        url = reverse('dcim:virtualchassis_remove_member', kwargs={'pk': member.pk})
+
+        response = self.client.post(url, {'confirm': True})
+        self.assertHttpStatus(response, 403)
+
+        # The member's chassis must also be one the user can change
+        self._add_constrained_permission(VirtualChassis, ['change'], {'name': 'VC2'})
+        response = self.client.post(url, {'confirm': True})
+        self.assertHttpStatus(response, 404)
+
+        member.refresh_from_db()
+        self.assertEqual(member.virtual_chassis.name, 'VC1')
+        self.assertEqual(member.vc_position, 2)
+
+    @tag('regression')  # Ref: #23669
+    def test_remove_member_blocked_by_constrained_change_device_permission(self):
+        self.add_permissions('dcim.change_virtualchassis')
+        self._add_constrained_permission(Device, ['view', 'change'], {'virtual_chassis__isnull': False})
+        member = Device.objects.get(name='Device 2')
+
+        url = reverse('dcim:virtualchassis_remove_member', kwargs={'pk': member.pk})
+        response = self.client.post(url, {'confirm': True})
+        self.assertHttpStatus(response, 302)
+        self.assertIn(PermissionsViolation.message, [str(m) for m in get_messages(response.wsgi_request)])
+
+        # The change is rolled back
+        member.refresh_from_db()
+        self.assertEqual(member.virtual_chassis.name, 'VC1')
+        self.assertEqual(member.vc_position, 2)
+        self.assertFalse(self._get_member_changes(member).exists())
+
+    @tag('regression')  # Ref: #23669
+    def test_remove_member_blocked_by_constrained_change_virtualchassis_permission(self):
+        self.add_permissions('dcim.change_device')
+        self._add_constrained_permission(VirtualChassis, ['change'], {'members__name': 'Device 2'})
+        member = Device.objects.get(name='Device 2')
+
+        # Removing the member takes the chassis outside the user's permitted set
+        url = reverse('dcim:virtualchassis_remove_member', kwargs={'pk': member.pk})
+        response = self.client.post(url, {'confirm': True})
+        self.assertHttpStatus(response, 302)
+        self.assertIn(PermissionsViolation.message, [str(m) for m in get_messages(response.wsgi_request)])
+
+        # The change is rolled back
+        member.refresh_from_db()
+        self.assertEqual(member.virtual_chassis.name, 'VC1')
+        self.assertEqual(member.vc_position, 2)
+        self.assertFalse(self._get_member_changes(member).exists())
 
 
 class PowerPanelTestCase(ViewTestCases.PrimaryObjectViewTestCase):

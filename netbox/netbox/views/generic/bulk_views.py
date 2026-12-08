@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRel
-from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured, ObjectDoesNotExist, ValidationError
+from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured, ValidationError
 from django.db import IntegrityError, router, transaction
 from django.db.models import ManyToManyField, ProtectedError, RestrictedError
 from django.db.models.fields.reverse_related import ManyToManyRel
@@ -31,7 +31,7 @@ from extras.models import CustomField, ExportTemplate
 from netbox.choices import ImportMethodChoices
 from netbox.exporters import get_exporter
 from netbox.forms.bulk_rename import NetBoxModelBulkRenameForm
-from netbox.models.features import ChangeLoggingMixin
+from netbox.models.features import ChangeLoggingMixin, model_is_public
 from netbox.object_actions import AddObject, BulkDelete, BulkEdit, BulkExport, BulkImport, BulkRename
 from tenancy.models import ContactAssignment
 from utilities.error_handlers import handle_protectederror
@@ -557,13 +557,40 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
 
     Attributes:
         model_form: The form used to create each imported object
+        related_object_forms: A mapping of import field names to the forms used to create related objects
+        related_object_permissions: Permissions required to import related objects, by field name (defaults to
+            the add permission for the related model)
     """
     template_name = 'generic/bulk_import.html'
     model_form = None
     related_object_forms = dict()
+    related_object_permissions = dict()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._related_object_permissions = self._get_related_object_permissions()
 
     def get_required_permission(self):
         return get_permission_for_model(self.queryset.model, 'add')
+
+    def _get_related_object_permissions(self):
+        """
+        Map each related object field to the permissions required to import it. Private models (e.g.
+        PortTemplateMapping) can't be assigned permissions, so the view must declare a stand-in for them.
+        """
+        permissions = {}
+        for field_name, related_object_form in self.related_object_forms.items():
+            model = related_object_form.Meta.model
+            if field_name in self.related_object_permissions:
+                perms = self.related_object_permissions[field_name]
+                permissions[field_name] = (perms,) if isinstance(perms, str) else tuple(perms)
+            elif model_is_public(model):
+                permissions[field_name] = (get_permission_for_model(model, 'add'),)
+            else:
+                raise ImproperlyConfigured(
+                    f"{self.__class__.__name__} must declare related_object_permissions for {field_name}."
+                )
+        return permissions
 
     def prep_related_object_data(self, parent, data):
         """
@@ -617,6 +644,19 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
                     )
                 )
 
+            # Require permission to create each type of related object being imported
+            model = related_object_form.Meta.model
+            enforce_permissions = model_is_public(model)
+            if related_objects:
+                for permission in self._related_object_permissions[field_name]:
+                    if not request.user.has_perm(permission):
+                        raise ValidationError(
+                            self._compile_form_errors(
+                                {field_name: [_("Permission {permission} is required.").format(permission=permission)]},
+                                index=parent_idx
+                            )
+                        )
+
             related_obj_pks = []
             for i, rel_obj_data in enumerate(related_objects, start=1):
                 if not isinstance(rel_obj_data, dict):
@@ -644,9 +684,15 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
                     )
 
             # Enforce object-level permissions on related objects
-            model = related_object_form.Meta.model
-            if model.objects.filter(pk__in=related_obj_pks).count() != len(related_obj_pks):
-                raise ObjectDoesNotExist
+            if enforce_permissions and related_obj_pks and hasattr(model.objects, 'restrict'):
+                permitted = model.objects.restrict(request.user, 'add').filter(pk__in=related_obj_pks)
+                if permitted.count() != len(related_obj_pks):
+                    raise ValidationError(
+                        self._compile_form_errors(
+                            {field_name: [PermissionsViolation.message]},
+                            index=parent_idx
+                        )
+                    )
 
         if is_background_request(request):
             request.job.logger.info(f'{_action} {obj}')
@@ -710,6 +756,7 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
             }
             if hasattr(form, '_csv_headers'):
                 model_form_kwargs['headers'] = form._csv_headers  # Add CSV headers
+                model_form_kwargs['user'] = request.user
             model_form = self.model_form(**model_form_kwargs)
 
             # When updating, omit all form fields other than those specified in the record. (No

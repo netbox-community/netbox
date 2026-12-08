@@ -61,6 +61,11 @@ class CableTerminationsPrefetch(Prefetch):
 # Mixins
 
 class PathEndpointMixin:
+    field_prefetches = {
+        ('link_peers', 'link_peers_type'): (CableTerminationsPrefetch(),),
+        ('connected_endpoints', 'connected_endpoints_type'): ('_path__path_objects',),
+        ('connected_endpoints_reachable',): ('_path',),
+    }
 
     @action(detail=True, url_path='trace')
     def trace(self, request, pk):
@@ -461,7 +466,13 @@ class DeviceViewSet(ConfigContextQuerySetMixin, RenderConfigMixin, NetBoxModelVi
         ('display', 'config_context'): ('device_type__manufacturer',),
         # Read by Device.__str__() for unnamed virtual chassis members
         ('display',): ('virtual_chassis',),
-        ('parent_device',): ('parent_bay',),
+        # Include the relations used to render the parent device's display name
+        ('parent_device',): (
+            Prefetch(
+                'parent_bay__device',
+                queryset=Device.objects.select_related('device_type__manufacturer', 'virtual_chassis'),
+            ),
+        ),
     }
 
 
@@ -485,33 +496,25 @@ class ModuleViewSet(NetBoxModelViewSet):
 #
 
 class ConsolePortViewSet(PathEndpointMixin, NetBoxModelViewSet):
-    queryset = ConsolePort.objects.fetch_mode(FETCH_PEERS).prefetch_related(
-        '_path', CableTerminationsPrefetch(),
-    )
+    queryset = ConsolePort.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.ConsolePortSerializer
     filterset_class = filtersets.ConsolePortFilterSet
 
 
 class ConsoleServerPortViewSet(PathEndpointMixin, NetBoxModelViewSet):
-    queryset = ConsoleServerPort.objects.fetch_mode(FETCH_PEERS).prefetch_related(
-        '_path', CableTerminationsPrefetch(),
-    )
+    queryset = ConsoleServerPort.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.ConsoleServerPortSerializer
     filterset_class = filtersets.ConsoleServerPortFilterSet
 
 
 class PowerPortViewSet(PathEndpointMixin, NetBoxModelViewSet):
-    queryset = PowerPort.objects.fetch_mode(FETCH_PEERS).prefetch_related(
-        '_path', CableTerminationsPrefetch(),
-    )
+    queryset = PowerPort.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.PowerPortSerializer
     filterset_class = filtersets.PowerPortFilterSet
 
 
 class PowerOutletViewSet(PathEndpointMixin, NetBoxModelViewSet):
-    queryset = PowerOutlet.objects.fetch_mode(FETCH_PEERS).prefetch_related(
-        '_path', CableTerminationsPrefetch(),
-    )
+    queryset = PowerOutlet.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.PowerOutletSerializer
     filterset_class = filtersets.PowerOutletFilterSet
 
@@ -604,7 +607,7 @@ class InventoryItemRoleViewSet(NetBoxModelViewSet):
 #
 
 class MACAddressViewSet(NetBoxModelViewSet):
-    queryset = MACAddress.objects.all()
+    queryset = MACAddress.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.MACAddressSerializer
     filterset_class = filtersets.MACAddressFilterSet
 
@@ -703,9 +706,7 @@ class PowerPanelViewSet(NetBoxModelViewSet):
 #
 
 class PowerFeedViewSet(PathEndpointMixin, NetBoxModelViewSet):
-    queryset = PowerFeed.objects.fetch_mode(FETCH_PEERS).prefetch_related(
-        '_path', CableTerminationsPrefetch(),
-    )
+    queryset = PowerFeed.objects.fetch_mode(FETCH_PEERS)
     serializer_class = serializers.PowerFeedSerializer
     filterset_class = filtersets.PowerFeedFilterSet
 

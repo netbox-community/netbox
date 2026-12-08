@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('extras', '0145_taggeditem_object_id_bigint'),
+        ('extras', '0146_default_ordering_tiebreakers'),
     ]
 
     operations = [

@@ -27,7 +27,7 @@ from core.utils import get_job_result_url
 from extras.models import Notification
 from netbox.models.features import has_feature
 from utilities.json import JobLogDecoder
-from utilities.rqworker import get_queue_for_model
+from utilities.rqworker import get_queue_for_model, get_rq_connection
 
 __all__ = (
     'Job',
@@ -261,12 +261,10 @@ class Job(models.Model):
 
     def _is_rq_job_present(self):
         """
-        Return True if this job's RQ-side entry still exists. A "scheduled" Job row whose RQ entry
-        has been lost (e.g. by a Redis reset) will never run and is stale. A due job that RQ has
-        already moved from the scheduled registry into its queue is still present and must be kept.
-
-        Only meaningful while the Job row is "scheduled": the RQ entry also lingers after a job has
-        finished (briefly) or failed (up to a year), states a "scheduled" row never occupies.
+        Return whether this job's RQ entry exists, including scheduled, queued, and retained entries.
+        For a pending or scheduled job, absence can indicate a lost task, but callers must account
+        for enqueue callbacks deferred until transaction commit. Presence alone does not establish
+        that the task will run.
         """
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         queue = django_rq.get_queue(rq_queue_name)
@@ -316,7 +314,8 @@ class Job(models.Model):
     def terminate(self, status=JobStatusChoices.STATUS_COMPLETED, error=None, *, dispatch=True):
         """
         Mark the job as completed, optionally specifying a particular termination status. With dispatch=False, the
-        owner's notification and job_end are left to a later _dispatch_termination() call.
+        owner's notification and job_end are left to a later _dispatch_termination() call. A deleted job raises
+        NotUpdated rather than being re-created.
         """
         if status not in JobStatusChoices.TERMINAL_STATE_CHOICES:
             raise ValueError(
@@ -334,7 +333,7 @@ class Job(models.Model):
             self.execution_time = self.completed - self.started
         if self.lifetime:
             self.expires = self.completed + timedelta(minutes=self.lifetime)
-        self.save()
+        self.save(force_update=True)
 
         if dispatch:
             self._dispatch_termination()
@@ -423,7 +422,7 @@ class Job(models.Model):
         else:
             object_type = object_id = None
         rq_queue_name = queue_name if queue_name else get_queue_for_model(object_type.model if object_type else None)
-        queue = django_rq.get_queue(rq_queue_name)
+        queue = django_rq.get_queue(rq_queue_name, connection=get_rq_connection(rq_queue_name))
         status = JobStatusChoices.STATUS_SCHEDULED if schedule_at else JobStatusChoices.STATUS_PENDING
         job = Job(
             object_type=object_type,

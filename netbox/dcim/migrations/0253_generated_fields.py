@@ -16,7 +16,7 @@ import utilities.fields
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("dcim", "0251_fix_ltree_cascade_triggers"),
+        ("dcim", "0252_default_ordering_tiebreakers"),
     ]
 
     operations = [

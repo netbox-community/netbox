@@ -261,24 +261,30 @@ class TreeNodeFilter:
         else:
             return queryset, Q(pk__in=[])
 
+        # Consider only related objects which the user is permitted to view
+        related_queryset = related_model.objects.all()
+        if hasattr(related_queryset, 'restrict'):
+            related_queryset = related_queryset.restrict(info.context.request.user, 'view')
+
         # Generate base Q filter for the related model without prefix
-        q_filter = generate_tree_node_q_filter(related_model, self)
+        q_filter = generate_tree_node_q_filter(related_queryset, self)
 
         # Handle different relationship types. All variants resolve the related
         # rows against the q_filter (which may be a compound Q for DESCENDANTS,
         # ANCESTORS, SIBLINGS, SELF_AND_DESCENDANTS) and join via __in. Destructuring
         # q_filter.children into kwargs would crash on compound match types.
         if isinstance(model_field, (ManyToManyField, ManyToManyRel, ForeignKey, ManyToOneRel)):
-            return queryset, Q(**{f'{model_field_name}__in': related_model.objects.filter(q_filter)})
+            return queryset, Q(**{f'{model_field_name}__in': related_queryset.filter(q_filter)})
         return queryset, Q(**{f'{model_field_name}__{k}': v for k, v in q_filter.children})
 
 
-def generate_tree_node_q_filter(model_class, filter_value: TreeNodeFilter) -> Q:
+def generate_tree_node_q_filter(queryset, filter_value: TreeNodeFilter) -> Q:
     """
     Generate Q filter for ltree-backed hierarchical models based on match type.
     """
+    model_class = queryset.model
     try:
-        node = model_class.objects.get(id=filter_value.id)
+        node = queryset.get(id=filter_value.id)
     except model_class.DoesNotExist:
         return Q(pk__in=[])
 

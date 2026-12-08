@@ -41,6 +41,7 @@ bctiemann
 bevand10
 blackphantom39
 bluikko
+brunoblanes
 carlosalbertorg
 chbndrhnns
 chinmay-jadhav
@@ -48,7 +49,6 @@ ciroiriarte
 clovehitch
 cmdrrobin
 cocofabio
-corencas
 corubba
 cory-kantar
 dansheps
@@ -101,6 +101,7 @@ llamafilm
 m-hau
 magicalyak
 maksym-ototiuk
+mamad2184
 marcospiz
 markkuleinio
 marsteel
@@ -112,6 +113,7 @@ mburggraf
 mderekasir
 mi3law
 miaow2
+michaelzhuang521
 mo-hossam-stack
 mollona
 mr1716
@@ -133,12 +135,14 @@ renatoalmeidaoliveira
 rfdrake
 rhyser9
 rinna11
+rjyavardhansingh
 robduffy2010
 roberth1993
 rodvand
 sebb0
 sensiblecoder
 sergiolpzgmz
+shrinet82
 somiljain2006
 stalker-nn
 studioussagar
@@ -155,4 +159,5 @@ xee8ai
 yiprograms
 ypid
 ypid-work
+zeyadrabie Updating your vouched status following your GitHub username change.
 zprimed

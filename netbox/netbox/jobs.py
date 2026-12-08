@@ -3,7 +3,7 @@ import logging
 import os
 import traceback
 from abc import ABC, abstractmethod
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
@@ -12,6 +12,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
+from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404, QueryDict
 from django.utils import timezone
@@ -110,6 +111,17 @@ class JobRunner(ABC):
             return 'netbox'
         return ''
 
+    @contextmanager
+    def _fail_on_refusal(self):
+        """
+        Mark the job as failed (rather than errored) if a request processor entered within raises AbortRequest.
+        """
+        try:
+            yield
+        except AbortRequest as e:
+            self.job.error = str(e.message)
+            raise JobFailed()
+
     @abstractmethod
     def run(self, *args, **kwargs):
         """
@@ -170,8 +182,15 @@ class JobRunner(ABC):
                             cls._reschedule(job, **kwargs)
                     finally:
                         if status is not None:
-                            job.terminate(status=status, error=error, dispatch=False)
-                            terminated = True
+                            # Prevent recreation of a job deleted while running without aborting an outer transaction
+                            using = router.db_for_write(job.__class__, instance=job)
+                            try:
+                                with transaction.atomic(using=using):
+                                    job.terminate(status=status, error=error, dispatch=False)
+                            except Job.NotUpdated:
+                                logger.warning(f"Not saving job {job} (PK: {job.pk}): it was deleted while running")
+                            else:
+                                terminated = True
             finally:
                 # Outside the schedule lock, so slow job_end receivers cannot delay enqueue_once() callers
                 if terminated:
@@ -229,7 +248,13 @@ class JobRunner(ABC):
                 'levelname': 'ERROR',
                 'msg': message,
             }))
-            job.save()
+            # An interruption can skip termination, so save the error now without re-creating a deleted job
+            using = router.db_for_write(job.__class__, instance=job)
+            try:
+                with transaction.atomic(using=using):
+                    job.save(using=using, force_update=True)
+            except Job.NotUpdated:
+                pass
 
     @classmethod
     def get_jobs(cls, instance=None):
@@ -280,6 +305,10 @@ class JobRunner(ABC):
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
 
+        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
+        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit. Recovery
+        uses this call's arguments and may replace a system job whose enqueue callback has not yet run.
+
         For additional parameters see `enqueue()`.
 
         Args:
@@ -287,18 +316,40 @@ class JobRunner(ABC):
             schedule_at: Schedule the job to be executed at the passed date and time
             interval: Recurrence interval (in minutes)
         """
-        job = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES).first()
+        is_system_job = cls in registry['system_jobs']
+        using = router.db_for_write(Job)
+        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        can_recover_pending = (
+            is_system_job and
+            transaction.get_autocommit() and
+            transaction.get_autocommit(using=using)
+        )
+
+        jobs = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+        if can_recover_pending:
+            # A lagging read replica could hide a job committed moments ago and cause a duplicate.
+            jobs = jobs.using(using)
+        job = jobs.first()
+        # A waiting system job whose RQ entry was lost, e.g. by a Redis reset or a failed enqueue, would never run.
+        is_stale = (
+            job is not None and is_system_job and (
+                (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
+                (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
+            ) and not job._is_rq_job_present()
+        )
+        if is_stale:
+            # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
+            with transaction.atomic(using=using):
+                job = Job.objects.using(using).select_for_update().filter(
+                    pk=job.pk, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
+                ).first()
+                if job and job.status != JobStatusChoices.STATUS_RUNNING:
+                    # Not Job.delete(), whose RQ cancel would call Redis while the row is locked.
+                    Job.objects.using(using).filter(pk=job.pk).delete()
+                    job = None
+
         if job:
-            # A system job scheduled in the past whose RQ entry is gone (e.g. a Redis reset) will
-            # never run, so replace it (see #22714). A job still present in RQ, or a non-system job,
-            # is left alone.
-            is_stale = (
-                cls in registry['system_jobs'] and
-                job.status == JobStatusChoices.STATUS_SCHEDULED and
-                job.scheduled <= timezone.now() and
-                not job._is_rq_job_present()
-            )
-            if not is_stale and (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+            if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
                 return job
             job.delete()
 
@@ -318,7 +369,9 @@ class AsyncViewJob(JobRunner):
         request.job = self
 
         # Apply all registered request processors (e.g. event_tracking)
-        with apply_request_processors(request):
+        with ExitStack() as stack:
+            with self._fail_on_refusal():
+                stack.enter_context(apply_request_processors(request, propagate_abort=True))
             view(request)
 
         if self.job.error:
@@ -403,11 +456,9 @@ class AsyncAPIJob(JobRunner):
             user = User.objects.get(pk=user_pk)
         except User.DoesNotExist:
             self.job.error = "The requesting user no longer exists."
-            self.job.save()
             raise JobFailed()
         if not user.is_active:
             self.job.error = "The requesting user is no longer active."
-            self.job.save()
             raise JobFailed()
 
         django_request = self._build_request(request, payload, scheme)
@@ -442,7 +493,9 @@ class AsyncAPIJob(JobRunner):
         # so the captured result matches what the synchronous API would have returned:
         #   - APIException (incl. ValidationError, PermissionDenied, Http404) -> handle_exception()
         #   - AbortRequest / ProtectedError / RestrictedError -> exception_to_response()
-        with apply_request_processors(drf_request):
+        with ExitStack() as stack:
+            with self._fail_on_refusal():
+                stack.enter_context(apply_request_processors(drf_request, propagate_abort=True))
             try:
                 # A job queued before the endpoint opted out carries no query parameter to catch.
                 # Optional because run() accepts any importable viewset, not only mixin subclasses.
@@ -468,7 +521,4 @@ class AsyncAPIJob(JobRunner):
             # mark the job failed (JobRunner.handle reserves "errored" for unhandled crashes).
             detail = response.data.get('detail') if isinstance(response.data, dict) else None
             self.job.error = str(detail) if detail else f"Request failed with status {response.status_code}."
-            self.job.save()
             raise JobFailed()
-
-        # On success, job.data is persisted by JobRunner.handle() -> job.terminate().

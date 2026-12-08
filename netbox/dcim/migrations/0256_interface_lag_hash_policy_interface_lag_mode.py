@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("dcim", "0254_moduletype_images"),
+        ("dcim", "0255_moduletype_images"),
     ]
 
     operations = [

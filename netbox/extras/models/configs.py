@@ -457,9 +457,9 @@ class ConfigTemplate(
     template_rendering_feature = 'config_templates'
 
     class Meta:
-        ordering = ('name',)
+        ordering = ('name', 'pk')  # Name may be non-unique
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('config template')
         verbose_name_plural = _('config templates')

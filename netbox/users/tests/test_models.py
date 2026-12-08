@@ -3,12 +3,12 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
 from users.choices import TokenVersionChoices
 from users.constants import TOKEN_CHARSET, TOKEN_DEFAULT_LENGTH
-from users.models import Token, User
+from users.models import ObjectPermission, Token, User
 from utilities.testing import create_test_user
 
 
@@ -272,3 +272,21 @@ class RestrictedQuerySetTestCase(TestCase):
         user = User.objects.create(username='inactive_su', is_superuser=True, is_active=False)
         self.assertNotIn(self.token, Token.objects.restrict(user, 'view'))
         self.assertEqual(Token.objects.restrict(user, 'view').count(), 0)
+
+
+class ObjectPermissionTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Permissions sharing a name are paginated once each, in name and then primary key order.
+        """
+        ObjectPermission.objects.bulk_create(
+            ObjectPermission(name=f'Permission {i}', actions=['view']) for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(ObjectPermission.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = ObjectPermission.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)

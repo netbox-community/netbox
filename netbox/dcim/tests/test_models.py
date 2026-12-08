@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_save
@@ -22,7 +22,7 @@ from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange, ObjectType
 from dcim.choices import *
 from dcim.models import *
-from dcim.utils import resolve_module_placeholder
+from dcim.utils import object_to_path_node, resolve_module_placeholder
 from extras.events import serialize_for_event
 from extras.models import ConfigTemplate, CustomField
 from ipam.models import IPAddress, Prefix
@@ -32,7 +32,7 @@ from tenancy.models import Tenant
 from users.models import ObjectPermission, User
 from utilities.data import drange
 from utilities.exceptions import AbortRequest
-from utilities.testing import create_test_device, create_test_image
+from utilities.testing import PinnedConnectionRouter, create_test_device, create_test_image
 from virtualization.models import Cluster, ClusterType
 
 
@@ -1143,6 +1143,28 @@ class RackTestCase(TestCase):
         self.assertEqual(rack.get_utilization(), 1 / 42 * 100)
 
 
+class PlatformTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Root platforms sharing a name are paginated once each, in name and then primary key order.
+        """
+        manufacturers = Manufacturer.objects.bulk_create(
+            Manufacturer(name=f'Manufacturer {i}', slug=f'manufacturer-{i}') for i in range(4)
+        )
+        Platform.objects.bulk_create(
+            Platform(name=f'Platform {i}', slug=f'platform-{i}', manufacturer=manufacturer)
+            for manufacturer in manufacturers for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(Platform.objects.all(), key=lambda obj: (obj.sort_path, obj.pk))]
+
+        queryset = Platform.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
+
 class DeviceTestCase(TestCase):
 
     @classmethod
@@ -1355,6 +1377,57 @@ class DeviceTestCase(TestCase):
         self.assertFalse(ModuleBay.objects.filter(device=device).exists())
         self.assertFalse(DeviceBay.objects.filter(device=device).exists())
         self.assertFalse(InventoryItem.objects.filter(device=device).exists())
+
+    def test_device_creation_nested_inventory_items(self):
+        """
+        Inventory items are instantiated from nested templates beneath the correct parents, including when names
+        repeat under different parents.
+        """
+        device_type = DeviceType.objects.create(
+            manufacturer=Manufacturer.objects.first(),
+            model='Chassis Type',
+            slug='chassis-type'
+        )
+        # The default template ordering lists child templates ahead of their parents
+        for chassis_name in ('Chassis A', 'Chassis B'):
+            chassis = InventoryItemTemplate.objects.create(device_type=device_type, name=chassis_name)
+            psu = InventoryItemTemplate.objects.create(device_type=device_type, name='PSU', parent=chassis)
+            InventoryItemTemplate.objects.create(device_type=device_type, name='Fan', parent=psu)
+
+        device = Device.objects.create(
+            site=Site.objects.first(),
+            device_type=device_type,
+            role=DeviceRole.objects.first(),
+            name='Test Device 1'
+        )
+
+        self.assertEqual(InventoryItem.objects.filter(device=device).count(), 6)
+        for chassis_name in ('Chassis A', 'Chassis B'):
+            chassis = InventoryItem.objects.get(device=device, name=chassis_name, parent__isnull=True)
+            psu = InventoryItem.objects.get(device=device, name='PSU', parent=chassis)
+            fan = InventoryItem.objects.get(device=device, name='Fan', parent=psu)
+            self.assertEqual(fan.cf['cf1'], 'foo')
+
+    def test_device_creation_duplicate_root_inventory_items(self):
+        """
+        Root inventory item templates with the same name abort device creation.
+        """
+        device_type = DeviceType.objects.create(
+            manufacturer=Manufacturer.objects.first(),
+            model='Chassis Type',
+            slug='chassis-type'
+        )
+        # The unique constraint treats NULL parents as distinct, so these can both be saved
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+        InventoryItemTemplate.objects.create(device_type=device_type, name='PSU')
+
+        with self.assertRaises(AbortRequest):
+            Device.objects.create(
+                site=Site.objects.first(),
+                device_type=device_type,
+                role=DeviceRole.objects.first(),
+                name='Test Device 1'
+            )
 
     def test_multiple_unnamed_devices(self):
 
@@ -1882,6 +1955,79 @@ class DeviceBayTestCase(TestCase):
         )
         self.assertEqual(change.prechange_data['site'], old_site.pk)
         self.assertEqual(change.postchange_data['site'], new_site.pk)
+
+    @tag('regression')  # Ref: #23807
+    def test_moving_parent_device_skips_concurrently_deleted_child(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 2', installed_device=self.child_device_2)
+        new_site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+        request = RequestFactory().get('/')
+        request.id = uuid.uuid4()
+        request.user = User.objects.create_user(username='testuser')
+        snapshot = Device.snapshot
+        handled = []
+
+        def snapshot_then_delete(device):
+            snapshot(device)
+            handled.append(device.pk)
+            if device.pk == self.child_device.pk:
+                # Simulate a concurrent deletion, which unseats the device before deleting its row
+                DeviceBay.objects.filter(installed_device=device).update(installed_device=None)
+                Device.objects.filter(pk=device.pk)._raw_delete(using=device._state.db)
+
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.snapshot()
+        parent.site = new_site
+        with event_tracking(request), patch.object(Device, 'snapshot', snapshot_then_delete):
+            parent.save()
+
+        # In any other order, a skip that ended the loop would go unnoticed
+        self.assertEqual(handled, [self.child_device.pk, self.child_device_2.pk])
+        self.assertFalse(Device.objects.filter(pk=self.child_device.pk).exists())
+        self.child_device_2.refresh_from_db()
+        self.assertEqual(self.child_device_2.site, new_site)
+        changes = ObjectChange.objects.filter(
+            request_id=request.id,
+            changed_object_type=ObjectType.objects.get_for_model(Device),
+        )
+        self.assertFalse(changes.filter(changed_object_id=self.child_device.pk).exists())
+        self.assertEqual(
+            changes.get(changed_object_id=self.child_device_2.pk).action,
+            ObjectChangeActionChoices.ACTION_UPDATE,
+        )
+
+    def test_moving_parent_device_propagates_child_save_errors(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+        save = Device.save
+
+        def save_or_fail(device, *args, **kwargs):
+            if device.pk == self.child_device.pk:
+                raise IntegrityError('Simulated save error')
+            return save(device, *args, **kwargs)
+
+        # Only a missing row is skipped, so any other error still aborts the save
+        with (
+            self.assertRaisesMessage(IntegrityError, 'Simulated save error'),
+            transaction.atomic(),
+            patch.object(Device, 'save', save_or_fail),
+        ):
+            parent.save()
+
+        self.assertEqual(Device.objects.get(pk=self.parent_device.pk).site, self.parent_device.site)
+
+    def test_moving_parent_device_pins_child_queries_to_saving_connection(self):
+        DeviceBay.objects.create(device=self.parent_device, name='Bay 1', installed_device=self.child_device)
+        parent = Device.objects.get(pk=self.parent_device.pk)
+        parent.site = Site.objects.create(name='Test Site 2', slug='test-site-2')
+
+        # Naming the connection keeps the parent's own save off the router
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(Device)]):
+            parent.save(using='default')
+
+        self.child_device.refresh_from_db()
+        self.assertEqual(self.child_device.site, parent.site)
 
     def test_can_disable_bay_with_existing_device(self):
         """
@@ -2911,6 +3057,83 @@ class ModuleBayTestCase(TestCase):
         self.assertEqual(FrontPort.objects.filter(module=module).count(), 12)
         self.assertEqual(RearPort.objects.filter(module=module).count(), 1)
         self.assertEqual(PortMapping.objects.filter(front_port__module=module).count(), 0)
+
+    def _create_line_card_type(self):
+        manufacturer = Manufacturer.objects.first()
+        line_card = ModuleType.objects.create(manufacturer=manufacturer, model='Line Card')
+        rear_port_template = RearPortTemplate.objects.create(
+            module_type=line_card, name='R{module}', type=PortTypeChoices.TYPE_LC, positions=1
+        )
+        front_port_template = FrontPortTemplate.objects.create(
+            module_type=line_card, name='F{module}', type=PortTypeChoices.TYPE_LC
+        )
+        PortTemplateMapping.objects.create(front_port=front_port_template, rear_port=rear_port_template)
+        ModuleBayTemplate.objects.create(module_type=line_card, name='Sub', position='1')
+        return line_card
+
+    def _cable_interface_to_front_port(self, device, module):
+        interface = Interface.objects.create(device=device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        front_port = FrontPort.objects.get(module=module)
+        self.assertTrue(PortMapping.objects.filter(front_port=front_port, rear_port__module=module).exists())
+        cable = Cable(a_terminations=[interface], b_terminations=[front_port])
+        cable.save()
+        self.assertTrue(CablePath.objects.filter(_nodes__contains=front_port).exists())
+        return interface, cable
+
+    def _module_component_pks(self, module):
+        return {
+            FrontPort: list(FrontPort.objects.filter(module=module).values_list('pk', flat=True)),
+            RearPort: list(RearPort.objects.filter(module=module).values_list('pk', flat=True)),
+            PortMapping: list(PortMapping.objects.filter(front_port__module=module).values_list('pk', flat=True)),
+            ModuleBay: list(ModuleBay.objects.filter(module=module).values_list('pk', flat=True)),
+        }
+
+    def _assert_deleted(self, pks_by_model):
+        for model, pks in pks_by_model.items():
+            self.assertTrue(pks, f'No {model.__name__} PKs captured')
+            self.assertFalse(model.objects.filter(pk__in=pks).exists(), f'{model.__name__} not deleted')
+
+    def _assert_path_ends_at_cable(self, interface, cable):
+        path = CablePath.objects.get(_nodes__contains=interface)
+        self.assertFalse(path.is_complete)
+        self.assertEqual(path._nodes, [object_to_path_node(interface), object_to_path_node(cable)])
+
+    @tag('regression')  # Ref: #23744
+    def test_delete_module_bay_holding_module_with_port_mappings(self):
+        """
+        Deleting a module bay with a nested bay and port mappings retraces affected cable paths.
+        """
+        device = Device.objects.first()
+        line_card = self._create_line_card_type()
+        slot = ModuleBay.objects.create(device=device, name='Slot A', position='1')
+        module = Module.objects.create(device=device, module_bay=slot, module_type=line_card)
+        interface, cable = self._cable_interface_to_front_port(device, module)
+        deleted_pks = {**self._module_component_pks(module), Module: [module.pk]}
+        slot_pk = slot.pk
+
+        slot.delete()
+        self._assert_deleted({**deleted_pks, ModuleBay: [slot_pk, *deleted_pks[ModuleBay]]})
+        self._assert_path_ends_at_cable(interface, cable)
+
+    @tag('regression')  # Ref: #23744
+    def test_delete_module_with_port_mappings_and_installed_module(self):
+        """
+        Deleting a module with port mappings and a nested module retraces affected cable paths.
+        """
+        device = Device.objects.first()
+        line_card = self._create_line_card_type()
+        plain_module_type = ModuleType.objects.create(manufacturer=line_card.manufacturer, model='Plain Module')
+        slot = ModuleBay.objects.create(device=device, name='Slot B', position='2')
+        module = Module.objects.create(device=device, module_bay=slot, module_type=line_card)
+        sub_bay = ModuleBay.objects.get(module=module, name='Sub')
+        nested_module = Module.objects.create(device=device, module_bay=sub_bay, module_type=plain_module_type)
+        interface, cable = self._cable_interface_to_front_port(device, module)
+        deleted_pks = {**self._module_component_pks(module), Module: [module.pk, nested_module.pk]}
+
+        module.delete()
+        self._assert_deleted(deleted_pks)
+        self.assertTrue(ModuleBay.objects.filter(pk=slot.pk).exists())
+        self._assert_path_ends_at_cable(interface, cable)
 
     def test_cannot_install_module_in_disabled_bay(self):
         """
@@ -4320,6 +4543,19 @@ class VirtualDeviceContextTestCase(TestCase):
                 self.assertIn(field, cm.exception.message_dict)
                 self.assertIn('must belong to an interface', str(cm.exception.message_dict[field]))
 
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """Virtual device contexts sharing a name are paginated once each, in name and then primary key order."""
+        VirtualDeviceContext.objects.bulk_create(
+            VirtualDeviceContext(name=f'VDC {i}', status='active') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(VirtualDeviceContext.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = VirtualDeviceContext.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
 
 class VirtualChassisTestCase(TestCase):
 
@@ -4569,6 +4805,21 @@ class VirtualChassisTestCase(TestCase):
         device2.vc_position = 1
         with self.assertRaises(ValidationError):
             device2.full_clean()
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Virtual chassis sharing a name are paginated once each, in name and then primary key order.
+        """
+        VirtualChassis.objects.bulk_create(
+            VirtualChassis(name=f'Virtual Chassis {i}') for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(VirtualChassis.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = VirtualChassis.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
 
 
 class VCPositionTokenTestCase(TestCase):
@@ -5090,6 +5341,67 @@ class InventoryItemCycleTestCase(TestCase):
         a.parent = a
         with self.assertRaises(ValidationError):
             a.full_clean()
+
+
+class InventoryItemTemplateTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23818
+    def test_duplicate_name_pagination(self):
+        """
+        Root inventory item templates sharing a name are paginated once each, in name and then primary key order.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        InventoryItemTemplate.objects.bulk_create(
+            InventoryItemTemplate(device_type=device_type, name=f'Inventory Item {i}')
+            for _ in range(4) for i in range(3)
+        )
+        expected = [obj.pk for obj in sorted(InventoryItemTemplate.objects.all(), key=lambda obj: (obj.name, obj.pk))]
+
+        queryset = InventoryItemTemplate.objects.values_list('pk', flat=True)
+        paginated = [pk for offset in range(0, len(expected), 5) for pk in queryset[offset:offset + 5]]
+        self.assertEqual(paginated, expected)
+        self.assertTrue(queryset.totally_ordered)
+
+    @tag('regression')  # Ref: #23748
+    def test_component_must_belong_to_device_type(self):
+        """
+        A component template on another device type would make creating any device of this type fail.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        module_type = ModuleType.objects.create(manufacturer=manufacturer, model='Module Type 1')
+
+        own_interface = InterfaceTemplate.objects.create(
+            device_type=device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        InventoryItemTemplate(device_type=device_type, name='Optic', component=own_interface).full_clean()
+
+        other_device_type_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        module_type_interface = InterfaceTemplate.objects.create(
+            module_type=module_type, name='eth{module}', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        for interface, message in (
+            (other_device_type_interface, 'Component template (eth1) must belong to the same device type.'),
+            (module_type_interface, 'Component template (eth{module}) must belong to the same device type.'),
+        ):
+            with self.subTest(interface=interface):
+                template = InventoryItemTemplate(device_type=device_type, name='Optic', component=interface)
+                with self.assertRaises(ValidationError) as cm:
+                    template.full_clean()
+                self.assertEqual(cm.exception.message_dict[NON_FIELD_ERRORS], [message])
+
+        # Without a device type, report only the missing field, not a mismatch
+        template = InventoryItemTemplate(name='Optic', component=other_device_type_interface)
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(cm.exception.error_dict['device_type'][0].code, 'null')
+        self.assertNotIn(NON_FIELD_ERRORS, cm.exception.error_dict)
 
 
 class InventoryItemTemplateCycleTestCase(TestCase):

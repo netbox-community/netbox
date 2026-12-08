@@ -10,7 +10,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db import connection
-from django.db.models import FETCH_PEERS, prefetch_related_objects
+from django.db.models import FETCH_PEERS, Prefetch, prefetch_related_objects
 from django.test import override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -24,7 +24,16 @@ from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange, ObjectType
 from dcim.api.serializers import InterfaceSerializer
 from dcim.api.serializers_.nested import NestedDeviceBaySerializer, NestedDeviceSerializer
-from dcim.api.views import CableTerminationsPrefetch, DeviceViewSet, InterfaceViewSet
+from dcim.api.views import (
+    CableTerminationsPrefetch,
+    ConsolePortViewSet,
+    ConsoleServerPortViewSet,
+    DeviceViewSet,
+    InterfaceViewSet,
+    PowerFeedViewSet,
+    PowerOutletViewSet,
+    PowerPortViewSet,
+)
 from dcim.choices import *
 from dcim.constants import *
 from dcim.graphql.types import _CABLE_TERMINATION_MODELS
@@ -254,6 +263,79 @@ class Mixins:
                     elif params == 'brief=1':
                         self.assertGreater(savings.pop(), 0)
 
+    class ConnectedEndpointsMixin(FieldPrefetchMixin):
+        peer_termination_type = None
+        field_prefetch_cases = (
+            'omit=link_peers,link_peers_type', 'fields=id,link_peers&omit=link_peers',
+            'omit=connected_endpoints,connected_endpoints_type',
+        )
+        # Each declared lookup, loaded statically as the reference
+        eager_prefetches = (CableTerminationsPrefetch(), '_path__path_objects')
+
+        def _cable_to_peers(self, count):
+            """Cable the first endpoints to peers on an unnamed device, and return the peers by endpoint."""
+            if self.peer_termination_type is None:
+                raise NotImplementedError(_("Test case must set peer_termination_type"))
+            # Unnamed, so the device display of each peer reads its device type and manufacturer
+            peer_device = create_test_device(None, site=Site.objects.first())
+            peers = {}
+            for index, obj in enumerate(self.model.objects.order_by('pk')[:count]):
+                peers[obj] = self.peer_termination_type.objects.create(device=peer_device, name=f'Peer {index}')
+                Cable(a_terminations=[obj], b_terminations=[peers[obj]]).save()
+            return peers
+
+        def _create_field_prefetch_scopes(self):
+            """Return filters for one and for two endpoints cabled to peers."""
+            pks = [obj.pk for obj in self._cable_to_peers(2)]
+            return [f'id={pks[0]}', f'id={pks[0]}&id={pks[1]}']
+
+        def test_list_objects_connected_endpoints_query_count(self):
+            """
+            Listing path endpoints loads their connected endpoints, and the endpoints' devices and cables, with the
+            same number of queries however many endpoints are listed.
+            """
+            self.add_permissions(f'dcim.view_{self.model._meta.model_name}')
+            peers = self._cable_to_peers(3)
+
+            def check_results(objs, results):
+                endpoints = {
+                    result['id']: [endpoint['name'] for endpoint in result['connected_endpoints']]
+                    for result in results
+                }
+                self.assertEqual(endpoints, {obj.pk: [peers[obj].name] for obj in objs})
+
+            assert_list_query_count_is_constant(
+                self,
+                self._get_list_url(),
+                lambda objs: {'id': [obj.pk for obj in objs], 'fields': 'id,connected_endpoints'},
+                list(peers),
+                check_results,
+            )
+
+        def test_list_objects_connected_endpoints_reachable_query_count(self):
+            """
+            Listing path endpoints with their reachability alone loads their cable paths, and none of the paths'
+            objects.
+            """
+            self.add_permissions(f'dcim.view_{self.model._meta.model_name}')
+            pks = [obj.pk for obj in self._cable_to_peers(3)]
+
+            def get(fields):
+                with CaptureQueriesContext(connection) as queries:
+                    response = self.client.get(self._get_list_url(), {'id': pks, 'fields': fields}, **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                # Token authentication refreshes last_used once a minute
+                count = sum('"users_token"' not in query['sql'] for query in queries.captured_queries)
+                return response.data['results'], count
+
+            # Warm per-process caches (e.g. ContentType)
+            get('id,connected_endpoints_reachable')
+            results, reachable_count = get('id,connected_endpoints_reachable')
+            _, id_count = get('id')
+            self.assertEqual([result['connected_endpoints_reachable'] for result in results], [True, True, True])
+            # One query for the cable paths
+            self.assertEqual(reachable_count, id_count + 1)
+
 
 class RegionTestCase(APIViewTestCases.APIViewTestCase):
     model = Region
@@ -451,6 +533,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -544,6 +627,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -573,6 +657,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -602,6 +687,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -652,6 +738,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         data = {
             'name': 'Site 10',
@@ -677,6 +764,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         data = {
             'name': 'Site 10',
@@ -700,6 +788,7 @@ class SiteTestCase(APIViewTestCases.APIViewTestCase):
         obj_perm.save()
         obj_perm.users.add(self.user)
         obj_perm.object_types.add(ObjectType.objects.get_for_model(self.model))
+        self.add_permissions('extras.view_tag')
 
         url = self._get_detail_url(site)
         data = {
@@ -2839,6 +2928,49 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer,
+            model='Device Type 2',
+            slug='device-type-2'
+        )
+        cls.foreign_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_create_rejects_foreign_component(self):
+        """A component template on another device type returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitemtemplate', 'dcim.view_interfacetemplate')
+        template_count = InventoryItemTemplate.objects.count()
+        data = {
+            'device_type': DeviceType.objects.get(slug='device-type-1').pk,
+            'name': 'Optic',
+            'component_type': 'dcim.interfacetemplate',
+            'component_id': self.foreign_interface.pk,
+        }
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('__all__', response.data)
+        self.assertEqual(InventoryItemTemplate.objects.count(), template_count)
+
+    @tag('regression')  # Ref: #23748
+    def test_update_rejects_foreign_component(self):
+        """A component template on another device type returns HTTP 400 and leaves the template unchanged."""
+        self.add_permissions('dcim.change_inventoryitemtemplate', 'dcim.view_interfacetemplate')
+        template = InventoryItemTemplate.objects.first()
+        data = {
+            'component_type': 'dcim.interfacetemplate',
+            'component_id': self.foreign_interface.pk,
+        }
+
+        response = self.client.patch(self._get_detail_url(template), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('__all__', response.data)
+        template.refresh_from_db()
+        self.assertIsNone(template.component_type_id)
+        self.assertIsNone(template.component_id)
+
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):
     model = DeviceRole
@@ -2922,7 +3054,14 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         'omit=parent_device', 'fields=id,parent_device&omit=parent_device', 'brief=1&omit=display',
         'brief=1&fields=id,config_context',
     )
-    eager_prefetches = ('device_type__manufacturer', 'virtual_chassis', 'parent_bay')
+    eager_prefetches = (
+        'device_type__manufacturer',
+        'virtual_chassis',
+        Prefetch(
+            'parent_bay__device',
+            queryset=Device.objects.select_related('device_type__manufacturer', 'virtual_chassis'),
+        ),
+    )
     brief_fields = ['description', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'status': 'failed',
@@ -3044,13 +3183,96 @@ class DeviceTestCase(Mixins.FieldPrefetchMixin, APIViewTestCases.APIViewTestCase
         filters = []
         for i in range(2):
             site = Site.objects.create(name=f'Unit Site {i}', slug=f'unit-site-{i}')
-            parent = Device.objects.create(device_type=parent_type, role=device.role, site=site, name=f'Parent {i}')
+            # The second parent is unnamed, so its display reads the device type and manufacturer
+            parent = Device.objects.create(
+                device_type=parent_type, role=device.role, site=site, name=f'Parent {i}' if i == 0 else None
+            )
             child = Device.objects.create(device_type=child_type, role=device.role, site=site, name=f'Child {i}')
             DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
             # Unnamed, so its display reads the device type and manufacturer
             create_test_device(None, site=site)
             filters.append(f'site_id={site.pk}')
         return [filters[0], '&'.join(filters)]
+
+    def _assert_parent_device_query_count(self, create_parent):
+        """
+        Assert that listing installed child devices loads their parents with the same number of queries however
+        many children are listed, each installed in a parent created by `create_parent(index, site, device_type)`.
+        """
+        self.add_permissions('dcim.view_device')
+        site = Site.objects.create(name='Parent Site', slug='parent-site')
+        device = Device.objects.get(name='Device 1')
+        parent_type = DeviceType.objects.create(
+            manufacturer=device.device_type.manufacturer, model='Query Parent Type', slug='query-parent-type',
+            subdevice_role=SubdeviceRoleChoices.ROLE_PARENT,
+        )
+        child_type = DeviceType.objects.create(
+            manufacturer=device.device_type.manufacturer, model='Query Child Type', slug='query-child-type',
+            subdevice_role=SubdeviceRoleChoices.ROLE_CHILD, u_height=0,
+        )
+        children, expected = [], {}
+        for i in range(3):
+            parent = create_parent(i, site, parent_type)
+            child = Device.objects.create(device_type=child_type, role=device.role, site=site, name=f'Query Child {i}')
+            DeviceBay.objects.create(device=parent, name='Bay 1', installed_device=child)
+            children.append(child)
+            expected[child.pk] = {'id': parent.pk, 'display': str(parent)}
+
+        def check_results(objs, results):
+            parents = {
+                result['id']: {'id': result['parent_device']['id'], 'display': result['parent_device']['display']}
+                for result in results
+            }
+            self.assertEqual(parents, {obj.pk: expected[obj.pk] for obj in objs})
+
+        assert_list_query_count_is_constant(
+            self,
+            self._get_list_url(),
+            lambda objs: {'id': [obj.pk for obj in objs], 'fields': 'id,parent_device'},
+            children,
+            check_results,
+        )
+
+    def test_list_objects_parent_device_query_count_named(self):
+        """
+        Listing children of named parents runs the same number of queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            return Device.objects.create(
+                device_type=device_type, role=role, site=site, name=f'Query Parent {index}'
+            )
+
+        self._assert_parent_device_query_count(create_parent)
+
+    def test_list_objects_parent_device_query_count_unnamed(self):
+        """
+        Listing children of unnamed parents, displayed by their device type and manufacturer, runs the same number of
+        queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            return Device.objects.create(device_type=device_type, role=role, site=site, name=None)
+
+        self._assert_parent_device_query_count(create_parent)
+
+    def test_list_objects_parent_device_query_count_unnamed_virtual_chassis(self):
+        """
+        Listing children of unnamed parents in a virtual chassis, displayed by their virtual chassis and position,
+        runs the same number of queries however many children are listed.
+        """
+        role = DeviceRole.objects.first()
+
+        def create_parent(index, site, device_type):
+            virtual_chassis = VirtualChassis.objects.create(name=f'Query Chassis {index}')
+            return Device.objects.create(
+                device_type=device_type, role=role, site=site, name=None,
+                virtual_chassis=virtual_chassis, vc_position=1,
+            )
+
+        self._assert_parent_device_query_count(create_parent)
 
     def test_config_context_read_without_copy(self):
         """
@@ -4519,8 +4741,14 @@ class ModuleTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
 
 
-class ConsolePortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, APIViewTestCases.APIViewTestCase):
+class ConsolePortTestCase(
+    Mixins.ComponentTraceMixin,
+    Mixins.LinkPeersMixin,
+    Mixins.ConnectedEndpointsMixin,
+    APIViewTestCases.APIViewTestCase,
+):
     model = ConsolePort
+    viewset = ConsolePortViewSet
     brief_fields = ['_occupied', 'cable', 'description', 'device', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'description': 'New description',
@@ -4564,9 +4792,40 @@ class ConsolePortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, API
             },
         ]
 
+    def _create_field_prefetch_scopes(self):
+        """Return filters for one and for two devices whose console ports carry every declared prefetch relation."""
+        filters = []
+        for i in range(2):
+            device = create_test_device(f'Unit Device {i}')
+            peer = create_test_device(f'Unit Peer {i}')
+            panel = create_test_device(f'Unit Panel {i}')
+            # a: direct, b: through a patch panel, c: ends at the panel, d: none
+            ports = {name: ConsolePort.objects.create(device=device, name=name) for name in 'abcd'}
+            peers = {name: ConsoleServerPort.objects.create(device=peer, name=name) for name in 'ab'}
+            front_ports, rear_ports = {}, {}
+            for name in 'bc':
+                front_ports[name] = FrontPort.objects.create(device=panel, name=name, type=PortTypeChoices.TYPE_8P8C)
+                rear_ports[name] = RearPort.objects.create(device=panel, name=name, type=PortTypeChoices.TYPE_8P8C)
+                PortMapping.objects.create(device=panel, front_port=front_ports[name], rear_port=rear_ports[name])
+            for a_termination, b_termination in (
+                (ports['a'], peers['a']),
+                (ports['b'], front_ports['b']),
+                (rear_ports['b'], peers['b']),
+                (ports['c'], front_ports['c']),
+            ):
+                Cable(a_terminations=[a_termination], b_terminations=[b_termination]).save()
+            filters.append(f'device_id={device.pk}')
+        return [filters[0], '&'.join(filters)]
 
-class ConsoleServerPortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, APIViewTestCases.APIViewTestCase):
+
+class ConsoleServerPortTestCase(
+    Mixins.ComponentTraceMixin,
+    Mixins.LinkPeersMixin,
+    Mixins.ConnectedEndpointsMixin,
+    APIViewTestCases.APIViewTestCase,
+):
     model = ConsoleServerPort
+    viewset = ConsoleServerPortViewSet
     brief_fields = ['_occupied', 'cable', 'description', 'device', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'description': 'New description',
@@ -4611,8 +4870,14 @@ class ConsoleServerPortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixi
         ]
 
 
-class PowerPortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, APIViewTestCases.APIViewTestCase):
+class PowerPortTestCase(
+    Mixins.ComponentTraceMixin,
+    Mixins.LinkPeersMixin,
+    Mixins.ConnectedEndpointsMixin,
+    APIViewTestCases.APIViewTestCase,
+):
     model = PowerPort
+    viewset = PowerPortViewSet
     brief_fields = ['_occupied', 'cable', 'description', 'device', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'description': 'New description',
@@ -4654,8 +4919,14 @@ class PowerPortTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, APIVi
         ]
 
 
-class PowerOutletTestCase(Mixins.ComponentTraceMixin, Mixins.LinkPeersMixin, APIViewTestCases.APIViewTestCase):
+class PowerOutletTestCase(
+    Mixins.ComponentTraceMixin,
+    Mixins.LinkPeersMixin,
+    Mixins.ConnectedEndpointsMixin,
+    APIViewTestCases.APIViewTestCase,
+):
     model = PowerOutlet
+    viewset = PowerOutletViewSet
     brief_fields = ['_occupied', 'cable', 'description', 'device', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'description': 'New description',
@@ -6673,6 +6944,7 @@ class CableTestCase(APIViewTestCases.APIViewTestCase):
         """
         self.add_permissions(
             'dcim.view_cable',
+            'dcim.view_cabletermination',
             'dcim.view_device',
             'dcim.view_interface',
             'dcim.view_rack',
@@ -7157,8 +7429,9 @@ class PowerPanelTestCase(APIViewTestCases.APIViewTestCase):
         }
 
 
-class PowerFeedTestCase(Mixins.LinkPeersMixin, APIViewTestCases.APIViewTestCase):
+class PowerFeedTestCase(Mixins.LinkPeersMixin, Mixins.ConnectedEndpointsMixin, APIViewTestCases.APIViewTestCase):
     model = PowerFeed
+    viewset = PowerFeedViewSet
     brief_fields = ['_occupied', 'cable', 'description', 'display', 'id', 'name', 'url']
     bulk_update_data = {
         'status': 'planned',

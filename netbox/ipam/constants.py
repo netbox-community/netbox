@@ -85,6 +85,9 @@ PREFIX_CLASSIFICATION_PUBLIC_EXCEPTIONS = (
     '2001:30::/28',  # RFC 9374
 )
 
+# Children get_first_available_prefix() reads before fetching the rest in one query. Most gaps fall within it.
+FIRST_AVAILABLE_PREFIX_BATCH_SIZE = 2000
+
 
 #
 # IPAddresses

@@ -52,10 +52,12 @@ class TokenImportForm(CSVModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Disable the user field when updating an existing Token, so a Token's owner cannot be reassigned via
-        # bulk import (consistent with the REST API & UI edit form).
+        # Ignore the user field when updating an existing Token, so a Token's owner cannot be reassigned via
+        # bulk import (consistent with the REST API & UI edit form). The headers are shared by every row, so
+        # make a copy without the column rather than changing them in place.
         if self.instance.pk:
-            self.fields['user'].disabled = True
+            self.fields.pop('user')
+            self.headers = {k: v for k, v in self.headers.items() if k != 'user'}
 
 
 class OwnerGroupImportForm(CSVModelForm):

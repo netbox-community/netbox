@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('dcim', '0253_macblock'),
+        ('dcim', '0254_macblock'),
     ]
 
     operations = [

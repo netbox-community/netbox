@@ -12,7 +12,7 @@ import utilities.json
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('dcim', '0252_generated_fields'),
+        ('dcim', '0253_generated_fields'),
         ('extras', '0145_taggeditem_object_id_bigint'),
         ('users', '0016_default_ordering_indexes'),
     ]

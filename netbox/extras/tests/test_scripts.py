@@ -4,6 +4,7 @@ import os
 import sys
 import traceback
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
@@ -23,6 +24,10 @@ from extras.jobs import ScriptJob
 from extras.models import Script as ScriptModel
 from extras.models import ScriptModule
 from extras.scripts import *
+from netbox.context_managers import event_tracking
+from netbox.registry import registry
+from utilities.exceptions import AbortRequest
+from utilities.testing import disable_warnings
 
 CHOICES = (
     ('ff0000', 'Red'),
@@ -791,6 +796,40 @@ class ScriptJobEnqueueValidationTestCase(TestCase):
             job = ScriptJob.enqueue(script, user=self.user, data={}, commit=True)
         self.assertIsNotNone(job)
         self.assertEqual(Job.objects.count(), 1)
+
+    def _run_with_refusing_processor(self, commit):
+        ran = []
+
+        class RefusedScript(Script):
+            class Meta:
+                name = 'Refused'
+
+            def run(self, data, commit):
+                ran.append(True)
+
+        @contextmanager
+        def refusing_processor(request):
+            raise AbortRequest('Refused')
+            yield
+
+        script = self._make_script(RefusedScript)
+        job = Job.objects.create(object=script, name='Refused', user=self.user, job_id=uuid.uuid4())
+        # event_tracking is registered too, to cover it being skipped when commit is False
+        processors = [event_tracking, refusing_processor]
+        with patch.dict(registry, {'request_processors': processors}), disable_warnings('netbox.jobs'):
+            ScriptJob.handle(job, data={}, commit=commit)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertEqual(job.error, 'Refused')
+        self.assertEqual(ran, [])
+
+    def test_refused_by_request_processor(self):
+        """A request processor raising AbortRequest fails the job before the script runs."""
+        self._run_with_refusing_processor(commit=True)
+
+    def test_refused_by_request_processor_without_commit(self):
+        self._run_with_refusing_processor(commit=False)
 
     def test_reschedule_with_invalid_meta_preserves_completed_run(self):
         """
