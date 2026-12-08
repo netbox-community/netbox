@@ -50,6 +50,7 @@ from utilities.jinja2 import (
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
 from utilities.tables import get_table_for_model
+from utilities.template_objects import to_template_data
 
 __all__ = (
     'Bookmark',
@@ -396,11 +397,12 @@ class Webhook(
         ret = {}
         # Expose the `header_safe` filter so template authors can sanitize interpolated values (e.g. user-controlled
         # object data) against HTTP header (CR/LF) injection. See utilities.jinja2.sanitize_http_header.
+        context, state = self._prepare_render(context)
         data = render_jinja2(
             self.additional_headers,
             context,
             filters={'header_safe': sanitize_http_header},
-            restricted=self._get_render_state(),
+            restricted=state,
         )
         for line in data.splitlines():
             if ':' not in line:
@@ -414,23 +416,31 @@ class Webhook(
         Render the body template, if defined. Otherwise, jump the context as a JSON object.
         """
         if self.body_template:
-            return render_jinja2(self.body_template, context, restricted=self._get_render_state())
+            context, state = self._prepare_render(context)
+            return render_jinja2(self.body_template, context, restricted=state)
+        # The default body is the same in either mode
         return json.dumps(context, cls=JSONEncoder)
 
     def render_payload_url(self, context):
         """
         Render the payload URL.
         """
-        return render_jinja2(self.payload_url, context, restricted=self._get_render_state())
+        context, state = self._prepare_render(context)
+        return render_jinja2(self.payload_url, context, restricted=state)
 
-    def _get_render_state(self):
+    def _prepare_render(self, context):
         """
-        Return the state for rendering the webhook's templates in restricted mode, or None if it doesn't use it. In
-        restricted mode, the context must hold only plain data (see send_webhook()).
+        Return the context for rendering the webhook's templates, and the state for rendering them in restricted mode
+        (None if the webhook doesn't use it). Restricted rendering permits access only to plain data, so the context is
+        converted (e.g. lazy translation strings and QueryDicts), and context which only some events provide (e.g.
+        request) is always defined, so that templates can test for it.
         """
-        if self.uses_restricted_rendering():
-            return RestrictedRenderState()
-        return None
+        if not self.uses_restricted_rendering():
+            return context, None
+        context = to_template_data(context)
+        for key in WEBHOOK_OPTIONAL_CONTEXT:
+            context.setdefault(key, None)
+        return context, RestrictedRenderState()
 
 
 class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):

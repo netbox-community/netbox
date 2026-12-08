@@ -10,11 +10,12 @@ import requests
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
 from django.utils import timezone
-from jinja2.sandbox import SecurityError
+from django.utils.translation import gettext_lazy
+from jinja2 import UndefinedError
 from netaddr import IPNetwork
 from PIL import Image
 from requests import Session
@@ -2107,9 +2108,35 @@ class WebhookRestrictedRenderingTest(TestCase):
         self.assertEqual(self.webhook.render_payload_url(context), 'http://localhost:9000/site-1/')
         self.assertEqual(self.webhook.render_headers(context), {'X-Object': 'Site 1'})
 
+    def test_render_converts_context(self):
+        # The render methods reduce the context to plain data themselves (e.g. lazy strings and QueryDicts)
+        webhook = Webhook(
+            name='Webhook 2',
+            payload_url='http://localhost:9000/',
+            body_template='{{ data.status.label.upper() }} {{ request.GET.q }}',
+        )
+        context = {
+            'data': {'status': {'label': gettext_lazy('Active')}},
+            'request': {'GET': QueryDict('q=foo')},
+        }
+        self.assertEqual(webhook.render_body(context), 'ACTIVE foo')
+
+    def test_render_optional_context(self):
+        # Context which only some events provide (e.g. request) is always defined, so that templates can test for it
+        webhook = Webhook(
+            name='Webhook 2',
+            payload_url='http://localhost:9000/',
+            body_template=(
+                '{% if request %}R{% endif %}{% if snapshots %}S{% endif %}{% if object_change_ids %}O{% endif %}'
+                '{% if context %}C{% endif %}[{{ request.user }}]'
+            ),
+        )
+        self.assertEqual(webhook.render_body({'data': {}}), '[]')
+
     def test_render_restricts_access(self):
+        # An object is reduced to its string value, so its attributes aren't available
         webhook = Webhook(name='Webhook 2', payload_url='http://localhost:9000/', body_template='{{ data.name }}')
-        with self.assertRaises(SecurityError):
+        with self.assertRaises(UndefinedError):
             webhook.render_body({'data': Site(name='Site 1')})
 
     def test_send_webhook(self):
@@ -2128,7 +2155,7 @@ class WebhookRestrictedRenderingTest(TestCase):
         webhook = Webhook(
             name='Webhook 2', payload_url='http://localhost:9000/', body_template='{{ data.name }}', restricted=True
         )
-        with self.assertRaises(SecurityError):
+        with self.assertRaises(UndefinedError):
             webhook.render_body(context)
         webhook.restricted = False
         self.assertEqual(webhook.render_body(context), 'Site 1')
@@ -2174,10 +2201,12 @@ class WebhookRestrictedRenderingTest(TestCase):
             body = json.loads(request.body)
             self.assertEqual(body['data']['name'], 'Site 1')
             self.assertEqual(body['data']['status']['label'], 'Active')
-            self.assertEqual(body['request']['GET'], {'q': 'foo'})
+            # The default body is built from the context as in legacy mode, which isn't converted for rendering
+            self.assertEqual(body['request']['GET'], {'q': 'bar'})
+            self.assertNotIn('snapshots', body)
             return HttpResponse()
 
-        request = RequestFactory().get('/dcim/sites/', {'q': 'foo'})
+        request = RequestFactory().get('/dcim/sites/', {'q': ['foo', 'bar']})
         request.user = User.objects.create_user(username='testuser')
         with patch.object(Session, 'send', dummy_send):
             send_webhook(

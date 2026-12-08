@@ -12,7 +12,7 @@ from netbox.registry import registry
 from netbox.settings_utils import parse_job_timeout
 from utilities.proxy import resolve_proxies
 from utilities.request import get_safe_request_context
-from utilities.template_objects import TemplateDataJSONEncoder, to_template_data
+from utilities.template_objects import TemplateDataJSONEncoder
 
 from .constants import WEBHOOK_EVENT_TYPES
 
@@ -88,10 +88,6 @@ def send_webhook(
             pass
     if callback_data:
         context['context'] = callback_data
-
-    # Restricted rendering permits access only to plain data (e.g. not lazy translation strings or QueryDicts)
-    if restricted:
-        context = to_template_data(context)
 
     # Build the headers for the HTTP request
     headers = {
