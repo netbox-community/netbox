@@ -1,4 +1,7 @@
+import inspect
+import re
 import uuid
+import warnings
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import patch
@@ -6,12 +9,13 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.db import DEFAULT_DB_ALIAS, DatabaseError, OperationalError, connection, connections, transaction
 from django.db.models.signals import post_save, pre_delete
-from django.test import RequestFactory, TestCase, tag
+from django.test import RequestFactory, SimpleTestCase, TestCase, tag
 from django.urls import reverse
 from django.utils import timezone
 from django_pg_utils import advisory_lock
 from django_rq import get_queue
 from redis.exceptions import ConnectionError as RedisConnectionError
+from rq import Queue
 
 from core.choices import JobAccessChoices, JobIntervalChoices, JobStatusChoices
 from core.events import JOB_COMPLETED, JOB_FAILED
@@ -31,7 +35,7 @@ from utilities.testing import disable_logging, disable_warnings, simulate_autoco
 from utilities.testing.mixins import RQQueueTestMixin
 
 from ..jobs import *
-from ..jobs import _INSTALL_ROOT
+from ..jobs import _INSTALL_ROOT, RQ_ENQUEUE_KWARGS
 
 
 def _noop():
@@ -76,6 +80,46 @@ class ReplicaJobRouter:
     """
     def db_for_read(self, model, **hints):
         return ROUTED_ALIAS if model is Job else None
+
+
+class ReservedKwargsTestCase(SimpleTestCase):
+
+    def test_run_accepting_reserved_kwargs_warns(self):
+        with self.assertWarnsMessage(UserWarning, 'accepts the reserved keyword arguments rate_limit, source'):
+            class ReservedJobRunner(JobRunner):
+                def run(self, data, source=None, rate_limit=None, **kwargs):
+                    pass
+
+    def test_warning_points_at_class_definition(self):
+        with self.assertWarns(UserWarning) as cm:
+            class ReservedJobRunner(JobRunner):
+                def run(self, data, source=None, **kwargs):
+                    pass
+        self.assertEqual(cm.filename, __file__)
+
+    def test_subclass_inheriting_run_does_not_warn(self):
+        with self.assertWarns(UserWarning):
+            class ReservedJobRunner(JobRunner):
+                def run(self, data, source=None, **kwargs):
+                    pass
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+
+            class ChildJobRunner(ReservedJobRunner):
+                pass
+
+    def test_rq_enqueue_kwargs_match_rq(self):
+        source = inspect.getsource(Queue.parse_args)
+        consumed = set(re.findall(r"kwargs\.pop\('(\w+)'", source)) - {'args', 'kwargs'}
+        self.assertEqual(RQ_ENQUEUE_KWARGS, consumed)
+
+    def test_run_without_reserved_kwargs_does_not_warn(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+
+            class PlainJobRunner(JobRunner):
+                def run(self, data, commit=True, *args, **kwargs):
+                    pass
 
 
 class BaseJobRunnerTestCase(RQQueueTestMixin, TestCase):

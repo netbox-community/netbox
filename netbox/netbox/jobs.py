@@ -1,7 +1,9 @@
+import inspect
 import json
 import logging
 import os
 import traceback
+import warnings
 from abc import ABC, abstractmethod
 from contextlib import ExitStack, contextmanager
 from datetime import timedelta
@@ -43,6 +45,14 @@ __all__ = (
 # jobs.py lives at <root>/netbox/netbox/jobs.py, so parents[2] is the root.
 _INSTALL_ROOT = str(Path(__file__).resolve().parents[2]) + os.sep
 
+# Keyword arguments which RQ consumes when a job is enqueued, so they never reach JobRunner.run()
+# (from rq.Queue.parse_args() as of rq 3.0.1; test_rq_enqueue_kwargs_match_rq flags any drift)
+RQ_ENQUEUE_KWARGS = frozenset({
+    'at_front', 'depends_on', 'description', 'failure_ttl', 'job_id', 'job_timeout', 'meta', 'on_failure',
+    'on_stopped', 'on_success', 'pipeline', 'rate_limit', 'repeat', 'result_ttl', 'retry', 'ttl', 'unique',
+    'webhooks',
+})
+
 
 def system_job(interval):
     """
@@ -83,6 +93,26 @@ class JobRunner(ABC):
 
     class Meta:
         pass
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        # Skip subclasses which inherit run(), so that only the defining class warns
+        if 'run' not in cls.__dict__:
+            return
+        if reserved := sorted(set(inspect.signature(cls.run).parameters) & cls.reserved_kwargs()):
+            warnings.warn(
+                f"{cls.__module__}.{cls.__qualname__}.run() accepts the reserved keyword arguments "
+                f"{', '.join(reserved)}. enqueue() consumes these, so they are never passed to run().",
+                stacklevel=3,  # Skip ABCMeta.__new__ to point at the class statement
+            )
+
+    @staticmethod
+    def reserved_kwargs():
+        """
+        Return the names of keyword arguments which enqueue() and RQ consume, and which therefore never reach run().
+        """
+        params = set(inspect.signature(Job.enqueue).parameters) - {'kwargs'}
+        return params | {'job'} | RQ_ENQUEUE_KWARGS
 
     def __init__(self, job):
         """
