@@ -121,7 +121,7 @@ def buffer_counter_updates(using=None):
     kept. A nested buffer_counter_updates() block defers to the outermost one.
 
     Buffered updates are not visible to queries until the outermost block exits, or flush_counter_updates() is
-    called. Within a batch, this includes validation which reads the counters of a parent shared by its items.
+    called. A batch must call it before validating each item if that validation may read the counters.
     """
     alias = using or DEFAULT_DB_ALIAS
     if not transaction.get_connection(alias).in_atomic_block:
@@ -147,23 +147,16 @@ def buffer_counter_updates(using=None):
         _flush_counter_updates(deltas, alias)
 
 
-def flush_counter_updates(using=None, instance=None):
+def flush_counter_updates(using=None):
     """
     Write the counter updates buffered so far on the given database, so that the queries which follow see them.
     Has no effect outside a buffer_counter_updates() block.
-
-    If an instance is given and the innermost block is nested within another, only the updates to that instance's
-    own counters are written. A batch can then check each object it saves, while still deferring the updates to
-    the parent rows which its objects share. Checks which depend on those rows must be repeated after a full flush.
     """
     alias = using or DEFAULT_DB_ALIAS
     if not (stack := _get_buffer_stack(alias)) or transaction.get_connection(alias).needs_rollback:
         return
     buffer = stack[0]
     deltas = _sum_buffered_deltas(buffer, alias)
-    if instance is not None and len(stack) > 1:
-        row = (type(instance), instance.pk)
-        deltas = {key: value for key, value in deltas.items() if key[:2] == row}
     deltas = {key: value for key, value in deltas.items() if value}
     if not deltas:
         return

@@ -24,6 +24,7 @@ from core.models import ObjectType
 from core.signals import clear_events
 from extras.choices import CustomFieldUIEditableChoices
 from extras.models import CustomField, ExportTemplate
+from extras.utils import has_custom_validators
 from netbox.choices import ImportMethodChoices
 from netbox.forms.bulk_rename import NetBoxModelBulkRenameForm
 from netbox.models.features import ChangeLoggingMixin, model_is_public
@@ -582,6 +583,7 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
                         )
 
             related_obj_pks = []
+            flush_each = has_custom_validators(model)
             for i, rel_obj_data in enumerate(related_objects, start=1):
                 if not isinstance(rel_obj_data, dict):
                     raise ValidationError(
@@ -598,6 +600,9 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
                     if subfield_name not in rel_obj_data and hasattr(field, 'initial'):
                         f.data[subfield_name] = field.initial
 
+                if flush_each:
+                    # Custom validation may reference the counters changed by prior objects
+                    flush_counter_updates(using=router.db_for_write(model))
                 if f.is_valid():
                     related_obj = f.save()
                     related_obj_pks.append(related_obj.pk)
@@ -640,6 +645,7 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
         Process CSV import records and save objects.
         """
         saved_objects = []
+        flush_each = has_custom_validators(self.queryset.model)
 
         for i, record in enumerate(records, start=1):
             object_id = int(record.pop('id')) if record.get('id') else None
@@ -693,6 +699,9 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
 
             restrict_form_fields(model_form, request.user)
 
+            if flush_each:
+                # Custom validation may reference the counters changed by prior records
+                flush_counter_updates(using=router.db_for_write(self.queryset.model))
             if model_form.is_valid():
                 obj = self._save_object(model_form, request, i)
                 saved_objects.append(obj)

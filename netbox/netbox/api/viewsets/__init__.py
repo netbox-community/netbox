@@ -364,9 +364,10 @@ class NetBoxModelViewSet(
             buffer_counter_updates(using=using),
         ):
             instance = serializer.save()
-            # Permission constraints may reference the object's cached counters
-            flush_counter_updates(using=using, instance=instance)
-            self._validate_objects(instance)
+            if not self._defer_object_validation:
+                # Permission constraints may reference cached counters
+                flush_counter_updates(using=using)
+                self._validate_objects(instance)
 
     # Updates
 
@@ -422,9 +423,10 @@ class NetBoxModelViewSet(
                     current = get_object_or_404(model._default_manager.select_for_update(), pk=serializer.instance.pk)
                 self._validate_etag(self.request, current)
             instance = serializer.save()
-            # Permission constraints may reference the object's cached counters
-            flush_counter_updates(using=using, instance=instance)
-            self._validate_objects(instance)
+            if not self._defer_object_validation:
+                # Permission constraints may reference cached counters
+                flush_counter_updates(using=using)
+                self._validate_objects(instance)
 
     # Deletes
 

@@ -438,22 +438,6 @@ class BufferedCounterTestCase(TestCase):
         self.assertEqual(self.device1.interface_count, 2)
         self.assertEqual(self.device2.interface_count, 1)
 
-    def test_nested_flush_is_limited_to_instance(self):
-        with transaction.atomic(), buffer_counter_updates():
-            with transaction.atomic(), buffer_counter_updates():
-                Interface.objects.create(device=self.device1, name='Interface 1')
-                Interface.objects.create(device=self.device2, name='Interface 2')
-                flush_counter_updates(instance=self.device1)
-                self.device1.refresh_from_db()
-                self.device2.refresh_from_db()
-                self.assertEqual(self.device1.interface_count, 1)
-                self.assertEqual(self.device2.interface_count, 0)
-
-        self.device1.refresh_from_db()
-        self.device2.refresh_from_db()
-        self.assertEqual(self.device1.interface_count, 1)
-        self.assertEqual(self.device2.interface_count, 1)
-
     def test_flush_within_rolled_back_savepoint_keeps_outer_updates(self):
         """
         An update buffered by the enclosing transaction but flushed within a nested block must still be
@@ -695,6 +679,33 @@ class BufferedCounterPermissionTestCase(APITestCase):
         self.assertEqual(len(get_counter_updates(queries, 'dcim_device')), 1)
         self.device.refresh_from_db()
         self.assertEqual(self.device.interface_count, 2)
+
+    def test_bulk_create_permits_parent_counter_lower_bound(self):
+        permission = ObjectPermission.objects.create(
+            name='Interfaces of populated devices', actions=['add'], constraints={'device__interface_count__gte': 1}
+        )
+        permission.users.add(self.user)
+        permission.object_types.add(ObjectType.objects.get_for_model(Interface))
+        url = reverse('dcim-api:interface-list')
+        data = [
+            {'device': self.device.pk, 'name': f'Interface {i}', 'type': '1000base-t'} for i in range(1, 3)
+        ]
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 201)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.interface_count, 2)
+
+    @override_settings(CUSTOM_VALIDATORS={'dcim.interface': [{'device.interface_count': {'max': 1}}]})
+    def test_bulk_create_validation_sees_prior_items(self):
+        self.add_permissions('dcim.add_interface')
+        url = reverse('dcim-api:interface-list')
+        data = [
+            {'device': self.device.pk, 'name': f'Interface {i}', 'type': '1000base-t'} for i in range(1, 4)
+        ]
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, 400)
+        self.assertEqual([error['index'] for error in response.data['errors']], [2])
+        self.assertEqual(Interface.objects.count(), 0)
 
     def test_bulk_update_enforces_parent_counter_constraint(self):
         permission = ObjectPermission.objects.create(
