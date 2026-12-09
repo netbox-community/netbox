@@ -586,9 +586,14 @@ class CustomLink(RestrictedRenderingMixin, CloningMixin, ExportTemplatesMixin, O
 
 def _get_user_data(user):
     """
-    Return the user's ID and username, for restricted rendering contexts.
+    Return the user's ID, username, and authentication and superuser status, for restricted rendering contexts.
     """
-    return {'id': user.pk, 'username': user.get_username()}
+    return {
+        'id': user.pk,
+        'username': user.get_username(),
+        'is_authenticated': user.is_authenticated,
+        'is_superuser': user.is_superuser,
+    }
 
 
 class ExportTemplate(

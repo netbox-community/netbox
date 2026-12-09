@@ -47,7 +47,7 @@ When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) c
 | Variable  | Description |
 |-----------|-------------|
 | `objects` | The exported objects, each holding its REST API representation, in place of `queryset`. Related objects and reverse relations (e.g. `site.devices`) are fetched as they're accessed, limited to those the user is permitted to view. |
-| `user`    | A dictionary holding the `id` and `username` of the user exporting the objects |
+| `user`    | A dictionary holding the `id`, `username`, `is_authenticated`, and `is_superuser` of the user exporting the objects |
 | `query()` | A [function](../configuration/system.md#fetching-objects-with-query) which returns the objects matching the given REST API filters (e.g. `query('ipam.ipaddress', parent=prefix.prefix)`), limited to those the user is permitted to view |
 
 A choice field (e.g. `site.status`) renders as its value and is equal to it (e.g. `site.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods need `.value` (e.g. `site.status.value.startswith('pl')`). Sorting and grouping use its value. A list of related objects (e.g. `site.tags`) provides `all()`, `count()`, and `first()`.
