@@ -18,7 +18,6 @@ djangorestframework==3.18.3
 drf-spectacular==0.30.0
 drf-spectacular-sidecar==2026.10.1
 feedparser==6.0.14
-gunicorn==27.0.1
 Jinja2==3.1.6
 jsonschema==4.26.0
 Markdown==3.11.4
@@ -30,6 +29,7 @@ nh3==0.3.8
 Pillow==13.0.0
 psycopg[c,pool]==3.3.9
 pymdown-extensions==12.1
+pyuwsgi==2.0.31
 PyYAML==6.0.4
 redis==8.2.0
 requests==2.34.2

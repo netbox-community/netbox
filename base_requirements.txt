@@ -83,10 +83,6 @@ drf-spectacular-sidecar
 # https://github.com/kurtmckee/feedparser/blob/develop/CHANGELOG.rst
 feedparser
 
-# WSGI HTTP server
-# https://gunicorn.org/news/
-gunicorn
-
 # Platform-agnostic template rendering engine
 # https://jinja.palletsprojects.com/changes/
 Jinja2
@@ -132,6 +128,10 @@ psycopg[c,pool]
 # Pinned below v12.2 pending mkdocstrings compatibility (see #23385)
 # https://github.com/facelessuser/pymdown-extensions/releases
 pymdown-extensions<12.2
+
+# uWSGI application server
+# https://uwsgi-docs.readthedocs.io/en/latest/index.html#release-notes
+pyuwsgi
 
 # YAML rendering library
 # https://github.com/yaml/pyyaml/blob/master/CHANGES

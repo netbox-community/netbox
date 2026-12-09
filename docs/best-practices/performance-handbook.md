@@ -8,25 +8,25 @@ The purpose of this handbook is to help users and administrators use NetBox effi
 
 NetBox operates as a [Web Server Gateway Interface (WSGI)](https://en.wikipedia.org/wiki/Web_Server_Gateway_Interface) application, which sits behind a frontend HTTP server such as nginx or Apache. The HTTP server handles low-level HTTP request processing and serving static assets, and forwards application-level requests to NetBox via WSGI.
 
-A backend WSGI server (typically [Gunicorn](https://gunicorn.org/) or [uWSGI](https://uwsgi-docs.readthedocs.io/en/latest/)) is responsible for running the NetBox application. This is accomplished by initializing a number of WSGI worker processes which accept WSGI requests relayed from the frontend HTTP server.
+A backend WSGI server is responsible for running the NetBox application. This is accomplished by initializing a number of WSGI worker processes which accept WSGI requests relayed from the frontend HTTP server. [uWSGI](https://uwsgi-docs.readthedocs.io/en/latest/) is the recommended WSGI server.
 
 Tuning your WSGI server is crucial to realizing optimal performance from NetBox. Below are some recommended configuration parameters.
 
 #### Provision Multiple Workers
 
-General guidance is to set the number of worker processes to double the number of CPU cores available, plus one (`2 * CPUs + 1`).
+General guidance is to set the number of worker processes to double the number of CPU cores available, plus one (`2 * CPUs + 1`). With uWSGI, set `processes`, and optionally `threads` per process.
 
 #### Limit the Worker Lifetime
 
-Set a maximum number of requests that a worker can service before being respawned. This helps protect against potential memory leaks.
+Set a maximum number of requests that a worker can service before being respawned. This helps protect against potential memory leaks. With uWSGI, set `max-requests`, and `max-requests-delta` to stagger restarts.
 
 #### Set a Request Timeout
 
-Limit the time a worker may spend processing any request. This prevents a long-running request from tying up a worker beyond an acceptable threshold. We suggest a limit of 120 seconds as a reasonable safeguard.
+Limit the time a worker may spend processing any request. This prevents a long-running request from tying up a worker beyond an acceptable threshold. We suggest a limit of 120 seconds as a reasonable safeguard. With uWSGI, set `harakiri`.
 
 #### Bind Using a Unix Socket
 
-When running the HTTP frontend and WSGI server on the same machine, binding via a Unix socket (instead of a TCP socket) may yield slight performance gains.
+When running the HTTP frontend and WSGI server on the same machine, binding via a Unix socket (instead of a TCP socket) may yield slight performance gains. With uWSGI, `http-socket` also accepts a Unix socket path.
 
 ### NetBox Configuration
 
