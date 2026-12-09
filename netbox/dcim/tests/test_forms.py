@@ -143,9 +143,21 @@ class DeviceTestCase(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertFalse(form.save().interfaces.exists())
 
+        # Data which omits the field replicates components by default
+        form = DeviceForm(data={**data, 'name': 'Device 4'})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertTrue(form.save().interfaces.filter(name='eth0').exists())
+
+        # An unchecked checkbox in the rendered form is omitted from the data, alongside the hidden field
+        self.assertIn('name="replicate_components_rendered"', str(DeviceForm()))
+        form = DeviceForm(data={**data, 'name': 'Device 5', 'replicate_components_rendered': 'True'})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.save().interfaces.exists())
+
         # The replicate_components field is not available when editing an existing device
         form = DeviceForm(instance=Device.objects.get(name='Device 1'))
         self.assertNotIn('replicate_components', form.fields)
+        self.assertNotIn('replicate_components_rendered', form.fields)
 
     def test_import_replicate_components(self):
         device_type = DeviceType.objects.first()
