@@ -911,6 +911,8 @@ class ObjectValidationMixin:
         Check that the provided instance or list of instances are matched by the current queryset. This confirms that
         any newly created or modified objects abide by the attributes granted by any applicable ObjectPermissions.
         """
+        # Permission constraints may reference cached counters
+        flush_counter_updates(using=router.db_for_write(self.queryset.model))
         if type(instance) is list:
             # Check that all instances are still included in the view's queryset
             conforming_count = self.queryset.filter(pk__in=[obj.pk for obj in instance]).count()

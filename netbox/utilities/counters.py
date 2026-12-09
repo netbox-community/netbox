@@ -121,7 +121,12 @@ def buffer_counter_updates(using=None):
     kept. A nested buffer_counter_updates() block defers to the outermost one.
 
     Buffered updates are not visible to queries until the outermost block exits, or flush_counter_updates() is
-    called. A batch must call it before validating each item if that validation may read the counters.
+    called. A batch must call it before validating each item if that validation may read the counters. The bulk
+    API actions and bulk import do so only for models with custom validators configured; validation defined
+    elsewhere (e.g. a model's clean() method) sees the counts from before the batch.
+
+    Each flush takes its row locks in a fixed order, but a batch which flushes per item takes them in the order
+    of its items, as an unbuffered batch does.
     """
     alias = using or DEFAULT_DB_ALIAS
     if not transaction.get_connection(alias).in_atomic_block:
