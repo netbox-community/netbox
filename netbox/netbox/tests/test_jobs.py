@@ -90,6 +90,13 @@ class ReservedKwargsTestCase(SimpleTestCase):
                 def run(self, data, source=None, rate_limit=None, **kwargs):
                     pass
 
+    def test_run_accepting_explicit_rq_arguments_warns(self):
+        # Either name switches RQ to explicit arguments
+        with self.assertWarnsMessage(UserWarning, 'accepts the reserved keyword arguments kwargs'):
+            class KwargsJobRunner(JobRunner):
+                def run(self, data, kwargs=None):
+                    pass
+
     def test_warning_points_at_class_definition(self):
         with self.assertWarns(UserWarning) as cm:
             class ReservedJobRunner(JobRunner):
@@ -110,7 +117,7 @@ class ReservedKwargsTestCase(SimpleTestCase):
 
     def test_rq_enqueue_kwargs_match_rq(self):
         source = inspect.getsource(Queue.parse_args)
-        consumed = set(re.findall(r"kwargs\.pop\('(\w+)'", source)) - {'args', 'kwargs'}
+        consumed = set(re.findall(r"kwargs\.pop\('(\w+)'", source))
         self.assertEqual(RQ_ENQUEUE_KWARGS, consumed)
 
     def test_run_without_reserved_kwargs_does_not_warn(self):
