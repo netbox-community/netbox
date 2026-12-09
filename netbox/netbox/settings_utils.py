@@ -364,7 +364,7 @@ def get_param(configuration, name, default=_MISSING, *, types=None, choices=None
         if bool in types and int not in types and type(value) is int:
             _warn_legacy_value(name, f"must be True or False (found {value!r})")
             value = bool(value)
-        elif list in types and isinstance(value, (set, frozenset)):
+        elif list in types and isinstance(value, (set, frozenset)) and not isinstance(value, types):
             _warn_legacy_value(name, f"must be a list or tuple (found {type(value).__name__})")
             value = list(value)
         # bool is a subclass of int; reject True/False unless bool is explicitly permitted

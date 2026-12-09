@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import warnings
 from types import ModuleType
 from unittest.mock import patch
 
@@ -259,6 +260,10 @@ class GetParamTest(SimpleTestCase):
         configuration.FOO = {'a'}
         with self.assertWarnsMessage(FutureWarning, 'FOO must be a list or tuple (found set)'):
             self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple)), ['a'])
+        # A set is kept where it's accepted
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple, set)), {'a'})
 
     def test_types(self):
         self.assertEqual(self.get_param('FOO', types=int), 5)
