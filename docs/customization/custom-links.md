@@ -66,7 +66,7 @@ Most links work the same in both modes. Common changes needed when migrating a l
 | `{{ object.get_config_context() }}`     | `{{ object.config_context }}`                 |
 | `{% if request.GET.tab %}`              | `{% if request.GET.get('tab') %}`             |
 
-An undefined variable or attribute raises an error, even in a condition such as `{% if object.custom_fields.foo %}`. Unlike config and export templates, custom links have no environment parameters to change this. Test for an optional key with `.get()` or `is defined` (e.g. `{% if object.custom_fields.foo is defined %}`).
+Custom links do not support overriding the [undefined-value behavior](../configuration/system.md#template_rendering). Use `.get()` to safely check an optional dictionary key (e.g. `{% if object.custom_fields.get('foo') %}`).
 
 Some IPAM methods, such as `object.get_utilization()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
 

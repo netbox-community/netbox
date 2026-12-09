@@ -314,6 +314,7 @@ class CustomLinkRestrictedRenderingTest(TestCase):
             ('{{ object.tenant.group.slug }}', 'corp'),
             ('{{ user.username }}', 'user1'),
             ('{{ user.is_authenticated }} {{ user.is_superuser }}', 'True False'),
+            ('{% if user.is_authenticated %}in{% endif %}{% if not user.is_superuser %} user{% endif %}', 'in user'),
             ('{{ perms.dcim.view_site }} {{ perms.dcim.change_site }}', 'True False'),
             ("{{ perms['dcim']['view_site'] }} {{ 'dcim.view_site' in perms }}", 'True True'),
             ('{{ request.path }} {{ request.GET.foo }}', '/dcim/sites/ bar'),
@@ -436,7 +437,12 @@ class CustomLinkRestrictedRenderingTest(TestCase):
     @override_settings(EXEMPT_VIEW_PERMISSIONS=['*'])
     def test_table_anonymous_user(self):
         custom_link = CustomLink.objects.create(
-            name='Link 1', enabled=True, link_text='{{ user.username }}|{{ object.tenant.name }}', link_url='/'
+            name='Link 1',
+            enabled=True,
+            link_text=(
+                '{{ user.username }}|{{ object.tenant.name }}|{{ user.is_authenticated }}|{{ user.is_superuser }}'
+            ),
+            link_url='/',
         )
         custom_link.object_types.set([ObjectType.objects.get_for_model(Site)])
         table = SiteTable(Site.objects.order_by('name'))
@@ -445,7 +451,7 @@ class CustomLinkRestrictedRenderingTest(TestCase):
         table.context = {'request': request}
         table.paginate(per_page=3)
         # The link renders on behalf of the anonymous user
-        self.assertIn('>|Tenant 1</a>', table.page.object_list[0].get_cell('cl_Link 1'))
+        self.assertIn('>|Tenant 1|False|False</a>', table.page.object_list[0].get_cell('cl_Link 1'))
 
     def test_table_record_not_permitted(self):
         ObjectPermission.objects.filter(name='Site permission').update(constraints={'slug': 'site-2'})

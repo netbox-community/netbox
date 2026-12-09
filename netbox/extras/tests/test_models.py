@@ -1842,9 +1842,9 @@ class ExportTemplateRestrictedRenderTestCase(TestCase):
     def test_legacy_context(self):
         output = self.render(
             '{% for s in queryset %}{{ s.name }} {% endfor %}{% for s in objects %}{{ s.tenant.slug }} {% endfor %}'
-            '{{ user.username }}'
+            '{{ user.username }} {{ user.is_authenticated }} {{ user.is_superuser }}'
         )
-        self.assertEqual(output, 'Site A Site B tenant-1  admin')
+        self.assertEqual(output, 'Site A Site B tenant-1  admin True True')
         t = ExportTemplate(name='sites', template_code='<p></p>', as_attachment=False)
         self.assertNotIn('Content-Security-Policy', t.render_to_response(queryset=Site.objects.all()))
 

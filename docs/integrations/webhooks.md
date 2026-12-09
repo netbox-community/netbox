@@ -55,7 +55,7 @@ When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) c
 * `request.GET` holds the last value of each query parameter.
 * Data provided by plugins under `context` is converted to plain data, as if serialized to JSON. If a plugin's data can't be serialized, all of it is omitted and a warning is logged.
 * Webhooks aren't rendered on behalf of a user, so the `query()` function isn't available.
-* An undefined variable or attribute raises an error, even in a condition such as `{% if data.foo %}`. Webhooks have no environment parameters to change this. Test for an optional key with `.get()` or `is defined` (e.g. `{% if data.foo is defined %}`).
+* Webhooks do not support overriding the [undefined-value behavior](../configuration/system.md#template_rendering). Use `.get()` to safely check an optional dictionary key (e.g. `{% if data.get('foo') %}`).
 
 The [default request body](#default-request-body), used where a webhook has no body template, is the same in either mode.
 
