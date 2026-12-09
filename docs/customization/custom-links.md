@@ -49,7 +49,7 @@ When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) c
 | Variable  | Description                                                                                                       |
 |-----------|-------------------------------------------------------------------------------------------------------------------|
 | `object`  | The object's REST API representation. Related objects are fetched as they're accessed (e.g. `object.device.tenant.group.slug`), limited to those the user is permitted to view. |
-| `user`    | A dictionary holding the user's `id` and `username`                                                              |
+| `user`    | A dictionary holding the user's `id`, `username`, `is_authenticated`, and `is_superuser`                         |
 | `query()` | A [function](../configuration/system.md#fetching-objects-with-query) which returns objects matching the given REST API filters (e.g. `query('ipam.ipaddress', device_id=object.id)`), limited to those the user is permitted to view. Loading more than `MAX_PAGE_SIZE` objects (1,000 if it's 0) from a query raises an error, unless a smaller `limit` is passed. |
 
 A choice field (e.g. `object.status`) renders as its value and is equal to it (e.g. `object.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods need `.value` (e.g. `object.status.value.startswith('pl')`). Sorting and grouping use its value. A list of related objects (e.g. `object.tags`) provides `all()`, `count()`, and `first()`.
@@ -65,7 +65,8 @@ Most links work the same in both modes. Common changes needed when migrating a l
 | `{{ object.get_status_display() }}`     | `{{ object.status.label }}`                   |
 | `{{ object.get_config_context() }}`     | `{{ object.config_context }}`                 |
 | `{% if request.GET.tab %}`              | `{% if request.GET.get('tab') %}`             |
-| `{% if user.is_authenticated %}`       | `{% if user.id %}`                            |
+
+An undefined variable or attribute raises an error, even in a condition such as `{% if object.custom_fields.foo %}`. Unlike config and export templates, custom links have no environment parameters to change this. Test for an optional key with `.get()` or `is defined` (e.g. `{% if object.custom_fields.foo is defined %}`).
 
 Some IPAM methods, such as `object.get_utilization()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
 

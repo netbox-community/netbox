@@ -313,6 +313,7 @@ class CustomLinkRestrictedRenderingTest(TestCase):
             ('{{ object.name }} {{ object.status.value }}', 'Site 1 active'),
             ('{{ object.tenant.group.slug }}', 'corp'),
             ('{{ user.username }}', 'user1'),
+            ('{{ user.is_authenticated }} {{ user.is_superuser }}', 'True False'),
             ('{{ perms.dcim.view_site }} {{ perms.dcim.change_site }}', 'True False'),
             ("{{ perms['dcim']['view_site'] }} {{ 'dcim.view_site' in perms }}", 'True True'),
             ('{{ request.path }} {{ request.GET.foo }}', '/dcim/sites/ bar'),

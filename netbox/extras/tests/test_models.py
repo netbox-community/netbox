@@ -1760,6 +1760,7 @@ class ExportTemplateRestrictedRenderTestCase(TestCase):
         cases = (
             ('{% for s in objects %}{{ s.name }}:{{ s.tenant.name }} {% endfor %}', 'Site A:Tenant 1 Site B: '),
             ('{{ objects | length }} {{ user.username }}', '2 admin'),
+            ('{{ user.is_authenticated }} {{ user.is_superuser }}', 'True True'),
             ('{{ query("tenancy.tenant").first().slug }}', 'tenant-1'),
             ('{{ dummy_plugin_var }}', 'hello_from_dummy'),
             ('{{ queryset is defined }} {{ dcim is defined }}', 'False False'),
