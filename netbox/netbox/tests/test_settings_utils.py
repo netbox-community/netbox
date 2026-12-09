@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import warnings
 from types import ModuleType
 from unittest.mock import patch
 
@@ -233,8 +234,36 @@ class GetParamTest(SimpleTestCase):
 
     def test_none(self):
         with self.assertRaisesMessage(ImproperlyConfigured, 'EMPTY must not be None.'):
-            self.get_param('EMPTY', 10, types=int)
+            self.get_param('EMPTY', types=int)
         self.assertIsNone(self.get_param('EMPTY', 10, types=int, min_value=1, allow_none=True))
+
+    def test_none_uses_default_with_warning(self):
+        # TODO: Remove in v5.0
+        with self.assertWarnsMessage(FutureWarning, 'EMPTY must not be None; using the default value'):
+            self.assertEqual(self.get_param('EMPTY', 10, types=int), 10)
+
+    def test_int_converted_to_bool_with_warning(self):
+        # TODO: Remove in v5.0
+        configuration = ModuleType('cfg')
+        for value, expected in ((0, False), (1, True)):
+            configuration.FOO = value
+            with self.subTest(value=value):
+                with self.assertWarnsMessage(FutureWarning, f'FOO must be True or False (found {value})'):
+                    self.assertIs(settings_utils.get_param(configuration, 'FOO', False, types=bool), expected)
+        # An int is still rejected where neither bool nor int is accepted
+        with self.assertRaisesMessage(ImproperlyConfigured, 'FOO must be of type str (found int)'):
+            settings_utils.get_param(configuration, 'FOO', types=str)
+
+    def test_set_converted_to_list_with_warning(self):
+        # TODO: Remove in v5.0
+        configuration = ModuleType('cfg')
+        configuration.FOO = {'a'}
+        with self.assertWarnsMessage(FutureWarning, 'FOO must be a list or tuple (found set)'):
+            self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple)), ['a'])
+        # A set is kept where it's accepted
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple, set)), {'a'})
 
     def test_types(self):
         self.assertEqual(self.get_param('FOO', types=int), 5)
