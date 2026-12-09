@@ -426,6 +426,7 @@ class SyncDataSourceTestCase(TestCase):
             self.pk = name
             self.type = 'local'
             self.backend_allowed = True
+            self.local_path_allowed = True
             self.sync = MagicMock()
 
         def __str__(self):
@@ -485,6 +486,33 @@ class SyncDataSourceTestCase(TestCase):
         allowed.sync.assert_called_once_with()
         disallowed.sync.assert_not_called()
         self.assertIn('Skipped (git backend is not enabled)', out.getvalue())
+
+    def test_all_skips_prohibited_local_path(self):
+        allowed = MagicMock(backend_allowed=True, local_path_allowed=True)
+        allowed.__str__.return_value = 'source-a'
+        allowed.get_status_display.return_value = 'completed'
+        prohibited = MagicMock(backend_allowed=True, local_path_allowed=False)
+        prohibited.__str__.return_value = 'source-b'
+        out = StringIO()
+
+        with patch('core.management.commands.syncdatasource.DataSource') as data_source_model:
+            data_source_model.objects.all.return_value = [allowed, prohibited]
+            call_command('syncdatasource', sync_all=True, stdout=out)
+
+        allowed.sync.assert_called_once_with()
+        prohibited.sync.assert_not_called()
+        self.assertIn('Skipped (local path is not within a permitted directory)', out.getvalue())
+
+    def test_named_prohibited_local_path_raises_error(self):
+        datasource = self.FakeDataSource('source-a')
+        datasource.local_path_allowed = False
+
+        with patch('core.management.commands.syncdatasource.DataSource') as data_source_model:
+            data_source_model.objects.filter.return_value = self.FakeQuerySet([datasource])
+            with self.assertRaisesMessage(CommandError, 'its local path is not within a permitted directory'):
+                call_command('syncdatasource', 'source-a', stdout=StringIO())
+
+        datasource.sync.assert_not_called()
 
     def test_named_disallowed_datasource_raises_error(self):
         datasource = self.FakeDataSource('source-a')

@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import warnings
+from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
@@ -424,6 +425,27 @@ class ValidateWebhookDefaultTimeoutTest(SimpleTestCase):
             with self.subTest(timeout=timeout):
                 with self.assertRaisesMessage(ImproperlyConfigured, 'must be an integer'):
                     settings_utils.validate_webhook_default_timeout(timeout, 300)
+
+
+class ValidateAbsolutePathsTest(SimpleTestCase):
+
+    def test_absolute_paths(self):
+        settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', [])
+        settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', '/srv', Path('/opt/other')])
+
+    def test_invalid_paths(self):
+        class BytesPath:
+            def __fspath__(self):
+                return b'/opt/data'
+
+        for path in ('relative/path', '', Path('relative')):
+            with self.subTest(path=path):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'must contain only absolute paths'):
+                    settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', path])
+        for path in (None, 1, b'/opt/data', BytesPath()):
+            with self.subTest(path=path):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'must contain only strings or path-like objects'):
+                    settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', path])
 
 
 class ValidatePermissionsPolicyTest(SimpleTestCase):

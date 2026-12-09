@@ -26,6 +26,7 @@ __all__ = (
     'parse_job_timeout',
     'resolve_install_paths',
     'secret_key_hint',
+    'validate_absolute_paths',
     'validate_permissions_policy',
     'validate_template_rendering',
     'validate_webhook_default_timeout',
@@ -125,6 +126,16 @@ def validate_webhook_default_timeout(timeout, job_timeout):
             f"WEBHOOK_DEFAULT_TIMEOUT ({timeout}) must be less than RQ_DEFAULT_TIMEOUT ({job_timeout} seconds), "
             f"which caps the total runtime of the background job."
         )
+
+
+def validate_absolute_paths(name, value):
+    """Validate that every entry in a list of filesystem paths is an absolute path (a string or path-like object)."""
+    for path in value:
+        fspath = os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
+        if not isinstance(fspath, str):
+            raise ImproperlyConfigured(f"{name} must contain only strings or path-like objects (found {path!r})")
+        if not os.path.isabs(fspath):
+            raise ImproperlyConfigured(f"{name} must contain only absolute paths (found {path!r})")
 
 
 def validate_template_rendering(name, value):

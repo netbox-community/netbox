@@ -3,6 +3,7 @@ import logging
 import os
 import re
 from fnmatch import fnmatchcase
+from pathlib import Path
 from urllib.parse import urlparse
 
 import yaml
@@ -32,6 +33,26 @@ __all__ = (
 )
 
 logger = logging.getLogger('netbox.core.data')
+
+
+def resolve_local_path_roots():
+    """
+    Return the directories listed in DATA_SOURCE_LOCAL_PATHS with any symbolic links resolved.
+    """
+    return [os.path.realpath(root) for root in settings.DATA_SOURCE_LOCAL_PATHS]
+
+
+def local_path_is_permitted(path, roots=None):
+    """
+    Return True if the local path resolves to a location under a root listed in DATA_SOURCE_LOCAL_PATHS (if set).
+    Pass the roots from resolve_local_path_roots() when checking many paths.
+    """
+    if settings.DATA_SOURCE_LOCAL_PATHS is None:
+        return True
+    if roots is None:
+        roots = resolve_local_path_roots()
+    path = Path(os.path.realpath(path))
+    return any(path.is_relative_to(root) for root in roots)
 
 
 class DataSource(JobsMixin, PrimaryModel):
@@ -157,8 +178,12 @@ class DataSource(JobsMixin, PrimaryModel):
         return data_backend_is_allowed(self.type)
 
     @property
+    def local_path_allowed(self):
+        return self._get_prohibited_local_path() is None
+
+    @property
     def ready_for_sync(self):
-        return self.enabled and self.backend_allowed and self.status not in (
+        return self.enabled and self.backend_allowed and self.local_path_allowed and self.status not in (
             DataSourceStatusChoices.QUEUED,
             DataSourceStatusChoices.SYNCING
         )
@@ -184,6 +209,30 @@ class DataSource(JobsMixin, PrimaryModel):
                     scheme='file://'
                 )
             })
+
+        # Ensure that any local path falls under a permitted root, unless the source is disabled (so that an existing
+        # source whose path is no longer permitted can still be disabled)
+        if self.enabled and (source_path := self._get_prohibited_local_path()) is not None:
+            raise ValidationError({
+                'source_url': _(
+                    "Local path {path} is not within a permitted directory. Change the path or disable this source."
+                ).format(path=source_path)
+            })
+
+    def _get_prohibited_local_path(self):
+        """
+        Return the local path from which this source reads if it's outside DATA_SOURCE_LOCAL_PATHS, otherwise None.
+        """
+        if settings.DATA_SOURCE_LOCAL_PATHS is None or not self.source_url or not self.backend_class:
+            return None
+        try:
+            source_path = self.backend_class.get_local_path(self.source_url)
+        except Exception:
+            # Leave invalid URLs or missing dependencies to other validation (syncing re-checks the path and fails)
+            return None
+        if source_path is not None and not local_path_is_permitted(source_path):
+            return source_path
+        return None
 
     def _type_changed(self):
         if self._state.adding:
@@ -242,19 +291,25 @@ class DataSource(JobsMixin, PrimaryModel):
         if self.status == DataSourceStatusChoices.SYNCING:
             raise SyncError(_("Cannot initiate sync; syncing already in progress."))
 
+        try:
+            backend = self.get_backend()
+            source_path = None
+            if settings.DATA_SOURCE_LOCAL_PATHS is not None:
+                source_path = backend.get_local_path(self.source_url)
+        except ImportError as e:
+            raise SyncError(
+                _("There was an error initializing the backend. A dependency needs to be installed: ") + str(e)
+            )
+
+        # Refuse to read from a local path which isn't permitted (e.g. if DATA_SOURCE_LOCAL_PATHS has changed)
+        if source_path is not None and not local_path_is_permitted(source_path):
+            raise SyncError(_("Local path {path} is not within a permitted directory.").format(path=source_path))
+
         # Emit the pre_sync signal
         pre_sync.send(sender=self.__class__, instance=self)
 
         self.status = DataSourceStatusChoices.SYNCING
         DataSource.objects.using(using).filter(pk=self.pk).update(status=self.status)
-
-        # Replicate source data locally
-        try:
-            backend = self.get_backend()
-        except ModuleNotFoundError as e:
-            raise SyncError(
-                _("There was an error initializing the backend. A dependency needs to be installed: ") + str(e)
-            )
 
         # The backend's cleanup runs inside the transaction, so its failure rolls back the import too
         with transaction.atomic(using=using), backend.fetch() as local_path:
@@ -270,6 +325,13 @@ class DataSource(JobsMixin, PrimaryModel):
             known_paths = {df.path for df in data_files}
             logger.debug(f'Starting with {len(known_paths)} known files')
 
+            # Files read in place must resolve under a permitted root, so symlinks can't point elsewhere
+            check_paths = backend.is_local and settings.DATA_SOURCE_LOCAL_PATHS is not None
+            permitted_roots = resolve_local_path_roots() if check_paths else None
+
+            def is_permitted(path):
+                return not check_paths or local_path_is_permitted(os.path.join(local_path, path), permitted_roots)
+
             # Check for any updated/deleted files
             follow_symlinks = settings.DATA_SOURCE_FOLLOW_SYMLINKS
             updated_files = []
@@ -278,6 +340,12 @@ class DataSource(JobsMixin, PrimaryModel):
 
                 # A file reached through a symbolic link is treated as removed when symlinks aren't followed
                 if not follow_symlinks and self._is_symlink(local_path, datafile.path):
+                    deleted_file_ids.append(datafile.pk)
+                    continue
+
+                # Treat a file which now resolves outside the permitted roots as removed
+                if not is_permitted(datafile.path):
+                    logger.warning(f'Removing {datafile.path}: it resolves outside the permitted local paths')
                     deleted_file_ids.append(datafile.pk)
                     continue
 
@@ -300,7 +368,16 @@ class DataSource(JobsMixin, PrimaryModel):
             logger.debug(f"Deleted {deleted_count} files")
 
             # Walk the local replication to find new files
-            new_paths = self._walk(local_path) - known_paths
+            new_paths = set()
+            skipped_count = 0
+            for path in self._walk(local_path) - known_paths:
+                if is_permitted(path):
+                    new_paths.add(path)
+                else:
+                    logger.debug(f'Skipping {path}: it resolves outside the permitted local paths')
+                    skipped_count += 1
+            if skipped_count:
+                logger.info(f'Skipped {skipped_count} files which resolve outside the permitted local paths')
 
             # Bulk create new files
             new_datafiles = []

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
-from core.data_backends import S3Backend, url_has_embedded_credentials
+from core.data_backends import GitBackend, LocalBackend, S3Backend, url_has_embedded_credentials
 from core.exceptions import SyncError
 from netbox.data_backends import data_backend_is_allowed, get_allowed_data_backend_choices, get_data_backend_choices
 
@@ -181,6 +181,32 @@ class GitBackendRevisionTestCase(TestCase):
             'author': 'Jane Doe <jane@example.com>',
             'time': datetime(2020, 9, 13, 12, 26, 40, tzinfo=UTC),
         })
+
+
+class GetLocalPathTestCase(TestCase):
+
+    def test_local_backend(self):
+        for url in ('file:///srv/data', '/srv/data'):
+            with self.subTest(url=url):
+                self.assertEqual(LocalBackend.get_local_path(url), '/srv/data')
+
+    @skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
+    def test_git_backend_local_urls(self):
+        for url in ('file:///srv/repo', '/srv/repo'):
+            with self.subTest(url=url):
+                self.assertEqual(GitBackend.get_local_path(url), '/srv/repo')
+
+    @skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
+    def test_git_backend_remote_urls(self):
+        urls = (
+            'https://github.com/owner/repo.git',
+            'ssh://git@github.com/owner/repo.git',
+            'git@github.com:owner/repo.git',
+            'git://example.com/repo.git',
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertIsNone(GitBackend.get_local_path(url))
 
 
 class S3BackendKeyResolutionTestCase(TestCase):

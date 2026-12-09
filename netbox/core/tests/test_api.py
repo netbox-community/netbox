@@ -153,6 +153,26 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         sync_job.enqueue.assert_not_called()
 
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_prohibited_local_path(self):
+        """A data source whose local path isn't permitted can't be synced or enabled, but can be disabled."""
+        self.add_permissions('core.change_datasource', 'core.sync_datasource')
+        data_source = DataSource.objects.first()
+        url = reverse('core-api:datasource-detail', kwargs={'pk': data_source.pk})
+
+        response = self.client.patch(url, {'description': 'Changed'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('source_url', response.data)
+
+        response = self.client.patch(url, {'enabled': False}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+
+        sync_url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
+        with patch('core.api.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(sync_url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        sync_job.enqueue.assert_not_called()
+
     def test_update_tags(self):
         """Tags supplied on update replace the existing assignment."""
         data_source = DataSource.objects.first()
