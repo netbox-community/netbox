@@ -898,6 +898,12 @@ class DeviceForm(TenancyForm, PrimaryModelForm):
         initial=True,
         help_text=_("Automatically populate components associated with this device type")
     )
+    # Submitted along with the replicate_components checkbox, which is omitted from the data when unchecked
+    replicate_components_rendered = forms.BooleanField(
+        required=False,
+        initial=True,
+        widget=forms.HiddenInput()
+    )
 
     class Meta:
         model = Device
@@ -916,6 +922,7 @@ class DeviceForm(TenancyForm, PrimaryModelForm):
 
             # Component replication applies only to new devices
             del self.fields['replicate_components']
+            del self.fields['replicate_components_rendered']
 
             # Compile list of choices for primary IPv4 and IPv6 addresses
             oob_ip_choices = [(None, '---------')]
@@ -977,8 +984,18 @@ class DeviceForm(TenancyForm, PrimaryModelForm):
         super().clean()
 
         # Disable component replication for a new device if requested
-        if not self.instance.pk and not self.cleaned_data.get('replicate_components'):
+        if not self.instance.pk and not self._replicate_components():
             self.instance._disable_replication = True
+
+    def _replicate_components(self):
+        """
+        Return whether to replicate components for a new device. An unchecked replicate_components checkbox is omitted
+        from the submitted data, so data which omits both it and replicate_components_rendered gets the default (True).
+        """
+        fields = ('replicate_components', 'replicate_components_rendered')
+        if any(self.add_prefix(name) in self.data for name in fields):
+            return self.cleaned_data.get('replicate_components')
+        return True
 
 
 class ModuleForm(ModuleCommonForm, PrimaryModelForm):
