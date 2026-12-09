@@ -1367,12 +1367,14 @@ class Interface(
                     )
                 })
 
-        # LAG attributes may only be set on LAG interfaces
-        if self.lag_mode and not self.is_lag:
+        # LAG attributes may only be set on LAG interfaces. A value left over from before a change of type or mode is
+        # cleared on save() rather than rejected.
+        stale = self._get_stale_lag_attributes()
+        if self.lag_mode and not self.is_lag and 'lag_mode' not in stale:
             raise ValidationError({'lag_mode': _("LAG mode may be set only on LAG interfaces.")})
-        if self.lag_hash_policy and not self.is_lag:
+        if self.lag_hash_policy and not self.is_lag and 'lag_hash_policy' not in stale:
             raise ValidationError({'lag_hash_policy': _("LAG hash policy may be set only on LAG interfaces.")})
-        if self.lag_hash_policy and self.lag_mode not in LAG_HASH_MODES:
+        if self.lag_hash_policy and self.lag_mode not in LAG_HASH_MODES and 'lag_hash_policy' not in stale:
             raise ValidationError({
                 'lag_hash_policy': _("LAG hash policy may be set only for LACP or static LAG modes."),
             })
@@ -1414,7 +1416,26 @@ class Interface(
                 ).format(untagged_vlan=self.untagged_vlan)
             })
 
+    def _get_stale_lag_attributes(self):
+        """
+        Return the names of LAG attributes which no longer apply but are unchanged from the saved interface, e.g. the
+        hash policy after changing the LAG mode to active-backup.
+        """
+        invalid_mode = self.lag_mode and not self.is_lag
+        invalid_policy = self.lag_hash_policy and (not self.is_lag or self.lag_mode not in LAG_HASH_MODES)
+        if not self.pk or not (invalid_mode or invalid_policy):
+            return set()
+        saved = Interface.objects.filter(pk=self.pk).values('lag_mode', 'lag_hash_policy').first() or {}
+        return {field for field, value in saved.items() if value and getattr(self, field) == value}
+
     def save(self, *args, **kwargs):
+
+        # Clear LAG attributes which no longer apply
+        if not self.is_lag:
+            self.lag_mode = None
+            self.lag_hash_policy = None
+        elif self.lag_mode not in LAG_HASH_MODES:
+            self.lag_hash_policy = None
 
         # Set absolute channel attributes from selected options
         if self.rf_channel and not self.rf_channel_frequency:

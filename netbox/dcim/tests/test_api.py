@@ -5335,7 +5335,7 @@ class InterfaceTestCase(Mixins.FieldPrefetchMixin, Mixins.ComponentTraceMixin, A
         self.assertIn('lag_hash_policy', response.json())
 
     def test_change_lag_mode_to_non_hash_mode(self):
-        """Changing to a non-hashing LAG mode via the API requires explicitly clearing the hash policy."""
+        """Changing to a non-hashing LAG mode via the API clears the hash policy."""
         self.add_permissions('dcim.change_interface')
         lag = Interface.objects.create(
             device=Device.objects.first(),
@@ -5346,17 +5346,39 @@ class InterfaceTestCase(Mixins.FieldPrefetchMixin, Mixins.ComponentTraceMixin, A
         )
         url = self._get_detail_url(lag)
 
-        data = {'lag_mode': InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP}
+        # A new hash policy which doesn't apply is still rejected
+        data = {
+            'lag_mode': InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP,
+            'lag_hash_policy': InterfaceLAGHashPolicyChoices.POLICY_LAYER2,
+        }
         response = self.client.patch(url, data, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         self.assertIn('lag_hash_policy', response.json())
 
-        data['lag_hash_policy'] = None
+        data = {'lag_mode': InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP}
         response = self.client.patch(url, data, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertIsNone(response.json()['lag_hash_policy'])
         lag.refresh_from_db()
         self.assertEqual(lag.lag_mode, InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP)
-        self.assertFalse(lag.lag_hash_policy)
+        self.assertIsNone(lag.lag_hash_policy)
+
+    def test_change_lag_to_non_lag_type(self):
+        """Changing a LAG interface to another type via the API clears its LAG attributes."""
+        self.add_permissions('dcim.change_interface')
+        lag = Interface.objects.create(
+            device=Device.objects.first(),
+            name='bond0',
+            type=InterfaceTypeChoices.TYPE_LAG,
+            lag_mode=InterfaceLAGModeChoices.MODE_LACP,
+            lag_hash_policy=InterfaceLAGHashPolicyChoices.POLICY_LAYER3_4,
+        )
+        data = {'type': InterfaceTypeChoices.TYPE_VIRTUAL}
+        response = self.client.patch(self._get_detail_url(lag), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        lag.refresh_from_db()
+        self.assertIsNone(lag.lag_mode)
+        self.assertIsNone(lag.lag_hash_policy)
 
     def test_graphql_filter_lag_attributes(self):
         self.add_permissions('dcim.view_interface')

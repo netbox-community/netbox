@@ -111,7 +111,7 @@ Physical interfaces may be arranged into link aggregation groups (LAGs, also kno
 
 ### LAG Mode
 
-The link aggregation mode of a LAG interface. (This field may be set only on interfaces of type LAG.) Choices include:
+The link aggregation mode of a LAG interface. (This field may be set only on interfaces of type LAG, and is cleared when an interface's type changes to another type.) Choices include:
 
 | Mode           | Group   | Linux bonding mode |
 |----------------|---------|--------------------|
@@ -125,7 +125,7 @@ The link aggregation mode of a LAG interface. (This field may be set only on int
 
 ### LAG Hash Policy
 
-The transmit hash policy used to distribute traffic across the members of a LAG interface: layer 2, layer 2+3, layer 3+4, encapsulated layer 2+3, encapsulated layer 3+4, or VLAN + source MAC. (This field may be set only on LAG interfaces whose mode is LACP or static.)
+The transmit hash policy used to distribute traffic across the members of a LAG interface: layer 2, layer 2+3, layer 3+4, encapsulated layer 2+3, encapsulated layer 3+4, or VLAN + source MAC. (This field may be set only on LAG interfaces whose mode is LACP or static, and is cleared when the mode changes to another mode.)
 
 ### PoE Mode
 
