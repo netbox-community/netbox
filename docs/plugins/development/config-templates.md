@@ -79,6 +79,24 @@ JINJA_FILTERS = {
 }
 ```
 
+### Restricted Rendering
+
+When templates are rendered in [restricted mode](../../configuration/system.md#template_rendering), filters receive the same values as the template. An object is a read-only, dictionary-like representation of its REST API data (e.g. `device['name']` or `device['interfaces']`) rather than a model instance, so model attributes and methods such as `device.interfaces.filter()` aren't available, and the filter above would fail. Return plain data, such as strings, numbers, lists, and dictionaries: a restricted template can't access the attributes of other objects, such as model instances.
+
+Filters themselves run outside the sandbox, so a filter which queries the database isn't limited to the objects the rendering user is permitted to view.
+
+To support both modes, have the template pass an object's ID (e.g. `{{ device.id | loopback_addresses }}`), and look up the data from it:
+
+```python
+from ipam.models import IPAddress
+
+def loopback_addresses(device_id):
+    return [
+        str(ip.address)
+        for ip in IPAddress.objects.filter(interface__device_id=device_id, interface__type='virtual')
+    ]
+```
+
 ---
 
 ## Injecting Context Variables

@@ -210,6 +210,9 @@ For example, given `JINJA_ENVIRONMENT_PARAMS = ['WEBHOOK_TOKEN_*']`, a Jinja tem
 Authorization: Bearer {{ 'WEBHOOK_TOKEN_3' | env }}
 ```
 
+!!! note "Restricted rendering"
+    In [restricted mode](#template_rendering), filters receive the same values as the template: an object is a read-only, dictionary-like representation of its REST API data rather than a model instance. A filter's return value is subject to the same restrictions, so return plain data. See [restricted rendering](../plugins/development/config-templates.md#restricted-rendering) for an example which works in both modes.
+
 !!! tip "Plugin-provided filters"
     Plugins can also register Jinja filters without requiring instance configuration. See [Jinja Config Templates](../plugins/development/config-templates.md) in the plugin development documentation. Instance-level `JINJA_FILTERS` always takes precedence over plugin-registered filters of the same name.
 
