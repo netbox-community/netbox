@@ -85,8 +85,8 @@ Default: `'HTTP_REMOTE_USER'`
 
 When remote user authentication is in use, this is the name of the HTTP header which informs NetBox of the currently authenticated user. For example, to use the request header `X-Remote-User` it needs to be set to `HTTP_X_REMOTE_USER`. (Requires `REMOTE_AUTH_ENABLED`.)
 
-!!! warning Verify Header Compatibility
-    Some WSGI servers may drop headers which contain unsupported characters. For instance, gunicorn v22.0 and later silently drops HTTP headers containing underscores. This behavior can be disabled by changing gunicorn's [`header_map`](https://docs.gunicorn.org/en/stable/settings.html#header-map) setting to `dangerous`.
+!!! warning "Verify Header Compatibility"
+    WSGI servers differ in how they map request headers whose names contain underscores. When uWSGI receives HTTP from the proxy (`http-socket`, as in the example configuration), it converts hyphens to underscores, so `Remote-User` and a client-supplied `Remote_User` both arrive as `HTTP_REMOTE_USER`. Mixed spellings of a custom header collide the same way, for example `X_Remote-User` and `X-Remote_User` for `X-Remote-User`. nginx discards headers with underscores in their names by default, but Apache forwards them. When Apache proxies to uWSGI, unset every spelling of each remote authentication header that contains an underscore, for example with `RequestHeader unset Remote_User`.
 
 ---
 

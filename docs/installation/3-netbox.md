@@ -342,15 +342,11 @@ Type `Ctrl+c` to stop the development server.
 
 ## Adapt the Deployment Examples
 
-The files copied to `/opt/netbox/contrib/` reference a source-tree layout and are not rewritten for the package layout. Adapt them before following the Gunicorn, uWSGI, and HTTP server instructions.
+The files copied to `/opt/netbox/contrib/` reference a source-tree layout and are not rewritten for the package layout. Adapt them before following the uWSGI and HTTP server instructions.
 
 For the default paths used in this guide, the following commands remove the source-tree references:
 
 ```no-highlight
-sudo sed -i \
-    's| --pythonpath /opt/netbox/netbox||' \
-    /opt/netbox/contrib/netbox.service
-
 sudo sed -i \
     's|/opt/netbox/venv/bin/python3 /opt/netbox/netbox/manage.py|/opt/netbox/venv/bin/netbox|' \
     /opt/netbox/contrib/netbox-rq.service
@@ -369,12 +365,11 @@ These changes have the following effect:
 
 | File | Package Installation Change |
 |------|-----------------------------|
-| `netbox.service` | Imports `netbox.wsgi` from the virtual environment without a source-tree `--pythonpath` |
 | `netbox-rq.service` | Runs the RQ worker through the installed `netbox` command instead of `manage.py` |
 | `uwsgi.ini` | Uses the instance root rather than the absent `/opt/netbox/netbox/` source directory |
 | `nginx.conf` and `apache.conf` | Serve collected static files from `/opt/netbox/static/` |
 
-Review every file before installing it. When using a different instance root or virtual environment, update all `WorkingDirectory`, `ExecStart`, `chdir`, virtual environment, and static-file paths accordingly. Also add the following line to the `[Service]` section of both systemd units, replacing the path as needed:
+Review every file before installing it. When using a different instance root or virtual environment, update all `WorkingDirectory`, `ExecStart`, `chdir`, `binary-path`, virtual environment, and static-file paths accordingly. Also add the following line to the `[Service]` section of both systemd units, replacing the path as needed:
 
 ```ini
 Environment=NETBOX_ROOT=/srv/netbox
@@ -384,7 +379,7 @@ When using environment-based configuration, reference an appropriate environment
 
 ## Continue the Installation
 
-With the deployment examples adapted, continue with either [Gunicorn](4a-gunicorn.md) or [uWSGI](4b-uwsgi.md). Then configure an [HTTP server](5-http-server.md) and, if needed, [LDAP authentication](6-ldap.md).
+With the deployment examples adapted, continue with [uWSGI](4-uwsgi.md). Then configure an [HTTP server](5-http-server.md) and, if needed, [LDAP authentication](6-ldap.md).
 
 The following pages copy files from `/opt/netbox/contrib/`, so make the package-specific changes above **before** copying those files into their final locations.
 

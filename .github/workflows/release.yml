@@ -319,6 +319,37 @@ jobs:
             diff -q "$RUNNER_TEMP/nbroot/contrib/$f" "contrib/$f"
           done
 
+      - name: Serve requests through the uWSGI example configuration
+        timeout-minutes: 5
+        env:
+          NETBOX_ROOT: ${{ runner.temp }}/netbox-smoketest
+          NETBOX_SMOKETEST_BASE: ${{ runner.temp }}/netbox-smoketest
+          PYTHONPATH: ${{ github.workspace }}/scripts
+        run: |
+          VENV="$RUNNER_TEMP/netbox-wheel-venv"
+          sed -e "s|^chdir = netbox\$|chdir = $NETBOX_ROOT|" \
+            -e "s|^binary-path = venv/bin/python\$|binary-path = $VENV/bin/python|" \
+            contrib/uwsgi.ini > "$RUNNER_TEMP/uwsgi.ini"
+          grep -qx "chdir = $NETBOX_ROOT" "$RUNNER_TEMP/uwsgi.ini"
+          grep -qx "binary-path = $VENV/bin/python" "$RUNNER_TEMP/uwsgi.ini"
+          "$VENV/bin/uwsgi" --ini "$RUNNER_TEMP/uwsgi.ini" > "$RUNNER_TEMP/uwsgi.log" 2>&1 &
+          UWSGI_PID=$!
+          request() {
+            curl --silent --output /dev/null --write-out '%{http_code}' \
+              --retry 10 --retry-connrefused --retry-delay 2 --retry-max-time 120 --max-time 60 \
+              "$@" http://127.0.0.1:8001/login/ || true
+          }
+          plain=$(request)
+          # uWSGI drops header blocks larger than buffer-size (4 KB by default)
+          big_cookie=$(request --header "Cookie: smoketest=$(head -c 16000 /dev/zero | tr '\0' a)")
+          kill -INT "$UWSGI_PID" 2>/dev/null || true
+          wait "$UWSGI_PID" || true
+          echo "GET /login/ returned $plain, and $big_cookie with a 16000-byte cookie"
+          if [ "$plain" != 200 ] || [ "$big_cookie" != 200 ]; then
+            cat "$RUNNER_TEMP/uwsgi.log"
+            exit 1
+          fi
+
   publish-testpypi:
     name: Publish package to Test PyPI
     runs-on: ubuntu-latest

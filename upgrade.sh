@@ -138,17 +138,27 @@ if [ -v WARN_MISSING_VENV ]; then
   echo "--------------------------------------------------------------------"
   echo "WARNING: No existing virtual environment was detected. A new one has"
   echo "been created. Update your systemd service files to reflect the new"
-  echo "Python and gunicorn executables. (If this is a new installation,"
+  echo "Python and uWSGI executables. (If this is a new installation,"
   echo "this warning can be ignored.)"
   echo ""
   echo "netbox.service ExecStart:"
-  echo "  ${VIRTUALENV}/bin/gunicorn"
+  echo "  ${VIRTUALENV}/bin/uwsgi"
   echo ""
   echo "netbox-rq.service ExecStart:"
   echo "  ${VIRTUALENV}/bin/python"
   echo ""
   echo "After modifying these files, reload the systemctl daemon:"
   echo "  > systemctl daemon-reload"
+  echo "--------------------------------------------------------------------"
+fi
+
+# Gunicorn is no longer installed with NetBox
+if grep -qs '^ExecStart=.*/gunicorn' /etc/systemd/system/netbox.service && [ ! -x "${VIRTUALENV}/bin/gunicorn" ]; then
+  echo "--------------------------------------------------------------------"
+  echo "WARNING: /etc/systemd/system/netbox.service starts Gunicorn, which"
+  echo "is no longer installed with NetBox. Before restarting the NetBox"
+  echo "services, migrate to uWSGI or add gunicorn to local_requirements.txt"
+  echo "and run this script again. See the NetBox upgrade documentation."
   echo "--------------------------------------------------------------------"
 fi
 

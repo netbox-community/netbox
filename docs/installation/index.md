@@ -19,7 +19,7 @@ The following sections detail how to set up a new instance of NetBox:
 1. [PostgreSQL database](1-postgresql.md)
 2. [Redis](2-redis.md)
 3. [NetBox](3-netbox.md) (Python package)
-4. [Gunicorn](4a-gunicorn.md) or [uWSGI](4b-uwsgi.md)
+4. [uWSGI](4-uwsgi.md)
 5. [HTTP server](5-http-server.md)
 6. [LDAP authentication](6-ldap.md) (optional)
 
@@ -39,7 +39,7 @@ Below is a simplified overview of the NetBox application stack for reference:
 ```mermaid
 flowchart TB
     nginx["<span style='color:#fff'><b>nginx / Apache</b><br/>HTTP reverse proxy</span>"]:::red
-    gunicorn["<span style='color:#fff'><b>gunicorn</b><br/>WSGI HTTP server</span>"]:::orange
+    uwsgi["<span style='color:#fff'><b>uWSGI</b><br/>WSGI application server</span>"]:::orange
     rqworker["<span style='color:#fff'><b>rqworker</b><br/>Background worker</span>"]:::pink
     netbox["<span style='color:#fff'><b>NetBox</b><br/>Django application</span>"]:::blue
     django["<span style='color:#fff'><b>Django</b><br/>Python application framework</span>"]:::green
@@ -47,9 +47,9 @@ flowchart TB
     postgres["<span style='color:#fff'><b>PostgreSQL</b><br/>Relational database</span>"]:::teal
     redis["<span style='color:#fff'><b>Redis</b><br/>In-memory store</span>"]:::purple
 
-    nginx --> gunicorn
+    nginx --> uwsgi
     nginx --> storage
-    gunicorn --> netbox
+    uwsgi --> netbox
     rqworker --> netbox
     netbox --> django
     django --> postgres
