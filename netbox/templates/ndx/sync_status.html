@@ -7,7 +7,7 @@
 {% block controls %}
   <div class="btn-list">
     {% if perms.ndx.sync_importrecord %}
-      <form action="{% url 'ndx:sync' %}" method="post" class="d-inline">
+      <form action="{% url 'ndx:sync' %}" method="post">
         {% csrf_token %}
         <button type="submit" class="btn btn-primary"{% if running_job %} disabled{% endif %}>
           <i class="mdi mdi-sync" aria-hidden="true"></i> {% trans "Sync Now" %}
@@ -15,9 +15,9 @@
       </form>
     {% endif %}
     {% if can_import and check_required %}
-      <form action="{% url 'ndx:apply_updates' %}" method="post" class="d-inline">
+      <form action="{% url 'ndx:apply_updates' %}" method="post">
         {% csrf_token %}
-        <button type="submit" class="btn btn-warning">
+        <button type="submit" class="btn btn-yellow">
           <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Apply Updates" %}
         </button>
       </form>

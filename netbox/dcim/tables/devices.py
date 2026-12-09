@@ -1244,7 +1244,7 @@ class VirtualDeviceContextTable(TenancyColumnsMixin, PrimaryModelTable):
 class MACAddressActionsColumn(columns.ActionsColumn):
     actions = {
         **columns.ActionsColumn.actions,
-        'set_primary': columns.ActionsItem('Set as primary', 'star-outline', None, 'warning'),
+        'set_primary': columns.ActionsItem('Set as primary', 'star-outline', None, 'yellow'),
     }
 
     def render(self, record, table, **kwargs):

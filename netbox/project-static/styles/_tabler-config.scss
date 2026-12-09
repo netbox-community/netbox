@@ -56,15 +56,28 @@
   $input-group-addon-bg: var(--bg-surface-secondary),
   $list-group-header-bg: var(--bg-surface-tertiary),
   $progress-bg: var(--border-color),
+  // Tabler 1.7 values of defaults that Tabler 1.8 changed
+  // Tabler 1.8's translucent fills vanish on NetBox's dark cards
+  $card-cap-bg: var(--bg-surface-tertiary),
+  $modal-footer-bg: var(--bg-surface-tertiary),
+  $table-th-bg: var(--bg-surface-tertiary),
+  $table-striped-bg: var(--bg-surface-tertiary),
+  // Focused fields keep 1.7's pale border, which reads stronger than 1.8's teal in dark mode
+  $input-focus-border-color: color-mix(in oklab, var(--white) 50%, var(--primary)),
   // NetBox's own styling choices
   $btn-border-radius-sm: var(--border-radius),
   $dropdown-divider-margin-y: 0.25rem,
   $enable-smooth-scroll: false,
   $mark-padding: 0.1875em 0,
+  // Dark-mode navbar edges match the card borders
+  $navbar-border-color: light-dark(var(--border-color), var(--border-color-translucent)),
   $navbar-light-active-bg: rgba(0, 0, 0, 0.06),
   $pre-bg: transparent,
   $pre-color: inherit,
   $progress-height: 20px,
+  // Darken light-mode colored text for contrast, keeping its saturation
+  $text-shade-chroma-scale: 1,
+  $text-shade-max-lightness: 0.52,
   // Dark-mode subtle backgrounds at their Tabler 1.4 brightness, which 1.7's OKLab mix darkens
   $success-bg-subtle-dark: color-mix(in oklab, var(--black) 65%, var(--success)),
   $warning-bg-subtle-dark: color-mix(in oklab, var(--black) 65%, var(--warning)),

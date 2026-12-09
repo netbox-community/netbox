@@ -275,7 +275,7 @@ class ActionsColumn(tables.Column):
     }
     empty_values = ()
     actions = {
-        'edit': ActionsItem('Edit', 'pencil', 'change', 'warning'),
+        'edit': ActionsItem('Edit', 'pencil', 'change', 'yellow'),
         'delete': ActionsItem('Delete', 'trash-can-outline', 'delete', 'danger'),
         'changelog': ActionsItem('Changelog', 'history'),
     }
