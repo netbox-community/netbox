@@ -24,8 +24,8 @@ On the next page, give the app integration a name (e.g. "NetBox") and specify th
 
 To support IdP-initiated login (for example, clicking the NetBox application tile in the Okta dashboard), configure the following under the app's **General** settings:
 
-* **Login initiated by**: Select **Either Okta or App**.
-* **Login flow**: Select **Redirect to app to initiate login (OIDC Compliant)**. This sends a `GET` request carrying `iss` to the Initiate login URI.
+* **Login initiated by**: Select **Either Okta or App**. The default is **App Only**, and the **Initiate login URI** field below does not appear until this is changed.
+* **Login flow**: Select **Redirect to app to initiate login (OIDC Compliant)**. This is the flow that sends a `GET` request carrying `iss` to the Initiate login URI.
 * **Initiate login URI**: `https://{netbox}/oauth/idp-launch/okta-openidconnect/`
 * **Application visibility**: Select **Display application icon to users** so the NetBox tile appears on users' Okta dashboards.
 
