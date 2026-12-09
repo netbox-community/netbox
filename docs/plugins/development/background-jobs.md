@@ -28,6 +28,8 @@ Completed jobs will have their status updated to "completed" by default, or "err
 
 You can schedule the background job from within your code (e.g. from a model's `save()` method or a view) by calling `MyTestJob.enqueue()`. This method passes through all arguments to `Job.enqueue()`. However, no `name` argument must be passed, as the background job name will be used instead.
 
+Any other keyword arguments passed to `enqueue()` are passed to `run()`, except those consumed by `Job.enqueue()` or by RQ, which don't reach it when the job runs in the background. These include `access`, `immediate`, `instance`, `interval`, `lifetime`, `name`, `notifications`, `parent`, `queue_name`, `schedule_at`, `source`, `user`, RQ options such as `job_timeout`, `rate_limit`, and `repeat`, and `args` and `kwargs`, which RQ treats as the job's explicit arguments. (A job enqueued with `immediate=True` is run directly, so it does receive RQ options.) `JobRunner.reserved_kwargs()` returns the complete set. A warning is raised when a runner's `run()` method accepts any of these names.
+
 !!! tip
     A set of predefined intervals is available at `core.choices.JobIntervalChoices` for convenience.
 

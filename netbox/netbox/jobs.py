@@ -1,7 +1,9 @@
+import inspect
 import json
 import logging
 import os
 import traceback
+import warnings
 from abc import ABC, abstractmethod
 from contextlib import ExitStack, contextmanager
 from datetime import timedelta
@@ -43,6 +45,15 @@ __all__ = (
 # jobs.py lives at <root>/netbox/netbox/jobs.py, so parents[2] is the root.
 _INSTALL_ROOT = str(Path(__file__).resolve().parents[2]) + os.sep
 
+# Keyword arguments which RQ consumes when a job is enqueued, so they don't reach JobRunner.run() when it runs in the
+# background. Passing args or kwargs also switches RQ to explicit arguments, dropping those NetBox passes.
+# (from rq.Queue.parse_args() as of rq 3.0.1; test_rq_enqueue_kwargs_match_rq flags any drift)
+RQ_ENQUEUE_KWARGS = frozenset({
+    'args', 'at_front', 'depends_on', 'description', 'failure_ttl', 'job_id', 'job_timeout', 'kwargs', 'meta',
+    'on_failure', 'on_stopped', 'on_success', 'pipeline', 'rate_limit', 'repeat', 'result_ttl', 'retry', 'ttl',
+    'unique', 'webhooks',
+})
+
 
 def system_job(interval):
     """
@@ -83,6 +94,33 @@ class JobRunner(ABC):
 
     class Meta:
         pass
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        # Skip subclasses which inherit run(), so that only the defining class warns
+        if 'run' not in cls.__dict__:
+            return
+        # Only named parameters (not *args or **kwargs) can collide
+        params = {
+            name for name, param in inspect.signature(cls.run).parameters.items()
+            if param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
+        }
+        if reserved := sorted(params & cls.reserved_kwargs()):
+            warnings.warn(
+                f"{cls.__module__}.{cls.__qualname__}.run() accepts the reserved keyword arguments "
+                f"{', '.join(reserved)}. enqueue() and RQ consume these, so run() doesn't receive them when the job "
+                f"runs in the background.",
+                stacklevel=3,  # Skip ABCMeta.__new__ to point at the class statement
+            )
+
+    @staticmethod
+    def reserved_kwargs():
+        """
+        Return the names of keyword arguments which enqueue() and RQ consume, and which therefore don't reach run() when
+        the job runs in the background.
+        """
+        params = set(inspect.signature(Job.enqueue).parameters) - {'kwargs'}
+        return params | {'job'} | RQ_ENQUEUE_KWARGS
 
     def __init__(self, job):
         """
