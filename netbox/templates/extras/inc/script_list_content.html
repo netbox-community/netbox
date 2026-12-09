@@ -12,7 +12,7 @@
         <i class="mdi mdi-file-document-outline"></i> {{ module }}
         <div class="card-actions">
           {% if perms.extras.change_scriptmodule and perms.core.change_managedfile %}
-            <a href="{% url 'extras:scriptmodule_edit' pk=module.pk %}" class="btn btn-ghost-warning btn-sm">
+            <a href="{% url 'extras:scriptmodule_edit' pk=module.pk %}" class="btn btn-ghost-yellow btn-sm">
               <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit" %}
             </a>
           {% endif %}

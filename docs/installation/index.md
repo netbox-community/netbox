@@ -65,6 +65,19 @@ flowchart TB
     classDef purple fill:#6d28d9,stroke:#4c1d95,color:#fff
 ```
 
+### Web Browsers
+
+The NetBox web UI supports the following browsers. These are the minimum browser versions that [Tabler](https://docs.tabler.io/ui/getting-started/browser-support), the UI framework NetBox is built on, supports.
+
+| Browser | Minimum Version |
+|---------|-----------------|
+| Chrome  | 123             |
+| Edge    | 123             |
+| Firefox | 128             |
+| Safari  | 17.5            |
+
+This covers Safari on iOS 17.5 and later, and other browsers built on Chromium 123 or later, such as Opera 109 and Samsung Internet 27.
+
 ## Upgrading
 
 If you are upgrading from an existing installation, please consult the [upgrading guide](upgrading.md).

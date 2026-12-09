@@ -42,10 +42,21 @@
   }
 }
 
+// Buttons wrapped in a form stretch with the row like the link buttons
+.btn-list > form {
+  display: flex;
+  gap: var(--#{$prefix}list-gap);
+}
+
 // Dropdown items
 .dropdown-item {
   // Tabler sets display: flex
   display: inline-block;
+
+  // Icon items keep Tabler's flex row, which centers the icon
+  &:has(> .dropdown-item-icon) {
+    display: flex;
+  }
 }
 
 // Set footer icon color
@@ -72,6 +83,11 @@
   background-color: var(--#{$prefix}page-bg) !important;
 }
 
+// Quick searches draw their own clear link
+.quicksearch [type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 // Dark mode colors
 @if $enable-dark-mode {
   @include color-mode(dark, true) {
@@ -79,8 +95,6 @@
     --#{$prefix}link-color: #{$bright-teal};
     // Tabler 1.6 lightens the hovered link, 1.4 darkened it
     --#{$prefix}link-hover-color: color-mix(in srgb, #{$bright-teal}, black 20%);
-    --#{$prefix}link-color-rgb: 0, 242, 212;
-    --#{$prefix}link-hover-color-rgb: 0, 242, 212;
     --#{$prefix}secondary: #{$gray-400};
     --#{$prefix}primary: #{$bright-teal};
     --#{$prefix}primary-fg: #{$rich-black};
@@ -103,14 +117,16 @@ html[data-bs-theme='dark'] {
     color: $rich-black !important;
   }
 
-  // 4.x kept these gray-500 in dark mode, 1.7 paints them from the gray-400 secondary
+  // Gray badges and widget headers keep white text in dark mode
   .text-bg-secondary,
   .text-bg-gray {
     background-color: color-mix(
       in oklab,
-      var(--tblr-gray-500) calc(var(--tblr-bg-opacity, 1) * 100%),
+      color-mix(in oklab, var(--tblr-gray-500), var(--tblr-gray-600))
+        calc(var(--tblr-bg-opacity, 1) * 100%),
       transparent
     ) !important;
+    color: $white !important;
   }
 
   // Change content color when primary teal changes with theme
@@ -120,9 +136,6 @@ html[data-bs-theme='dark'] {
     i {
       color: $rich-black !important;
     }
-  }
-  .text-bg-primary {
-    color: $rich-black !important;
   }
 
   // Altering background colors
@@ -144,9 +157,6 @@ html[data-bs-theme='dark'] {
 
   // Adjusting text colors
   .text- {
-    &bg-primary {
-      color: $rich-black !important;
-    }
     &muted {
       color: var(--#{$prefix}secondary-color) !important;
     }

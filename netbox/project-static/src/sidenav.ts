@@ -1,3 +1,4 @@
+import { Tooltip } from 'bootstrap';
 import { getElements, isElement } from './util';
 
 // Keep in sync with Bootstrap's `lg` breakpoint and `navbar-expand-lg` in base/layout.html.
@@ -137,11 +138,24 @@ class SideNav {
   }
 
   /**
-   * Mark the pin buttons pressed while the sidebar is pinned.
+   * Label the pin buttons with their action: unpin while the sidebar is pinned, pin while it is folded.
+   * A pin without both labels, from a custom layout, reports the pinned state with aria-pressed.
    */
   private syncToggles(): void {
     for (const toggle of getElements<HTMLButtonElement>('.sidebar-toggle')) {
-      toggle.setAttribute('aria-pressed', String(!this.isFolded()));
+      const { pinLabel, unpinLabel } = toggle.dataset;
+      if (!pinLabel || !unpinLabel) {
+        toggle.setAttribute('aria-pressed', String(!this.isFolded()));
+        continue;
+      }
+      const label = this.isFolded() ? pinLabel : unpinLabel;
+      toggle.setAttribute('aria-label', label);
+      const tooltip = Tooltip.getInstance(toggle);
+      if (tooltip) {
+        tooltip.setContent({ '.tooltip-inner': label });
+      } else {
+        toggle.setAttribute('title', label);
+      }
     }
   }
 

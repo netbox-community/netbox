@@ -21,7 +21,7 @@
       <i class="mdi mdi-transit-connection-variant" aria-hidden="true"></i> {% trans "Trace" %}
     </a>
     {% if perms.dcim.change_cable %}
-      <a href="{% url 'dcim:cable_edit' pk=object.cable.pk %}?return_url={{ object.circuit.get_absolute_url }}" title="{% trans "Edit cable" %}" class="btn btn-sm btn-warning">
+      <a href="{% url 'dcim:cable_edit' pk=object.cable.pk %}?return_url={{ object.circuit.get_absolute_url }}" title="{% trans "Edit cable" %}" class="btn btn-sm btn-yellow">
         <i class="mdi mdi-ethernet-cable" aria-hidden="true"></i> {% trans "Edit" %}
       </a>
     {% endif %}

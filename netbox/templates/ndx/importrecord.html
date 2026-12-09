@@ -3,11 +3,11 @@
 
 {% block extra_controls %}
   {% if can_import %}
-    <form action="{% url 'ndx:catalog_import' %}" method="post" class="d-inline">
+    <form action="{% url 'ndx:catalog_import' %}" method="post">
       {% csrf_token %}
       <input type="hidden" name="pk" value="{{ object.ndx_id }}" />
       <input type="hidden" name="return_url" value="{{ object.get_absolute_url }}" />
-      <button type="submit" class="btn btn-{% if object.status == 'check-required' %}warning{% else %}outline-secondary{% endif %}">
+      <button type="submit" class="btn btn-{% if object.status == 'check-required' %}yellow{% else %}outline-secondary{% endif %}">
         <i class="mdi mdi-refresh" aria-hidden="true"></i> {% trans "Re-import" %}
       </button>
     </form>
