@@ -1,6 +1,8 @@
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.utils.translation import gettext_lazy as _
 
+from dcim.models import Interface
 from netbox.ui import actions, attrs, panels
 
 
@@ -626,6 +628,21 @@ class InterfaceConnectionPanel(panels.ObjectPanel):
     def should_render(self, context):
         obj = context.get('object')
         return False if (obj is None or obj.is_virtual) else True
+
+    def get_context(self, context):
+        ctx = super().get_context(context)
+        obj = ctx['object']
+        # A channelized interface has no path of its own; each channel subinterface carries one instead
+        if obj is not None and obj.channels:
+            # Prefetch each path's nodes, and the devices of interface endpoints, to avoid per-channel queries.
+            # An unnamed device is labeled by its device type and manufacturer.
+            endpoints = Interface.objects.select_related('device__device_type__manufacturer')
+            ctx['channel_interfaces'] = obj.child_interfaces.restrict(ctx['request'].user, 'view').filter(
+                channel_id__isnull=False
+            ).select_related('_path').prefetch_related(
+                GenericPrefetch('_path__path_objects', [endpoints]),
+            ).order_by('channel_id')
+        return ctx
 
 
 class VirtualCircuitPanel(panels.ObjectPanel):
