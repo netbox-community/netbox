@@ -204,6 +204,17 @@ class Job(models.Model):
     def get_absolute_url(self):
         return self._absolute_url
 
+    def can_view_parent(self, user):
+        """
+        Return whether the given user may view the job's parent, if it has one. Uses the parent_is_visible annotation
+        (see JobQuerySet.annotate_parent_visibility()) where present.
+        """
+        if self.parent_id is None:
+            return False
+        if (visible := getattr(self, 'parent_is_visible', None)) is not None:
+            return visible
+        return Job.objects.restrict(user, 'view').filter(pk=self.parent_id).exists()
+
     @cached_property
     def _absolute_url(self):
         # Cached because job tables link multiple columns, and a registered result URL function may query the database

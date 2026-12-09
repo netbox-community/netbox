@@ -19,7 +19,7 @@ from rq.job import Job as RQ_Job
 from rq.job import JobStatus
 from rq.registry import DeferredJobRegistry, FailedJobRegistry, FinishedJobRegistry, StartedJobRegistry
 
-from core.choices import JobStatusChoices, ObjectChangeActionChoices
+from core.choices import JobAccessChoices, JobStatusChoices, ObjectChangeActionChoices
 from core.models import *
 from dcim.models import Site
 from netbox.jobs import JobRunner
@@ -298,6 +298,27 @@ class JobTestCase(
         content = response.content.decode()
         self.assertIn(reverse('core:job', args=[parent.pk]), content)
         self.assertNotIn('Child jobs', content)
+
+    def test_unviewable_parent_omitted(self):
+        """A parent job which the user isn't permitted to view isn't shown or linked."""
+        self.add_permissions('core.view_job')
+        parent = Job.objects.get(name='Job 2')
+        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_REQUESTER)
+        child = Job.objects.get(name='Job 1')
+        parent_url = reverse('core:job', args=[parent.pk])
+
+        response = self.client.get(reverse('core:job', args=[child.pk]))
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn(parent_url, response.content.decode())
+
+        response = self.client.get(f"{reverse('core:job_list')}?include_columns=name,parent")
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn(parent_url, response.content.decode())
+
+        # The parent is shown once the user may view it
+        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_SHARED)
+        response = self.client.get(f"{reverse('core:job_list')}?include_columns=name,parent")
+        self.assertIn(parent_url, response.content.decode())
 
     def test_child_counts_respect_permissions(self):
         """Child counts include only the jobs the user may view."""

@@ -51,3 +51,13 @@ class JobSerializer(BaseModelSerializer):
             'log_entries',
         ]
         brief_fields = ('id', 'url', 'display', 'name', 'created', 'completed', 'user', 'status')
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+
+        # Omit a parent job which the user isn't permitted to view
+        request = self.context.get('request')
+        if data.get('parent') and request is not None and not instance.can_view_parent(request.user):
+            data['parent'] = None
+
+        return data

@@ -13,6 +13,7 @@ from rq.job import JobStatus
 from rq.registry import FailedJobRegistry, StartedJobRegistry
 
 from core.api.serializers import DataSourceSerializer, JobSerializer
+from core.choices import JobAccessChoices
 from dcim.choices import PortTypeChoices
 from dcim.models import FrontPort, PortMapping, RearPort, Site
 from users.constants import TOKEN_PREFIX
@@ -428,6 +429,26 @@ class JobTestCase(
         # Serialized without the viewset's annotation (e.g. as a script's result), the count is queried
         data = JobSerializer(parent, context={'request': response.wsgi_request}).data
         self.assertEqual(data['child_count'], 2)
+
+    def test_unviewable_parent_omitted(self):
+        """A parent job which the user isn't permitted to view is omitted."""
+        self.add_permissions('core.view_job')
+        parent = Job.objects.get(name='Job 1')
+        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_REQUESTER)
+        child = Job.objects.get(name='Job 2')
+        Job.objects.filter(pk=child.pk).update(parent=parent)
+
+        response = self.client.get(reverse('core-api:job-list'), **self.header)
+        jobs = {job['name']: job for job in response.data['results']}
+        self.assertNotIn('Job 1', jobs)
+        self.assertIsNone(jobs['Job 2']['parent'])
+
+        response = self.client.get(reverse('core-api:job-detail', args=[child.pk]), **self.header)
+        self.assertIsNone(response.data['parent'])
+
+        # Serialized without the viewset's annotation, the parent's visibility is queried
+        child = Job.objects.get(pk=child.pk)
+        self.assertIsNone(JobSerializer(child, context={'request': response.wsgi_request}).data['parent'])
 
     def test_source_and_is_system(self):
         """Jobs expose their source and system classification, and can be filtered by both."""

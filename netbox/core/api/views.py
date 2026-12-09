@@ -84,6 +84,9 @@ class JobViewSet(NetBoxReadOnlyModelViewSet):
     serializer_class = serializers.JobSerializer
     filterset_class = filtersets.JobFilterSet
 
+    def get_queryset(self):
+        return super().get_queryset().annotate_parent_visibility(self.request.user)
+
 
 class ObjectChangeViewSet(NetBoxReadOnlyModelViewSet):
     """
