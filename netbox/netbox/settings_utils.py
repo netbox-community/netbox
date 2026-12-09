@@ -328,6 +328,14 @@ def load_configuration(*, install_mode, install_root, environ):
 _MISSING = object()
 
 
+def _warn_legacy_value(name, problem):
+    warnings.warn(
+        f"Configuration parameter {name} {problem}. This will raise an error in NetBox v5.0.",
+        FutureWarning,
+        stacklevel=3,
+    )
+
+
 def get_param(configuration, name, default=_MISSING, *, types=None, choices=None, min_value=None,
               max_value=None, min_length=None, allow_none=False, validators=()):
     """
@@ -344,10 +352,21 @@ def get_param(configuration, name, default=_MISSING, *, types=None, choices=None
     if value is None:
         if allow_none:
             return value
+        # TODO: Raise ImproperlyConfigured in v5.0
+        if default is not _MISSING:
+            _warn_legacy_value(name, "must not be None; using the default value")
+            return default
         raise ImproperlyConfigured(f"{name} must not be None.")
 
     if types is not None:
         types = types if isinstance(types, tuple) else (types,)
+        # TODO: Remove these conversions in v5.0
+        if bool in types and int not in types and type(value) is int:
+            _warn_legacy_value(name, f"must be True or False (found {value!r})")
+            value = bool(value)
+        elif list in types and isinstance(value, (set, frozenset)):
+            _warn_legacy_value(name, f"must be a list or tuple (found {type(value).__name__})")
+            value = list(value)
         # bool is a subclass of int; reject True/False unless bool is explicitly permitted
         if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
             expected = ' or '.join(t.__name__ for t in types)
