@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.db import DEFAULT_DB_ALIAS
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from django_rq import get_queue
 
 from core.choices import JobStatusChoices, ManagedFileRootPathChoices
 from extras.jobs import ScriptJob
@@ -372,11 +373,16 @@ class ScriptJobDisabledTestCase(RQQueueTestMixin, TestCase):
         self.assertEqual(job.error, 'Custom scripts are disabled.')
 
     def test_recurring_job_remains_scheduled(self):
-        job = ScriptJob.enqueue(
-            instance=self.script, schedule_at=timezone.now() + timedelta(weeks=1), interval=60, data={}
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            job = ScriptJob.enqueue(
+                instance=self.script, schedule_at=timezone.now() + timedelta(weeks=1), interval=60, job_timeout=900,
+                data={}
+            )
+        rq_job = get_queue(job.queue_name).fetch_job(str(job.job_id))
         with (
             patch.object(ScriptModule, 'get_module') as get_module,
+            patch('extras.jobs.get_current_job', return_value=rq_job),
+            self.captureOnCommitCallbacks(execute=True),
             self.assertLogs('netbox.jobs.ScriptJob', 'WARNING'),
             disable_warnings('netbox.jobs'),
         ):
@@ -388,3 +394,6 @@ class ScriptJobDisabledTestCase(RQQueueTestMixin, TestCase):
         successor = ScriptJob.get_jobs(self.script).exclude(pk=job.pk).get()
         self.assertEqual(successor.status, JobStatusChoices.STATUS_SCHEDULED)
         self.assertEqual(successor.interval, 60)
+
+        # The successor keeps the current job's timeout
+        self.assertEqual(get_queue(successor.queue_name).fetch_job(str(successor.job_id)).timeout, 900)

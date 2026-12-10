@@ -2243,6 +2243,8 @@ class ScriptsDisabledViewTestCase(TestCase):
             reverse('extras:scriptmodule_add'),
             reverse('extras:scriptmodule_edit', kwargs={'pk': self.module.pk}),
             reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_jobs', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_sync', kwargs={'pk': self.module.pk}),
             reverse('extras:script', kwargs={'pk': self.script.pk}),
             reverse('extras:script', kwargs={'module': 'test_script', 'name': 'TestScript'}),
             reverse('extras:script_source', kwargs={'pk': self.script.pk}),
@@ -2256,6 +2258,23 @@ class ScriptsDisabledViewTestCase(TestCase):
             for url in urls:
                 with self.subTest(url=url):
                     self.assertHttpStatus(self.client.get(url), 404)
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_sync_script_module_returns_404(self):
+        url = reverse('extras:scriptmodule_sync', kwargs={'pk': self.module.pk})
+        with patch.object(ManagedFile, 'sync') as sync:
+            response = self.client.post(url)
+
+        self.assertHttpStatus(response, 404)
+        sync.assert_not_called()
+
+    def test_job_result_url_falls_back_to_job_view(self):
+        url = Job.objects.get(pk=self.job.pk).get_absolute_url()
+        self.assertEqual(url, reverse('extras:script_result', kwargs={'job_pk': self.job.pk}))
+        with override_settings(SCRIPTS_ENABLED=False):
+            url = Job.objects.get(pk=self.job.pk).get_absolute_url()
+            self.assertEqual(url, reverse('core:job', args=[self.job.pk]))
+            self.assertHttpStatus(self.client.get(url), 200)
 
     def test_navigation_menu_omits_scripts(self):
         self.assertIn('Scripts', [group.label for group in get_customization_menu_groups()])

@@ -1709,6 +1709,14 @@ class ScriptModuleDeleteView(ScriptsEnabledMixin, generic.ObjectDeleteView):
         return obj
 
 
+class ScriptModuleJobsView(ScriptsEnabledMixin, generic.ObjectJobsView):
+    pass
+
+
+class ScriptModuleSyncDataView(ScriptsEnabledMixin, generic.ObjectSyncDataView):
+    pass
+
+
 class ScriptListView(ScriptsEnabledMixin, ContentTypePermissionRequiredMixin, View):
 
     def get_required_permission(self):

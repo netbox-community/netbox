@@ -291,9 +291,9 @@ class ScriptsEnabledMixin:
     Return a 404 response for all requests while custom scripts are disabled.
     """
     def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
         if not settings.SCRIPTS_ENABLED:
             raise NotFound(_("Custom scripts are disabled."))
-        super().initial(request, *args, **kwargs)
 
 
 class ScriptModulePermissions(TokenPermissions):

@@ -25,7 +25,7 @@ Custom scripts are Python code which exists outside the NetBox code base, so the
 !!! danger "Only install trusted scripts"
     Custom scripts have unrestricted access to change anything in the database and are inherently unsafe and should only be installed and run from trusted sources.  You should also review and set permissions for who can run scripts if the script can modify any data.
 
-Administrators can disable custom scripts entirely by setting [`SCRIPTS_ENABLED`](../configuration/security.md#scripts_enabled) to `False`.
+Administrators can disable built-in custom scripts by setting [`SCRIPTS_ENABLED`](../configuration/security.md#scripts_enabled) to `False`.
 
 
 ## Writing Custom Scripts

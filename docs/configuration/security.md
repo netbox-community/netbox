@@ -276,20 +276,20 @@ Set `PERMISSIONS_POLICY = {}` to send no header. Values are checked at startup, 
 
 !!! info "This parameter was introduced in NetBox v4.8."
 
+!!! warning "Deprecation Warning"
+    The custom scripts functionality has been deprecated beginning in NetBox v4.7, and is scheduled for removal in NetBox v5.0. This parameter will be removed along with it.
+
 Default: `True`
 
-Set this to `False` to disable [custom scripts](../customization/custom-scripts.md) entirely. While disabled:
+Set this to `False` to disable NetBox's built-in [custom scripts](../customization/custom-scripts.md). This setting does not affect scripts provided by plugins. While disabled:
 
 * Scripts are removed from the navigation menu, and the script views and REST API endpoints return a 404 response.
 * Script modules can't be created, either by upload or from a data source. Script modules aren't updated when their data sources are synchronized.
-* Event rules can't be saved with the script action type. Existing event rules which run a script are skipped, and a warning is logged.
-* Script jobs which are already scheduled or queued fail without running. Recurring jobs remain scheduled.
+* The script action type is unavailable for event rules. Existing event rules which run a script are skipped, and a warning is logged.
+* Scheduled and queued script jobs fail without running. Recurring jobs remain scheduled and fail at each occurrence, subject to their configured notification policy.
 * The `runscript` management command exits with an error.
 
 Existing script modules, scripts, and job results are retained, so setting this back to `True` restores them.
-
-!!! note
-    This parameter will be removed when custom scripts are removed from NetBox in v5.0.
 
 ---
 

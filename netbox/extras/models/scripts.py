@@ -123,10 +123,10 @@ class ScriptModule(PythonModuleMixin, JobsMixin, ManagedFile):
         return self.python_name
 
     def clean(self):
-        super().clean()
-
         if not settings.SCRIPTS_ENABLED:
             raise ValidationError(_("Custom scripts are disabled."))
+
+        super().clean()
 
     def delete(self, using=None, *args, **kwargs):
         # Job is imported here rather than at module level to avoid a circular import
@@ -193,7 +193,7 @@ class ScriptModule(PythonModuleMixin, JobsMixin, ManagedFile):
         Syncs the file-based module to the database, adding and removing individual Script objects
         in the database as needed.
         """
-        # Retain existing Script objects while custom scripts are disabled
+        # An empty module_scripts would cause existing scripts to be treated as removed.
         if not settings.SCRIPTS_ENABLED:
             return
 

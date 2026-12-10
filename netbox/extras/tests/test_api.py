@@ -3968,7 +3968,10 @@ class ScriptsDisabledAPITestCase(APITestCase):
             'action_object_type': 'extras.script',
             'action_object_id': self.script.pk,
         }
-        response = self.client.post(reverse('extras-api:eventrule-list'), data, format='json', **self.header)
+        # The script action is registered at startup, so unregister it as if scripts were disabled then
+        with patch.dict(registry['event_rule_actions']):
+            del registry['event_rule_actions'][EventRuleActionChoices.SCRIPT]
+            response = self.client.post(reverse('extras-api:eventrule-list'), data, format='json', **self.header)
 
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         self.assertIn('action_type', response.data)

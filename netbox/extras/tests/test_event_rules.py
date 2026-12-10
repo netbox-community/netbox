@@ -7,6 +7,7 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import django_rq
 import requests
+from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -2345,6 +2346,22 @@ class ScriptActionDisabledTestCase(TestCase):
         )
         cls.event_rule.object_types.set([ObjectType.objects.get_for_model(Site)])
 
+    def setUp(self):
+        # The script action is registered at startup, so unregister it as if scripts were disabled then
+        patcher = patch.dict(registry['event_rule_actions'])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        del registry['event_rule_actions'][EventRuleActionChoices.SCRIPT]
+
+    def test_script_action_not_registered(self):
+        with (
+            patch.dict(registry['event_rule_actions'], clear=True),
+            patch('netbox.models.features.register_models'),
+        ):
+            apps.get_app_config('extras').ready()
+            self.assertIn(EventRuleActionChoices.WEBHOOK, registry['event_rule_actions'])
+            self.assertNotIn(EventRuleActionChoices.SCRIPT, registry['event_rule_actions'])
+
     def test_clean_rejects_script_action(self):
         event_rule = EventRule(
             name='New Script Rule',
@@ -2367,4 +2384,4 @@ class ScriptActionDisabledTestCase(TestCase):
 
         enqueue.assert_not_called()
         get_module.assert_not_called()
-        self.assertIn('custom scripts are disabled', captured.output[0])
+        self.assertIn('is not registered', captured.output[0])

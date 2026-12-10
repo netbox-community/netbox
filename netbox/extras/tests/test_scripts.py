@@ -915,7 +915,7 @@ class ScriptsDisabledTestCase(TestCase):
                 self.subTest(model=type(instance).__name__),
                 patch.object(ManagedFile, 'sync_data') as sync_data,
                 patch.object(ManagedFile, 'save') as save,
-                self.assertLogs('netbox.core.files', 'WARNING'),
+                self.assertLogs('netbox.core.files', 'INFO'),
             ):
                 instance.sync(save=True)
             sync_data.assert_not_called()

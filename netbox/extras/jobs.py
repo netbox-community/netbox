@@ -8,6 +8,7 @@ from django.db import DEFAULT_DB_ALIAS, router, transaction
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django_pg_utils import advisory_lock
+from rq import get_current_job
 
 from core.choices import JobAccessChoices
 from core.exceptions import JobFailed
@@ -267,6 +268,9 @@ class CustomFieldPurgeJob(CustomFieldDataJob):
 
 @register_job_result_url(ScriptModel, raise_exceptions=True)
 def script_job_result_url(job):
+    # Defer to the generic job view while custom scripts are disabled
+    if not settings.SCRIPTS_ENABLED:
+        return None
     return reverse('extras:script_result', kwargs={'job_pk': job.pk})
 
 
@@ -305,6 +309,13 @@ class ScriptJob(JobRunner):
             )
 
         return super().enqueue(*args, **kwargs)
+
+    @classmethod
+    def _reschedule(cls, job, **kwargs):
+        # The script's job_timeout can't be resolved while scripts are disabled, so keep the current one
+        if not settings.SCRIPTS_ENABLED and (rq_job := get_current_job()):
+            kwargs['job_timeout'] = rq_job.timeout
+        super()._reschedule(job, **kwargs)
 
     def run_script(self, script, request, data, commit):
         """
