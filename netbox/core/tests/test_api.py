@@ -432,23 +432,36 @@ class JobTestCase(
 
     def test_unviewable_parent_omitted(self):
         """A parent job which the user isn't permitted to view is omitted."""
-        self.add_permissions('core.view_job')
         parent = Job.objects.get(name='Job 1')
-        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_REQUESTER)
         child = Job.objects.get(name='Job 2')
         Job.objects.filter(pk=child.pk).update(parent=parent)
 
-        response = self.client.get(reverse('core-api:job-list'), **self.header)
-        jobs = {job['name']: job for job in response.data['results']}
-        self.assertNotIn('Job 1', jobs)
-        self.assertIsNone(jobs['Job 2']['parent'])
+        # The parent has no requester, its data source isn't viewable, or a constraint excludes it
+        cases = (
+            ('requester', JobAccessChoices.ACCESS_REQUESTER, None),
+            ('object', JobAccessChoices.ACCESS_OBJECT, None),
+            ('constraint', JobAccessChoices.ACCESS_SHARED, {'name__in': ['Job 2', 'Job 3']}),
+        )
+        for case, access, constraints in cases:
+            with self.cleanupSubTest(case=case):
+                Job.objects.filter(pk=parent.pk).update(access=access)
+                obj_perm = ObjectPermission.objects.create(name='Job', actions=['view'], constraints=constraints)
+                obj_perm.users.add(self.user)
+                obj_perm.object_types.add(ObjectType.objects.get_for_model(Job))
 
-        response = self.client.get(reverse('core-api:job-detail', args=[child.pk]), **self.header)
-        self.assertIsNone(response.data['parent'])
+                response = self.client.get(reverse('core-api:job-list'), **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                jobs = {job['name']: job for job in response.data['results']}
+                self.assertNotIn('Job 1', jobs)
+                self.assertIsNone(jobs['Job 2']['parent'])
 
-        # Serialized without the viewset's annotation, the parent's visibility is queried
-        child = Job.objects.get(pk=child.pk)
-        self.assertIsNone(JobSerializer(child, context={'request': response.wsgi_request}).data['parent'])
+                response = self.client.get(reverse('core-api:job-detail', args=[child.pk]), **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                self.assertIsNone(response.data['parent'])
+
+                # Serialized without the viewset's annotation, the parent's visibility is queried
+                child = Job.objects.get(pk=child.pk)
+                self.assertIsNone(JobSerializer(child, context={'request': response.wsgi_request}).data['parent'])
 
     def test_source_and_is_system(self):
         """Jobs expose their source and system classification, and can be filtered by both."""

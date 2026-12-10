@@ -225,6 +225,10 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
         sources = jobs.order_by('source').values_list('source', flat=True).distinct()
         self.fields['source'].choices = [(source, source) for source in sources]
 
+        # Don't display a selected parent job which the user isn't permitted to view
+        if request:
+            self.fields['parent_id'].queryset = Job.objects.restrict(request.user, 'view')
+
 
 class ObjectChangeFilterForm(SavedFiltersMixin, FilterForm):
     model = ObjectChange

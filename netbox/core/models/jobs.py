@@ -206,8 +206,9 @@ class Job(models.Model):
 
     def can_view_parent(self, user):
         """
-        Return whether the given user may view the job's parent, if it has one. Uses the parent_is_visible annotation
-        (see JobQuerySet.annotate_parent_visibility()) where present.
+        Return whether the user can view this job's parent.
+
+        Reuse the visibility annotation when available for the same user.
         """
         if self.parent_id is None:
             return False

@@ -307,17 +307,27 @@ class JobTestCase(
         child = Job.objects.get(name='Job 1')
         parent_url = reverse('core:job', args=[parent.pk])
 
+        child_list_url = f"{reverse('core:job_list')}?id={child.pk}&include_columns=name,parent"
+
         response = self.client.get(reverse('core:job', args=[child.pk]))
         self.assertHttpStatus(response, 200)
         self.assertNotIn(parent_url, response.content.decode())
+        self.assertNotIn('Job 2', response.content.decode())
 
-        response = self.client.get(f"{reverse('core:job_list')}?include_columns=name,parent")
+        response = self.client.get(child_list_url)
         self.assertHttpStatus(response, 200)
         self.assertNotIn(parent_url, response.content.decode())
+        self.assertNotIn('Job 2', response.content.decode())
 
-        # The parent is shown once the user may view it
+        # The filter form doesn't display the parent when it's selected
+        response = self.client.get(f"{reverse('core:job_list')}?parent_id={parent.pk}")
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn('Job 2', response.content.decode())
+
+        # The parent is shown once the user may view it (the list holds only the child)
         Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_SHARED)
-        response = self.client.get(f"{reverse('core:job_list')}?include_columns=name,parent")
+        response = self.client.get(child_list_url)
+        self.assertHttpStatus(response, 200)
         self.assertIn(parent_url, response.content.decode())
 
     def test_child_counts_respect_permissions(self):
