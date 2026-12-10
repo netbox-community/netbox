@@ -1,0 +1,32 @@
+name: Notify netbox-docker
+
+permissions:
+  contents: read
+
+on:
+  release:
+    types:
+      - published
+
+jobs:
+  dispatch:
+    name: Dispatch netbox-release to netbox-docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send repository_dispatch
+        env:
+          GH_TOKEN: ${{ secrets.NETBOX_DOCKER_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "NETBOX_DOCKER_DISPATCH_TOKEN is not set" >&2
+            exit 1
+          fi
+          jq -n \
+            --arg event_type "netbox-release" \
+            --arg tag "${TAG}" \
+            --argjson prerelease "${PRERELEASE}" \
+            '{event_type: $event_type, client_payload: {tag: $tag, prerelease: $prerelease}}' \
+          | gh api repos/netbox-community/netbox-docker/dispatches --input -
