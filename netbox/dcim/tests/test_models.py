@@ -4472,6 +4472,45 @@ class InterfaceLAGAttributesTestCase(TestCase):
                         interface.full_clean()
                     self.assertIn('lag_hash_policy', cm.exception.message_dict)
 
+    def test_stale_lag_attributes_cleared(self):
+        interface = Interface.objects.create(
+            device=self.device,
+            name='bond0',
+            type=InterfaceTypeChoices.TYPE_LAG,
+            lag_mode=InterfaceLAGModeChoices.MODE_LACP,
+            lag_hash_policy=InterfaceLAGHashPolicyChoices.POLICY_LAYER3_4,
+        )
+
+        # Changing the mode clears the hash policy
+        interface.lag_mode = InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP
+        interface.full_clean()
+        interface.save()
+        interface.refresh_from_db()
+        self.assertEqual(interface.lag_mode, InterfaceLAGModeChoices.MODE_ACTIVE_BACKUP)
+        self.assertIsNone(interface.lag_hash_policy)
+
+        # Changing the type clears the mode
+        interface.type = InterfaceTypeChoices.TYPE_VIRTUAL
+        interface.full_clean()
+        interface.save()
+        interface.refresh_from_db()
+        self.assertIsNone(interface.lag_mode)
+
+    def test_changed_lag_attributes_on_non_lag_interface(self):
+        interface = Interface.objects.create(
+            device=self.device,
+            name='bond0',
+            type=InterfaceTypeChoices.TYPE_LAG,
+            lag_mode=InterfaceLAGModeChoices.MODE_LACP,
+        )
+
+        # A newly assigned value which doesn't apply is still rejected
+        interface.type = InterfaceTypeChoices.TYPE_VIRTUAL
+        interface.lag_mode = InterfaceLAGModeChoices.MODE_STATIC
+        with self.assertRaises(ValidationError) as cm:
+            interface.full_clean()
+        self.assertIn('lag_mode', cm.exception.message_dict)
+
 
 class VirtualDeviceContextTestCase(TestCase):
 
