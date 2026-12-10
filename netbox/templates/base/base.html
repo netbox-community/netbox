@@ -47,7 +47,7 @@
       href="{% static_with_params 'netbox.css' v=settings.RELEASE.version %}"
       onerror="window.location='{% url 'media_failure' %}?filename=netbox.css'"
     />
-    <link rel="icon" type="image/png" href="{% static 'netbox.ico' %}" />
+    {% block favicon %}<link rel="icon" type="image/png" href="{% static 'netbox.ico' %}" />{% endblock %}
     <link rel="apple-touch-icon" type="image/png" href="{% static 'netbox_touch-icon-180.png' %}" />
 
     {# Javascript #}
@@ -60,7 +60,7 @@
 
     {# Additional <head> content #}
     {% block head %}{% endblock %}
-    {% plugin_head %}
+    {% block plugin_head %}{% plugin_head %}{% endblock %}
 
   </head>
   <body>
@@ -69,9 +69,11 @@
     {% block layout %}{% endblock %}
 
     {# Additional Javascript #}
-    {% if copilot_enabled and request.user.is_authenticated %}
-      <script src="{{ settings.NETBOX_COPILOT_URL }}" defer></script>
-    {% endif %}
+    {% block copilot %}
+      {% if copilot_enabled and request.user.is_authenticated %}
+        <script src="{{ settings.NETBOX_COPILOT_URL }}" defer></script>
+      {% endif %}
+    {% endblock %}
     {% block javascript %}{% endblock %}
 
     {# User messages #}
