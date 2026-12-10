@@ -19,12 +19,18 @@ jobs:
       NETBOX_CONFIGURATION: netbox.configuration_testing
 
     steps:
+    - name: Harden Runner
+      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      with:
+        egress-policy: audit
+
     - name: Create app token
       uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
       id: app-token
       with:
         app-id: 1076524
         private-key: ${{ secrets.HOUSEKEEPING_SECRET_KEY }}
+        permission-contents: write
 
     - name: Check out repo
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,8 +54,15 @@ jobs:
       run: python netbox/manage.py makemessages -l ${{ env.LOCALE }}
 
     - name: Commit changes
-      uses: EndBug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8 # v11.1.1
-      with:
-        add: 'netbox/translations/'
-        default_author: github_actions
-        message: 'Update source translation strings'
+      env:
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        git add netbox/translations/
+        if git diff --cached --quiet; then
+          echo "No changes to the source translation strings"
+          exit 0
+        fi
+        git -c user.name="github-actions" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update source translation strings"
+        git push origin "HEAD:${BRANCH}"
