@@ -81,6 +81,14 @@ class ManagedFile(SyncedDataMixin, models.Model):
             }[self.file_root]
         return ""
 
+    def sync(self, save=False):
+        # Managed files hold script modules, so leave them untouched while scripts are disabled
+        if not settings.SCRIPTS_ENABLED:
+            logger.warning(f"Skipping sync of {self}; custom scripts are disabled")
+            return
+        super().sync(save=save)
+    sync.alters_data = True
+
     def sync_data(self):
         if self.data_file:
             self.file_path = os.path.basename(self.data_path)

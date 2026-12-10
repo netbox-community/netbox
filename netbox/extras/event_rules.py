@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -66,7 +67,15 @@ class ScriptAction(EventRuleAction):
     object_model = Script
     object_required = True
 
+    def validate(self, *, action_object, action_data):
+        if not settings.SCRIPTS_ENABLED:
+            raise ValidationError({'action_type': _("Custom scripts are disabled.")})
+
     def enqueue(self, *, event_rule, event_context, action_object, action_data):
+        if not settings.SCRIPTS_ENABLED:
+            logger.warning("Skipping script action for event rule %s: custom scripts are disabled", event_rule)
+            return
+
         # Resolve the script from action parameters
         script = action_object.python_class()
 

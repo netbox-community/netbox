@@ -3,6 +3,7 @@ import logging
 import sys
 import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
@@ -28,6 +29,9 @@ class Command(BaseCommand):
         parser.add_argument('script', help="Script to run")
 
     def handle(self, *args, **options):
+        if not settings.SCRIPTS_ENABLED:
+            raise CommandError("Custom scripts are disabled. Set SCRIPTS_ENABLED to True to enable them.")
+
         # Params
         script = options['script']
         loglevel = options['loglevel']

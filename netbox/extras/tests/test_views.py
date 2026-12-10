@@ -23,6 +23,7 @@ from extras.models import *
 from extras.scripts import BooleanVar, IntegerVar, MultiChoiceVar, StringVar
 from extras.scripts import Script as PythonClass
 from netbox.choices import CSVDelimiterChoices, ImportFormatChoices
+from netbox.navigation.menu import get_customization_menu_groups
 from users.models import Group, ObjectPermission, User
 from utilities.testing import TestCase, ViewTestCases
 from utilities.views import get_action_url
@@ -2211,3 +2212,81 @@ class ScriptSourceViewTestCase(TestCase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, self.module.full_path)
         self.assertContains(response, 'class TestScript(Script):')
+
+
+class ScriptsDisabledViewTestCase(TestCase):
+    user_permissions = [
+        'core.add_managedfile', 'core.change_managedfile', 'core.delete_managedfile', 'core.view_job',
+        'extras.add_scriptmodule', 'extras.change_scriptmodule', 'extras.delete_scriptmodule',
+        'extras.run_script', 'extras.view_script',
+    ]
+
+    @classmethod
+    def setUpTestData(cls):
+        with patch.object(ScriptModule, 'sync_classes'):
+            cls.module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='test_script.py',
+            )
+        cls.script = Script.objects.create(module=cls.module, name='TestScript', is_executable=True)
+        cls.job = Job.objects.create(
+            object_type=ObjectType.objects.get_for_model(Script),
+            object_id=cls.script.pk,
+            name='TestScript',
+            job_id=uuid.uuid4(),
+            status=JobStatusChoices.STATUS_COMPLETED,
+        )
+
+    def test_views_return_404(self):
+        urls = (
+            reverse('extras:script_list'),
+            reverse('extras:scriptmodule_add'),
+            reverse('extras:scriptmodule_edit', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk}),
+            reverse('extras:script', kwargs={'pk': self.script.pk}),
+            reverse('extras:script', kwargs={'module': 'test_script', 'name': 'TestScript'}),
+            reverse('extras:script_source', kwargs={'pk': self.script.pk}),
+            reverse('extras:script_jobs', kwargs={'pk': self.script.pk}),
+            reverse('extras:script_result', kwargs={'job_pk': self.job.pk}),
+        )
+        # Confirm that the user can otherwise access the views
+        self.assertHttpStatus(self.client.get(reverse('extras:scriptmodule_add')), 200)
+
+        with override_settings(SCRIPTS_ENABLED=False):
+            for url in urls:
+                with self.subTest(url=url):
+                    self.assertHttpStatus(self.client.get(url), 404)
+
+    def test_navigation_menu_omits_scripts(self):
+        self.assertIn('Scripts', [group.label for group in get_customization_menu_groups()])
+        with override_settings(SCRIPTS_ENABLED=False):
+            self.assertNotIn('Scripts', [group.label for group in get_customization_menu_groups()])
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_run_script_returns_404(self):
+        url = reverse('extras:script', kwargs={'pk': self.script.pk})
+        with patch('extras.jobs.ScriptJob.enqueue') as enqueue:
+            response = self.client.post(url, {'_commit': True})
+
+        self.assertHttpStatus(response, 404)
+        enqueue.assert_not_called()
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_create_script_module_returns_404(self):
+        upload = SimpleUploadedFile(
+            'new_script.py', b"from extras.scripts import Script\nclass NewScript(Script):\n    pass\n"
+        )
+        with patch('extras.forms.scripts.storages') as storages:
+            response = self.client.post(reverse('extras:scriptmodule_add'), {'upload_file': upload})
+
+        self.assertHttpStatus(response, 404)
+        storages.create_storage.assert_not_called()
+        self.assertFalse(ScriptModule.objects.filter(file_path='new_script.py').exists())
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_delete_script_module_returns_404(self):
+        url = reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk})
+        response = self.client.post(url, {'confirm': True})
+
+        self.assertHttpStatus(response, 404)
+        self.assertTrue(ScriptModule.objects.filter(pk=self.module.pk).exists())

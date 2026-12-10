@@ -6,7 +6,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db.models import F
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from core.choices import JobNotificationChoices
 from dcim.choices import InterfaceTypeChoices
@@ -257,6 +257,18 @@ class RunScriptTestCase(TestCase):
             email='admin@example.com',
             password='password',
         )
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_scripts_disabled(self):
+        with (
+            patch('extras.management.commands.runscript.get_module_and_script') as get_module_and_script,
+            patch('extras.management.commands.runscript.ScriptJob.enqueue') as enqueue,
+            self.assertRaisesMessage(CommandError, 'Custom scripts are disabled.'),
+        ):
+            call_command('runscript', 'test.Script', stdout=StringIO())
+
+        get_module_and_script.assert_not_called()
+        enqueue.assert_not_called()
 
     def test_enqueues_script_job(self):
         class TestScript(Script):

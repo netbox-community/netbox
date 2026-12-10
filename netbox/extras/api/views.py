@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
@@ -5,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import RetrieveUpdateDestroyAPIView
 from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin, UpdateModelMixin
 from rest_framework.renderers import JSONRenderer
@@ -285,6 +286,16 @@ class ConfigTemplateViewSet(SyncedDataMixin, ConfigTemplateRenderMixin, NetBoxMo
 # Scripts
 #
 
+class ScriptsEnabledMixin:
+    """
+    Return a 404 response for all requests while custom scripts are disabled.
+    """
+    def initial(self, request, *args, **kwargs):
+        if not settings.SCRIPTS_ENABLED:
+            raise NotFound(_("Custom scripts are disabled."))
+        super().initial(request, *args, **kwargs)
+
+
 class ScriptModulePermissions(TokenPermissions):
     """
     Require add and change permissions for both ScriptModule and ManagedFile.
@@ -297,7 +308,7 @@ class ScriptModulePermissions(TokenPermissions):
     }
 
 
-class ScriptModuleViewSet(ObjectValidationMixin, CreateModelMixin, UpdateModelMixin, BaseViewSet):
+class ScriptModuleViewSet(ScriptsEnabledMixin, ObjectValidationMixin, CreateModelMixin, UpdateModelMixin, BaseViewSet):
     queryset = ScriptModule.objects.filter(file_root=ManagedFileRootPathChoices.SCRIPTS)
     serializer_class = serializers.ScriptModuleSerializer
     permission_classes = [ScriptModulePermissions]
@@ -322,7 +333,7 @@ class ScriptModuleViewSet(ObjectValidationMixin, CreateModelMixin, UpdateModelMi
         return obj
 
 
-class ScriptViewSet(ListModelMixin, RetrieveModelMixin, BaseViewSet):
+class ScriptViewSet(ScriptsEnabledMixin, ListModelMixin, RetrieveModelMixin, BaseViewSet):
     # Individual scripts are created, modified, and deleted through their module (see ScriptModuleViewSet),
     # so the standard write actions are intentionally omitted here. Only listing/retrieving a script (GET)
     # and running one (POST to the detail route) are supported.
