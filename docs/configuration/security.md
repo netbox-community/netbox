@@ -148,7 +148,7 @@ Each entry must be an absolute path, given as a string or `pathlib.Path`. Paths 
 Data sources which already exist are also subject to this restriction. A data source whose path is not permitted can't be synchronized, and can be saved only while it's disabled, so it must be disabled or given a permitted path before any other change.
 
 !!! note
-    This parameter restricts only the paths which data sources read in place, and the paths of local git repositories. It doesn't apply to the contents of data copied before synchronization (e.g. a cloned git repository), whose symbolic links may still point to any local file. To keep such data sources from reading local files, set [`DATA_SOURCE_FOLLOW_SYMLINKS`](#data_source_follow_symlinks) to `False`.
+    This parameter restricts only the paths which data sources read in place, and the paths of local git repositories (including any git directory, common directory, or alternates they reference). Symbolic links to individual files within a repository's git directory aren't checked. The parameter doesn't apply to the contents of data copied before synchronization (e.g. a cloned git repository), whose symbolic links may still point to any local file. To keep such data sources from reading local files, set [`DATA_SOURCE_FOLLOW_SYMLINKS`](#data_source_follow_symlinks) to `False`.
 
 ---
 

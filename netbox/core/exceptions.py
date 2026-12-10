@@ -3,6 +3,7 @@ from django.core.exceptions import ImproperlyConfigured
 __all__ = (
     'IncompatiblePluginError',
     'JobFailed',
+    'LocalPathNotPermitted',
     'SyncError',
 )
 
@@ -12,6 +13,10 @@ class IncompatiblePluginError(ImproperlyConfigured):
 
 
 class JobFailed(Exception):
+    pass
+
+
+class LocalPathNotPermitted(Exception):
     pass
 
 

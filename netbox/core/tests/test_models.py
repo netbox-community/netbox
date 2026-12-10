@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
-from unittest import skipIf
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
@@ -29,8 +28,9 @@ from core.choices import (
 )
 from core.data_backends import LocalBackend
 from core.events import JOB_COMPLETED, JOB_FAILED
-from core.exceptions import SyncError
+from core.exceptions import LocalPathNotPermitted, SyncError
 from core.models import AutoSyncRecord, DataFile, DataSource, Job, ObjectType
+from core.models.data import resolve_local_path_roots
 from core.signals import post_sync
 from dcim.models import Device, Location, Site
 from extras.models import ConfigTemplate, Notification, Script
@@ -39,12 +39,6 @@ from users.models import ObjectPermission, User
 from utilities.querysets import RestrictedQuerySet
 from utilities.rqworker import get_rq_connection
 from utilities.testing import PinnedConnectionRouter
-
-try:
-    import dulwich  # noqa: F401
-    DULWICH_AVAILABLE = True
-except ImportError:
-    DULWICH_AVAILABLE = False
 
 
 class DataSourceTestCase(TestCase):
@@ -540,14 +534,12 @@ class DataSourceLocalPathsTestCase(TestCase):
         with self.assertRaises(ValidationError):
             DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
 
-    @skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
     @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
     def test_clean_git_backend(self):
         with self.assertRaises(ValidationError):
             DataSource(name='Source', type='git', source_url=self.root.as_uri()).full_clean()
         DataSource(name='Source', type='git', source_url='git@github.com:owner/repo.git').full_clean()
 
-    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
     @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
     def test_path_check_does_not_initialize_backend(self):
         """The path is checked without initializing the backend, so its configuration and parameters don't matter."""
@@ -559,10 +551,11 @@ class DataSourceLocalPathsTestCase(TestCase):
         init_config.assert_not_called()
 
     @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
-    def test_clean_backend_missing_dependency(self):
-        """Path validation is skipped for a backend missing a dependency (syncing fails instead)."""
-        for exc in (ModuleNotFoundError, ImportError):
-            with self.subTest(exc=exc), patch.object(LocalBackend, 'get_local_path', side_effect=exc):
+    def test_clean_invalid_url(self):
+        """Path validation is skipped for an invalid URL (syncing fails instead), but other errors propagate."""
+        DataSource(name='Source', type='git', source_url='https://[invalid/repo.git').full_clean()
+        with patch.object(LocalBackend, 'get_local_path', side_effect=ImportError):
+            with self.assertRaises(ImportError):
                 DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
 
     @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
@@ -603,6 +596,14 @@ class DataSourceLocalPathsTestCase(TestCase):
         self.assertEqual(datasource.status, DataSourceStatusChoices.NEW)
         self.assertFalse(datasource.datafiles.exists())
 
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_sync_invalid_url(self):
+        """An invalid source URL fails the sync with a SyncError."""
+        datasource = DataSource.objects.create(name='Source', type='git', source_url='https://[invalid/repo.git')
+
+        with self.assertRaisesMessage(SyncError, 'Invalid source URL'):
+            datasource.sync()
+
     def test_sync_symlinks(self):
         """Symlinks are followed only to files within a permitted directory."""
         (self.permitted / 'shared.txt').write_text('shared\n')
@@ -634,6 +635,20 @@ class DataSourceLocalPathsTestCase(TestCase):
 
         self.assertFalse(datasource.datafiles.exists())
         self.assertIn('Removing a.txt', logs.output[0])
+
+    def test_refresh_from_disk_swapped_file(self):
+        """A file which no longer matches its checked path when opened (e.g. swapped for a symlink) isn't read."""
+        (self.root / 'b.txt').write_text('b\n')
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datafile = DataFile(path='secret.txt')
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            roots = resolve_local_path_roots()
+            # Resolve to a permitted file other than the one opened, as if the symlink were swapped back after opening
+            with patch('os.path.realpath', return_value=str(self.root / 'b.txt')):
+                with self.assertRaises(LocalPathNotPermitted):
+                    datafile.refresh_from_disk(source_root=str(self.root), permitted_roots=roots)
+        self.assertFalse(datafile.data)
 
     def test_sync_unrestricted_by_default(self):
         (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')

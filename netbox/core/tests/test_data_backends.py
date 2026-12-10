@@ -190,23 +190,71 @@ class GetLocalPathTestCase(TestCase):
             with self.subTest(url=url):
                 self.assertEqual(LocalBackend.get_local_path(url), '/srv/data')
 
-    @skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
     def test_git_backend_local_urls(self):
         for url in ('file:///srv/repo', '/srv/repo'):
             with self.subTest(url=url):
                 self.assertEqual(GitBackend.get_local_path(url), '/srv/repo')
 
-    @skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
     def test_git_backend_remote_urls(self):
         urls = (
             'https://github.com/owner/repo.git',
             'ssh://git@github.com/owner/repo.git',
             'git@github.com:owner/repo.git',
+            'example.com:owner/repo.git',
             'git://example.com/repo.git',
         )
         for url in urls:
             with self.subTest(url=url):
                 self.assertIsNone(GitBackend.get_local_path(url))
+
+
+@skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
+class GitBackendLocalRepoTestCase(TestCase):
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        base = Path(temp_dir.name)
+        self.permitted = base / 'permitted'
+        self.permitted.mkdir()
+        self.outside = base / 'outside'
+        self.outside.mkdir()
+
+    def assert_repo_prohibited(self, repo_path):
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertRaisesMessage(SyncError, 'not within a permitted directory'):
+                with GitBackend(str(repo_path)).fetch():
+                    pass
+
+    def test_permitted_repo(self):
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted / 'repo'))._check_local_repo_paths(str(self.permitted / 'repo'))
+
+    def test_gitfile_outside_permitted_paths(self):
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        (self.permitted / 'repo').mkdir()
+        (self.permitted / 'repo' / '.git').write_text(f'gitdir: {self.outside / "private.git"}\n')
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_alternates_outside_permitted_paths(self):
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        alternates = self.permitted / 'repo' / '.git' / 'objects' / 'info' / 'alternates'
+        alternates.parent.mkdir(exist_ok=True)
+        alternates.write_text(f'{self.outside / "private.git" / "objects"}\n')
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_not_a_repository(self):
+        """Paths which aren't repositories are left to the clone."""
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted))._check_local_repo_paths(str(self.permitted / 'missing'))
 
 
 class S3BackendKeyResolutionTestCase(TestCase):
