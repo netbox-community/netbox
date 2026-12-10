@@ -35,23 +35,29 @@ from dcim.models import (
     CableTermination,
     CoolingIntake,
     Device,
+    DeviceBay,
     DeviceRole,
     DeviceType,
     Interface,
     InventoryItem,
+    InventoryItemTemplate,
     Location,
     MACAddress,
     Manufacturer,
+    Module,
+    ModuleBay,
+    ModuleType,
     Platform,
     Rack,
     RackReservation,
     Region,
     Site,
+    SiteGroup,
     VirtualChassis,
 )
 from extras.choices import CustomFieldTypeChoices
 from extras.models import ConfigTemplate, CustomField, Dashboard, ExportTemplate, JournalEntry, TableConfig, Tag
-from ipam.choices import FHRPGroupProtocolChoices
+from ipam.choices import FHRPGroupProtocolChoices, VLANQinQRoleChoices
 from ipam.graphql.types import PrefixType
 from ipam.models import ASN, RIR, VLAN, Aggregate, FHRPGroup, FHRPGroupAssignment, IPAddress, Prefix, Service
 from netbox.graphql import optimization
@@ -1547,6 +1553,89 @@ class GraphQLAPITestCase(APITestCase):
         for mode, result in execute_without_prefetching(query, User.objects.get(pk=self.user.pk)).items():
             self.assertIsNone(result.errors, msg=mode)
             self.assertEqual(result.data['inventory_item_list'], expected, msg=mode)
+
+    def test_graphql_single_related_object_permissions(self):
+        """
+        Single related objects resolved by custom resolvers (parents, a VLAN's service VLAN, a device's parent bay and
+        virtual chassis) resolve to null when the user may not view them, whether the query optimizer is enabled,
+        disabled, absent or not prefetching.
+        """
+        parent_device = create_test_device('Parent device')
+        device = create_test_device('Child device')
+        DeviceBay.objects.create(device=parent_device, name='Bay 1', installed_device=device)
+        VirtualChassis.objects.create(name='VC 1', master=device)
+        region = Region.objects.create(name='Parent', slug='parent')
+        Region.objects.create(name='Child', slug='child', parent=region)
+        site_group = SiteGroup.objects.create(name='Parent', slug='parent')
+        SiteGroup.objects.create(name='Child', slug='child', parent=site_group)
+        item = InventoryItem.objects.create(device=device, name='Parent')
+        InventoryItem.objects.create(device=device, name='Child', parent=item)
+        item_template = InventoryItemTemplate.objects.create(device_type=device.device_type, name='Parent')
+        InventoryItemTemplate.objects.create(device_type=device.device_type, name='Child', parent=item_template)
+        module_bay = ModuleBay.objects.create(device=device, name='Parent')
+        # A module bay's parent is the bay holding the module it belongs to
+        module_type = ModuleType.objects.create(manufacturer=device.device_type.manufacturer, model='Module Type 1')
+        module = Module.objects.create(device=device, module_bay=module_bay, module_type=module_type)
+        ModuleBay.objects.create(device=device, name='Child', module=module)
+        svlan = VLAN.objects.create(vid=100, name='Parent', qinq_role=VLANQinQRoleChoices.ROLE_SERVICE)
+        VLAN.objects.create(vid=200, name='Child', qinq_role=VLANQinQRoleChoices.ROLE_CUSTOMER, qinq_svlan=svlan)
+
+        url = reverse('graphql')
+        # The listed object is named "Child" (or "Child device"); the related object is hidden until granted
+        cases = (
+            ('region_list', Region, 'parent', Region, {'name': 'Parent'}),
+            ('site_group_list', SiteGroup, 'parent', SiteGroup, {'name': 'Parent'}),
+            ('inventory_item_list', InventoryItem, 'parent', InventoryItem, {'name': 'Parent'}),
+            ('inventory_item_template_list', InventoryItemTemplate, 'parent', InventoryItemTemplate,
+             {'name': 'Parent'}),
+            ('module_bay_list', ModuleBay, 'parent', ModuleBay, {'name': 'Parent'}),
+            ('vlan_list', VLAN, 'qinq_svlan', VLAN, {'name': 'Parent'}),
+            ('device_list', Device, 'parent_bay', DeviceBay, {'name': 'Bay 1'}),
+            ('device_list', Device, 'vc_master_for', VirtualChassis, {'name': 'VC 1'}),
+        )
+        for list_field, model, relation, target_model, visible_target in cases:
+            with self.cleanupSubTest(list_field=list_field, relation=relation):
+                child_name = 'Child device' if model is Device else 'Child'
+                query = f'{{ {list_field} {{ name {relation} {{ name }} }} }}'
+
+                def grant(model, constraints=None):
+                    obj_perm = ObjectPermission(
+                        name=f'View {model.__name__}', actions=['view'], constraints=constraints
+                    )
+                    obj_perm.save()
+                    obj_perm.users.add(self.user)
+                    obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+                    return obj_perm
+
+                def get_child_relations():
+                    response = self.client.post(url, data={'query': query}, format='json', **self.header)
+                    self.assertHttpStatus(response, status.HTTP_200_OK)
+                    data = json.loads(response.content)
+                    results = {'enabled': (data['data'], data.get('errors'))}
+                    # A fresh user, so its permission cache reflects the permissions granted so far
+                    user = User.objects.get(pk=self.user.pk)
+                    for mode, result in execute_without_prefetching(query, user).items():
+                        results[mode] = (result.data, result.errors)
+                    relations = {}
+                    for mode, (data, errors) in results.items():
+                        self.assertIsNone(errors, msg=mode)
+                        child = next(obj for obj in data[list_field] if obj['name'] == child_name)
+                        relations[mode] = child[relation]
+                    return relations
+
+                # Only the listed object may be viewed
+                obj_perm = grant(model, {'name': child_name})
+                for mode, value in get_child_relations().items():
+                    self.assertIsNone(value, msg=mode)
+
+                # The related object may be viewed too
+                if target_model is model:
+                    obj_perm.constraints = None
+                    obj_perm.save()
+                else:
+                    grant(target_model)
+                for mode, value in get_child_relations().items():
+                    self.assertEqual(value, visible_target, msg=mode)
 
     def test_graphql_interface_l2vpn_termination_permissions(self):
         """

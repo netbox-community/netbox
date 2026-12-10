@@ -4,12 +4,13 @@ from collections.abc import Callable, Iterable, Sequence
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.db.models import FETCH_PEERS, Model, QuerySet, Value, prefetch_related_objects
+from django.db.models import FETCH_PEERS, Model, Prefetch, QuerySet, Value, prefetch_related_objects
 from strawberry.types import Info
 from strawberry_django.optimizer import OptimizerConfig, optimize
 
 __all__ = (
     'RestrictedGFKResolver',
+    'RestrictedRelationResolver',
     'build_gfk_prefetch',
     'optimize_prefetch_queryset',
     'restrict_related_objects',
@@ -102,6 +103,39 @@ class RestrictedGFKResolver:
         querysets = [_get_restricted_queryset(model, info) for model in self.models]
         prefetch_related_objects([instance], GenericPrefetch(self.lookup, querysets))
         return getattr(instance, self.lookup)
+
+
+class RestrictedRelationResolver:
+    """
+    Prefetch and resolve a single related object (a foreign key or a reverse one-to-one relation) for a GraphQL field,
+    returning it only if the user may view it.
+    """
+
+    def __init__(self, lookup: str, model: type[Model]):
+        self.lookup = lookup
+        self.model = model
+
+    def prefetch(self, info: Info) -> Prefetch:
+        marker = {_RESTRICTED_MARKER: Value(_get_request_token(info))}
+        return Prefetch(self.lookup, queryset=_get_restricted_queryset(self.model, info).annotate(**marker))
+
+    def resolve(self, instance: Model, info: Info) -> Model | None:
+        field = instance._meta.get_field(self.lookup)
+        if field.is_cached(instance):
+            cached = field.get_cached_value(instance)
+            # Trust only this request's restricted prefetch, other code (e.g. __str__) may load without restriction
+            if cached is None or getattr(cached, _RESTRICTED_MARKER, None) == _get_request_token(info):
+                return cached
+            field.delete_cached_value(instance)
+        if field.concrete:
+            if (pk := getattr(instance, field.attname)) is None:
+                return None
+            lookup = {'pk': pk}
+        else:
+            # A reverse one-to-one relation
+            lookup = {field.field.name: instance.pk}
+        # Not cached on the instance, so a later selection of this relation reloads it with its own nested restrictions
+        return _get_restricted_queryset(self.model, info, instance._state.db).filter(**lookup).first()
 
 
 def _load_visible_objects(objects: Iterable[Model], info: Info) -> dict:

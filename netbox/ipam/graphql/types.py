@@ -9,7 +9,7 @@ from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
-from netbox.graphql.optimization import RestrictedGFKResolver
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -365,6 +365,9 @@ class ServiceTemplateType(PrimaryObjectType):
         return self.ports
 
 
+_vlan_qinq_svlan_resolver = RestrictedRelationResolver('qinq_svlan', models.VLAN)
+
+
 @register_type(
     models.VLAN,
     exclude=['qinq_svlan'],
@@ -384,9 +387,9 @@ class VLANType(PrimaryObjectType):
     interfaces_as_tagged: list[Annotated["InterfaceType", strawberry.lazy('dcim.graphql.types')]]
     vminterfaces_as_tagged: list[Annotated["VMInterfaceType", strawberry.lazy('virtualization.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='qinq_svlan', only=['qinq_svlan_id'])
-    def qinq_svlan(self) -> Annotated["VLANType", strawberry.lazy('ipam.graphql.types')] | None:
-        return self.qinq_svlan
+    @strawberry_django.field(prefetch_related=_vlan_qinq_svlan_resolver.prefetch, only=['qinq_svlan_id'])
+    def qinq_svlan(self, info: Info) -> Annotated["VLANType", strawberry.lazy('ipam.graphql.types')] | None:
+        return _vlan_qinq_svlan_resolver.resolve(self, info)
 
 
 _vlan_group_scope_resolver = RestrictedGFKResolver(

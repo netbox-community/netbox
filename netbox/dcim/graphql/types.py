@@ -11,7 +11,7 @@ from dcim import models
 from dcim.choices import CableEndChoices
 from extras.graphql.mixins import ConfigContextMixin, ContactsMixin, ImageAttachmentsMixin
 from ipam.graphql.mixins import IPAddressesMixin, VLANGroupsMixin
-from netbox.graphql.optimization import RestrictedGFKResolver, optimize_prefetch_queryset
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, optimize_prefetch_queryset
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -327,6 +327,12 @@ class ConsoleServerPortTemplateType(ModularComponentTemplateType):
     pass
 
 
+_device_vc_master_for_resolver = RestrictedRelationResolver('vc_master_for', models.VirtualChassis)
+
+
+_device_parent_bay_resolver = RestrictedRelationResolver('parent_bay', models.DeviceBay)
+
+
 @register_type(
     models.Device,
     fields='__all__',
@@ -378,13 +384,15 @@ class DeviceType(ConfigContextMixin, ImageAttachmentsMixin, ContactsMixin, Prima
     inventoryitems: list[Annotated["InventoryItemType", strawberry.lazy('dcim.graphql.types')]]
     vdcs: list[Annotated["VirtualDeviceContextType", strawberry.lazy('dcim.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='vc_master_for')
-    def vc_master_for(self) -> Annotated["VirtualChassisType", strawberry.lazy('dcim.graphql.types')] | None:
-        return self.vc_master_for if hasattr(self, 'vc_master_for') else None
+    @strawberry_django.field(prefetch_related=_device_vc_master_for_resolver.prefetch)
+    def vc_master_for(self, info: Info) -> Annotated[
+        "VirtualChassisType", strawberry.lazy('dcim.graphql.types')
+    ] | None:
+        return _device_vc_master_for_resolver.resolve(self, info)
 
-    @strawberry_django.field(prefetch_related='parent_bay')
-    def parent_bay(self) -> Annotated["DeviceBayType", strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent_bay if hasattr(self, 'parent_bay') else None
+    @strawberry_django.field(prefetch_related=_device_parent_bay_resolver.prefetch)
+    def parent_bay(self, info: Info) -> Annotated["DeviceBayType", strawberry.lazy('dcim.graphql.types')] | None:
+        return _device_parent_bay_resolver.resolve(self, info)
 
 
 @register_type(
@@ -421,6 +429,9 @@ _inventory_item_template_component_resolver = RestrictedGFKResolver(
 )
 
 
+_inventory_item_template_parent_resolver = RestrictedRelationResolver('parent', models.InventoryItemTemplate)
+
+
 @register_type(
     models.InventoryItemTemplate,
     exclude=['component_type', 'component_id', 'parent', 'path'],
@@ -431,9 +442,11 @@ class InventoryItemTemplateType(LtreeNodeMixin, ComponentTemplateType):
     role: Annotated['InventoryItemRoleType', strawberry.lazy('dcim.graphql.types')] | None
     manufacturer: Annotated['ManufacturerType', strawberry.lazy('dcim.graphql.types')]
 
-    @strawberry_django.field(prefetch_related='parent', only=['parent_id'])
-    def parent(self) -> Annotated['InventoryItemTemplateType', strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent
+    @strawberry_django.field(prefetch_related=_inventory_item_template_parent_resolver.prefetch, only=['parent_id'])
+    def parent(self, info: Info) -> Annotated[
+        'InventoryItemTemplateType', strawberry.lazy('dcim.graphql.types')
+    ] | None:
+        return _inventory_item_template_parent_resolver.resolve(self, info)
 
     child_items: list[Annotated['InventoryItemTemplateType', strawberry.lazy('dcim.graphql.types')]]
 
@@ -629,6 +642,9 @@ _inventory_item_component_resolver = RestrictedGFKResolver(
 )
 
 
+_inventory_item_parent_resolver = RestrictedRelationResolver('parent', models.InventoryItem)
+
+
 @register_type(
     models.InventoryItem,
     exclude=['component_type', 'component_id', 'parent', 'path'],
@@ -641,9 +657,9 @@ class InventoryItemType(LtreeNodeMixin, ComponentType):
 
     child_items: list[Annotated['InventoryItemType', strawberry.lazy('dcim.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='parent', only=['parent_id'])
-    def parent(self) -> Annotated['InventoryItemType', strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent
+    @strawberry_django.field(prefetch_related=_inventory_item_parent_resolver.prefetch, only=['parent_id'])
+    def parent(self, info: Info) -> Annotated['InventoryItemType', strawberry.lazy('dcim.graphql.types')] | None:
+        return _inventory_item_parent_resolver.resolve(self, info)
 
     @strawberry_django.field(
         prefetch_related=_inventory_item_component_resolver.prefetch,
@@ -750,6 +766,9 @@ class ModuleType(PrimaryObjectType):
     frontports: list[Annotated["FrontPortType", strawberry.lazy('dcim.graphql.types')]]
 
 
+_module_bay_parent_resolver = RestrictedRelationResolver('parent', models.ModuleBay)
+
+
 @register_type(
     models.ModuleBay,
     # fields='__all__',
@@ -763,9 +782,9 @@ class ModuleBayType(LtreeNodeMixin, ModularComponentType):
     children: list[Annotated["ModuleBayType", strawberry.lazy('dcim.graphql.types')]]
     module_bay_types: list[Annotated["ModuleBayTypeType", strawberry.lazy('dcim.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='parent', only=['parent_id'])
-    def parent(self) -> Annotated["ModuleBayType", strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent
+    @strawberry_django.field(prefetch_related=_module_bay_parent_resolver.prefetch, only=['parent_id'])
+    def parent(self, info: Info) -> Annotated["ModuleBayType", strawberry.lazy('dcim.graphql.types')] | None:
+        return _module_bay_parent_resolver.resolve(self, info)
 
 
 @register_type(
@@ -1115,6 +1134,9 @@ class RearPortTemplateType(ModularComponentTemplateType):
     mappings: list[Annotated["PortMappingTemplateType", strawberry.lazy('dcim.graphql.types')]]
 
 
+_region_parent_resolver = RestrictedRelationResolver('parent', models.Region)
+
+
 @register_type(
     models.Region,
     exclude=['parent', 'path', 'sort_path'],
@@ -1126,9 +1148,9 @@ class RegionType(VLANGroupsMixin, ContactsMixin, NestedLtreeGroupObjectType):
     sites: list[Annotated["SiteType", strawberry.lazy('dcim.graphql.types')]]
     children: list[Annotated["RegionType", strawberry.lazy('dcim.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='parent', only=['parent_id'])
-    def parent(self) -> Annotated["RegionType", strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent
+    @strawberry_django.field(prefetch_related=_region_parent_resolver.prefetch, only=['parent_id'])
+    def parent(self, info: Info) -> Annotated["RegionType", strawberry.lazy('dcim.graphql.types')] | None:
+        return _region_parent_resolver.resolve(self, info)
 
     @strawberry_django.field(
         prefetch_related=lambda info: RestrictedPrefetch(
@@ -1192,6 +1214,9 @@ class SiteType(VLANGroupsMixin, ImageAttachmentsMixin, ContactsMixin, PrimaryObj
         return self.circuit_terminations.all()
 
 
+_site_group_parent_resolver = RestrictedRelationResolver('parent', models.SiteGroup)
+
+
 @register_type(
     models.SiteGroup,
     exclude=['parent', 'path', 'sort_path'],  # bug - temp
@@ -1203,9 +1228,9 @@ class SiteGroupType(VLANGroupsMixin, ContactsMixin, NestedLtreeGroupObjectType):
     sites: list[Annotated["SiteType", strawberry.lazy('dcim.graphql.types')]]
     children: list[Annotated["SiteGroupType", strawberry.lazy('dcim.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='parent', only=['parent_id'])
-    def parent(self) -> Annotated["SiteGroupType", strawberry.lazy('dcim.graphql.types')] | None:
-        return self.parent
+    @strawberry_django.field(prefetch_related=_site_group_parent_resolver.prefetch, only=['parent_id'])
+    def parent(self, info: Info) -> Annotated["SiteGroupType", strawberry.lazy('dcim.graphql.types')] | None:
+        return _site_group_parent_resolver.resolve(self, info)
 
     @strawberry_django.field(
         prefetch_related=lambda info: RestrictedPrefetch(
