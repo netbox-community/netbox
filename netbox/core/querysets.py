@@ -1,6 +1,6 @@
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.db.utils import ProgrammingError
 
 from netbox.registry import registry
@@ -49,6 +49,13 @@ class JobQuerySet(RestrictedQuerySet):
             )
 
         return queryset.filter(access)
+
+    def annotate_parent_visibility(self, user):
+        """
+        Annotate each job with whether the given user may view its parent job (parent_is_visible).
+        """
+        parents = self.model.objects.restrict(user, 'view').filter(pk=OuterRef('parent_id'))
+        return self.annotate(parent_is_visible=Exists(parents))
 
 
 class ObjectChangeQuerySet(RestrictedQuerySet):

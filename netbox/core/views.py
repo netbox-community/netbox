@@ -254,6 +254,9 @@ class JobListView(generic.ObjectListView):
     table = tables.JobTable
     actions = (BulkExport, BulkDelete)
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate_parent_visibility(request.user)
+
 
 @register_model_view(Job)
 class JobView(generic.ObjectView):

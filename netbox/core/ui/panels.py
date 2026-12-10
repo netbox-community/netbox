@@ -59,6 +59,16 @@ class DataFileContentPanel(panels.ObjectPanel):
     title = _('Content')
 
 
+class ParentJobAttr(attrs.RelatedObjectAttr):
+    """
+    A job's parent, if the user is permitted to view it.
+    """
+    def render(self, obj, context):
+        if not obj.can_view_parent(context['perms'].user):
+            return self.placeholder
+        return super().render(obj, context)
+
+
 class JobPanel(panels.ObjectAttributesPanel):
     title = _('Job')
     object_type = attrs.TemplatedAttr(
@@ -73,7 +83,7 @@ class JobPanel(panels.ObjectAttributesPanel):
     error = attrs.TextAttr('error')
     user = attrs.TextAttr('user', label=_('Created by'))
     access = attrs.ChoiceAttr('access')
-    parent = attrs.RelatedObjectAttr('parent', linkify=True, label=_('Parent job'))
+    parent = ParentJobAttr('parent', linkify=True, label=_('Parent job'))
 
 
 class ChildJobsPanel(panels.ObjectsTablePanel):

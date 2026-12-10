@@ -218,11 +218,14 @@ class JobFilterForm(SavedFiltersMixin, FilterForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Use recorded sources so removed plugins remain selectable
-        jobs = Job.objects.exclude(source='')
+        jobs = Job.objects.all()
         if request := current_request.get():
             jobs = jobs.restrict(request.user, 'view')
-        sources = jobs.order_by('source').values_list('source', flat=True).distinct()
+
+        self.fields['parent_id'].queryset = jobs
+
+        # Use recorded sources so removed plugins remain selectable
+        sources = jobs.exclude(source='').order_by('source').values_list('source', flat=True).distinct()
         self.fields['source'].choices = [(source, source) for source in sources]
 
 
