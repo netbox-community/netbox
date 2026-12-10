@@ -3,6 +3,7 @@ import uuid
 from unittest.mock import Mock, patch
 
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.staticfiles import finders
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import DEFAULT_DB_ALIAS, connection, connections
 from django.db.backends.postgresql.psycopg_any import NumericRange
@@ -69,6 +70,55 @@ class AppTestCase(APITestCase):
         response = self.client.get(f'{url}', **self.header)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['id'], self.user.pk)
+
+
+class BrowsableAPITestCase(APITestCase):
+
+    def test_root(self):
+        response = self.client.get(f'{reverse("api-root")}?format=api', **self.header)
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'rest_framework/api.html')
+        self.assertTemplateNotUsed(response, 'rest_framework/base.html')
+        self.assertIn('netbox.css', content)
+        self.assertIn('<meta name="robots" content="NONE,NOARCHIVE" />', content)
+        self.assertNotIn('static/rest_framework/', content)
+        # The notifications menu is omitted
+        self.assertNotIn(reverse('extras:notifications'), content)
+
+    def test_paginated_list(self):
+        Site.objects.bulk_create([
+            Site(name=f'Site {i}', slug=f'site-{i}') for i in range(1, 4)
+        ])
+        self.add_permissions('dcim.view_site')
+        url = reverse('dcim-api:site-list')
+
+        response = self.client.get(f'{url}?format=api&limit=1', **self.header)
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'rest_framework/pagination/numbers.html')
+        self.assertIn('class="page-link"', content)
+        # URLs in the response body are linked
+        self.assertIn(f'<a href="http://testserver{url}?format=api&amp;limit=1&amp;offset=1"', content)
+
+    def test_extra_actions(self):
+        device = create_test_device('Device 1')
+        self.add_permissions('dcim.view_device')
+        url = reverse('dcim-api:device-detail', kwargs={'pk': device.pk})
+
+        response = self.client.get(f'{url}?format=api', **self.header)
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(reverse('dcim-api:device-render-config', kwargs={'pk': device.pk}), content)
+
+    def test_static_files_excluded(self):
+        # REST framework's bundled assets are not collected
+        self.assertIsNone(finders.find('rest_framework/css/bootstrap.min.css'))
+        # Other apps' assets are
+        self.assertIsNotNone(finders.find('django_htmx/django-htmx.js'))
 
 
 class NonFieldErrorKeyTestCase(APITestCase):

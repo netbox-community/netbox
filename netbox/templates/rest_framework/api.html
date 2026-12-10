@@ -1,14 +1,122 @@
-{% extends 'rest_framework/base.html' %}
-{% load static %}
+{# Browsable REST API page. Replaces REST framework's base template and its bundled static assets. #}
+{% extends 'base/base.html' %}
 {% load i18n %}
+{% load static %}
+{% load rest_framework %}
+
+{% block title %}{% if name %}{{ name }} | {% endif %}{% trans "REST API" %}{% endblock %}
+
+{% block favicon %}<link rel="icon" type="image/png" href="{% static 'rest-api.ico' %}" />{% endblock %}
 
 {% block head %}
-  {{ block.super }}
-  <link rel="icon" type="image/png" href="{% static 'rest-api.ico' %}" />
-{% endblock head %}
+  <meta name="robots" content="NONE,NOARCHIVE" />
+{% endblock %}
 
-{% block title %}{% if name %}{{ name }} | {% endif %}NetBox {% trans "REST API" %}{% endblock %}
+{% block layout %}
+  <div class="page">
 
-{% block branding %}
-  <a class="navbar-brand" href="{% url 'home' %}">NetBox</a>
-{% endblock branding %}
+    {# Top bar #}
+    <header class="navbar navbar-expand d-print-none">
+      <div class="container-fluid">
+        <div class="d-flex align-items-center">
+          <a href="{% url 'home' %}" class="navbar-brand me-3">
+            <img src="{% static 'logo_netbox_dark_teal.svg' %}" alt="{% trans "NetBox Logo" %}" class="navbar-brand-image hide-theme-dark">
+            <img src="{% static 'logo_netbox_bright_teal.svg' %}" alt="{% trans "NetBox Logo" %}" class="navbar-brand-image hide-theme-light">
+          </a>
+          <a href="{% url 'api-root' %}" class="fs-3 fw-semibold text-reset">{% trans "REST API" %}</a>
+        </div>
+        <div class="navbar-nav flex-row align-items-center ms-auto">
+          <a href="{% url 'api_docs' %}" class="nav-link px-2" aria-label="{% trans "REST API documentation" %}">
+            <i class="mdi mdi-book-open-variant" aria-hidden="true"></i>
+            <span class="d-none d-md-inline ms-1">{% trans "API Docs" %}</span>
+          </a>
+          {% include 'inc/light_toggle.html' %}
+          {% include 'inc/user_menu.html' with hide_notifications=True %}
+        </div>
+      </div>
+    </header>
+
+    <div class="page-wrapper">
+      <div class="page-body my-3">
+        <div class="container-fluid" id="content" role="main">
+          {% block content %}
+
+            {# Page header #}
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+              <div>
+                {% block breadcrumbs %}
+                  <ol class="breadcrumb" aria-label="{% trans "breadcrumbs" %}">
+                    {% for breadcrumb_name, breadcrumb_url in breadcrumblist %}
+                      <li class="breadcrumb-item{% if forloop.last %} active{% endif %}">
+                        <a href="{{ breadcrumb_url }}">{{ breadcrumb_name }}</a>
+                      </li>
+                    {% endfor %}
+                  </ol>
+                {% endblock breadcrumbs %}
+                <h1 class="page-title mt-1">{{ name }}</h1>
+              </div>
+
+              {# Request controls #}
+              <div class="d-flex flex-wrap gap-2">
+                {% block request_forms %}
+                  {% if extra_actions %}
+                    <div class="dropdown">
+                      <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        {% trans "Extra Actions" %}
+                      </button>
+                      <ul class="dropdown-menu dropdown-menu-end">
+                        {% for action_name, url in extra_actions|items %}
+                          <li><a class="dropdown-item" href="{{ url }}">{{ action_name }}</a></li>
+                        {% endfor %}
+                      </ul>
+                    </div>
+                  {% endif %}
+                  {% if 'GET' in allowed_methods %}
+                    <div class="btn-group">
+                      <a class="btn btn-primary" href="{{ request.get_full_path }}" rel="nofollow">GET</a>
+                      {% if api_settings.URL_FORMAT_OVERRIDE %}
+                        <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{% trans "Select format" %}"></button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                          {% for format in available_formats %}
+                            <li>
+                              <a class="dropdown-item" href="{% add_query_param request api_settings.URL_FORMAT_OVERRIDE format %}" rel="nofollow">{{ format }}</a>
+                            </li>
+                          {% endfor %}
+                        </ul>
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                {% endblock request_forms %}
+              </div>
+            </div>
+
+            {# Description & pagination #}
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+              <div class="text-secondary">
+                {% block description %}{{ description }}{% endblock %}
+              </div>
+              {% if paginator %}
+                <nav aria-label="{% trans "Pagination" %}" class="mb-3">
+                  {% get_pagination_html paginator %}
+                </nav>
+              {% endif %}
+            </div>
+
+            {# Request & response #}
+            <div class="card">
+              <div class="card-header font-monospace text-break request-info">
+                <strong class="me-2">{{ request.method }}</strong>{{ request.get_full_path }}
+              </div>
+              <pre class="card-body m-0 response-info"><strong>HTTP {{ response.status_code }} {{ response.status_text }}</strong>{% for key, val in response_headers|items %}
+<strong>{{ key }}:</strong> {{ val|urlize }}{% endfor %}
+
+{{ content|urlize }}</pre>
+            </div>
+
+          {% endblock content %}
+        </div>
+      </div>
+    </div>
+
+  </div>
+{% endblock layout %}
