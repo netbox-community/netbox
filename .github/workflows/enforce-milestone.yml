@@ -15,10 +15,6 @@ jobs:
     runs-on: ubuntu-slim
 
     steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
       - name: Reopen issues completed without a milestone
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
