@@ -2,6 +2,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import FETCH_PEERS, Model, QuerySet, Value, prefetch_related_objects
 from strawberry.types import Info
@@ -80,8 +81,17 @@ class RestrictedGFKResolver:
         self.models = models
         self.prefetch = build_gfk_prefetch(lookup, models)
 
+    def _get_content_type_ids(self, using: str | None) -> set[int]:
+        # ContentType lookups are cached by the manager
+        content_types = ContentType.objects.db_manager(using).get_for_models(*self.models)
+        return {content_type.pk for content_type in content_types.values()}
+
     def resolve(self, instance: Model, info: Info) -> Model | None:
         field = instance._meta.get_field(self.lookup)
+        # Only the listed models are loaded with restrictions, and only they belong to the field's GraphQL union
+        content_type_id = getattr(instance, instance._meta.get_field(field.ct_field).attname)
+        if content_type_id not in self._get_content_type_ids(instance._state.db):
+            return None
         if field.is_cached(instance):
             cached = field.get_cached_value(instance)
             # Trust only this request's restricted prefetch, other code (e.g. __str__) may load without restriction
@@ -94,12 +104,11 @@ class RestrictedGFKResolver:
         return getattr(instance, self.lookup)
 
 
-def restrict_related_objects(objects: Iterable[Model], info: Info) -> list[Model]:
+def _load_visible_objects(objects: Iterable[Model], info: Info) -> dict:
     """
-    Return the given objects which the user may view, reloaded for the GraphQL selection, in their original order.
+    Reload the given objects which the user may view for the GraphQL selection, with one query per model and database.
+    Return them keyed by (model, database, pk).
     """
-    # Reload rather than filter, so the relations of each object are restricted and optimized as well
-    objects = [obj for obj in objects if obj is not None]
     pks = defaultdict(set)
     for obj in objects:
         pks[type(obj), obj._state.db].add(obj.pk)
@@ -110,8 +119,48 @@ def restrict_related_objects(objects: Iterable[Model], info: Info) -> list[Model
         # Batch deferred field and relation loads across the reloaded objects, as BaseObjectType.get_queryset() does
         for obj in queryset.fetch_mode(FETCH_PEERS):
             visible[model, using, obj.pk] = obj
+    return visible
 
-    return [
-        visible[key] for obj in objects
-        if (key := (type(obj), obj._state.db, obj.pk)) in visible
-    ]
+
+def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Model]:
+    """
+    Return the objects in the given attribute of the instance (e.g. link_peers) which the user may view, reloaded for
+    the GraphQL selection, in their original order.
+
+    The attribute is read for the instance's peers (the objects loaded by the same query) as well, and all their
+    objects are reloaded together, so resolving the field for each object in a list costs one query per related model
+    rather than one per object.
+    """
+    # Reload rather than filter, so the relations of each object are restricted and optimized as well
+    request = info.context.request
+    if not hasattr(request, '_graphql_related_object_batches'):
+        request._graphql_related_object_batches = {}
+    batches = request._graphql_related_object_batches
+
+    # The response path without list indices is the same for every object in a list, and identifies the selection
+    path = tuple(key for key in info.path.as_list() if not isinstance(key, int))
+    peers = instance._state.peers
+    key = (attr, path, id(peers))
+    batch = batches.get(key) if peers else None
+    if batch is None or id(instance) not in batch[1]:
+        parents = [parent for ref in peers if (parent := ref()) is not None] if peers else []
+        if not any(parent is instance for parent in parents):
+            parents = [instance]
+        related = {
+            id(parent): [obj for obj in getattr(parent, attr) if obj is not None]
+            for parent in parents
+        }
+        visible = _load_visible_objects([obj for objects in related.values() for obj in objects], info)
+        results = {
+            parent_id: [
+                visible[obj_key] for obj in objects
+                if (obj_key := (type(obj), obj._state.db, obj.pk)) in visible
+            ]
+            for parent_id, objects in related.items()
+        }
+        # Keep the parents referenced, so their ids are not reused while the batch is cached
+        batch = (parents, results)
+        if peers:
+            batches[key] = batch
+
+    return batch[1][id(instance)]

@@ -175,5 +175,5 @@ class L2VPNTerminationType(NetBoxObjectType):
         | Annotated['VLANType', strawberry.lazy('ipam.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('L2VPNAssignmentType'),
-    ]:
+    ] | None:
         return _l2vpn_termination_assignment_resolver.resolve(self, info)

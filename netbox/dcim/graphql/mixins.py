@@ -45,7 +45,7 @@ class CabledObjectMixin:
             strawberry.union("LinkPeerType"),
         ]
     ]:
-        return restrict_related_objects(self.link_peers, info)
+        return restrict_related_objects(self, 'link_peers', info)
 
 
 @strawberry.type
@@ -68,4 +68,4 @@ class PathEndpointMixin:
             strawberry.union("ConnectedEndpointType"),
         ]
     ]:
-        return restrict_related_objects(self.connected_endpoints, info)
+        return restrict_related_objects(self, 'connected_endpoints', info)

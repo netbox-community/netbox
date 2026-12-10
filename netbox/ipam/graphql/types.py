@@ -154,7 +154,7 @@ class FHRPGroupAssignmentType(BaseObjectType):
         Annotated['InterfaceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('FHRPGroupInterfaceType'),
-    ]:
+    ] | None:
         return _fhrp_group_interface_resolver.resolve(self, info)
 
 

@@ -200,7 +200,11 @@ This will return up to 20 records with an ID greater than or equal to 124.
 
 NetBox's GraphQL API uses the same API authentication tokens as its REST API. See the [REST API authentication](./rest-api.md#authentication) documentation for further detail.
 
-Queries return only the objects the user is permitted to view. Related objects follow the same view permissions. Inaccessible objects resolve to `null` or are omitted from lists. For non-null fields, GraphQL reports an error and propagates the null to the nearest nullable ancestor, or to the response's `data` field if none exists.
+## Permissions
+
+Queries return only the objects the user is permitted to view. Related objects are limited the same way, including generic relations (such as an IP address's assigned object) and connectivity fields (such as `link_peers` and `connected_endpoints`). A related object the user may not view resolves to `null`, or is omitted from a list.
+
+If such a field is non-null (for example an interface's `device`), GraphQL reports an error, and the null propagates to the nearest nullable parent field, or to the response's `data` if there is none.
 
 ## Logging
 
