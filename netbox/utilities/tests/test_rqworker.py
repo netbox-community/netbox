@@ -1,15 +1,29 @@
 import logging
+import os
+import socketserver
+import threading
+from contextlib import contextmanager
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
+from django_rq import get_queue
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import ReadOnlyError, WatchError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from redis.retry import Retry
+from redis.sentinel import Sentinel
 
 from utilities.rqworker import (
     NetBoxRQWorker,
     any_workers_for_queue,
     get_all_workers,
+    get_rq_connection,
     get_workers_for_queue,
 )
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 def _make_worker(name='worker-1', queues=('default',)):
@@ -26,6 +40,18 @@ def _make_worker(name='worker-1', queues=('default',)):
     worker.name = name
     worker.queue_names.return_value = list(queues)
     return worker
+
+
+def _make_connection():
+    """
+    Build a MagicMock Redis client registering one live worker on the default queue.
+    """
+    connection = MagicMock()
+    connection.connection_pool.connection_kwargs = {'socket_timeout': 5}
+    connection.smembers.return_value = {b'rq:worker:alive'}
+    connection.exists.return_value = True
+    connection.hgetall.return_value = {b'queues': b'default'}
+    return connection
 
 
 class NetBoxRQWorkerHeartbeatTestCase(TestCase):
@@ -160,7 +186,7 @@ class GetWorkersForQueueTestCase(TestCase):
         return patch('utilities.rqworker.Worker.all', return_value=workers)
 
     def _patch_get_connection(self):
-        return patch('utilities.rqworker.get_connection', return_value=MagicMock())
+        return patch('utilities.rqworker.get_rq_connection', return_value=MagicMock())
 
     def test_returns_worker_for_queue(self):
         workers = [_make_worker(name='alive')]
@@ -206,6 +232,13 @@ class GetWorkersForQueueTestCase(TestCase):
             result = get_workers_for_queue('default')
         self.assertEqual(result, 1)
 
+    def test_keeps_connection_timeout(self):
+        connection = _make_connection()
+        with patch('utilities.rqworker.get_rq_connection', return_value=connection):
+            self.assertEqual(get_workers_for_queue('default'), 1)
+        # Worker() would raise the shared pool's timeout to rq's worker connection timeout
+        self.assertEqual(connection.connection_pool.connection_kwargs['socket_timeout'], 5)
+
 
 class AnyWorkersForQueueTestCase(TestCase):
     """
@@ -222,7 +255,7 @@ class AnyWorkersForQueueTestCase(TestCase):
         )
 
     def _patch_get_connection(self):
-        return patch('utilities.rqworker.get_connection', return_value=MagicMock())
+        return patch('utilities.rqworker.get_rq_connection', return_value=MagicMock())
 
     def test_returns_true_when_worker_present(self):
         workers = [_make_worker(name='alive')]
@@ -268,6 +301,13 @@ class AnyWorkersForQueueTestCase(TestCase):
                 patch('utilities.rqworker.Worker.find_by_key', find):
             self.assertTrue(any_workers_for_queue('default'))
 
+    def test_keeps_connection_timeout(self):
+        connection = _make_connection()
+        with patch('utilities.rqworker.get_rq_connection', return_value=connection):
+            self.assertTrue(any_workers_for_queue('default'))
+        # Worker() would raise the shared pool's timeout to rq's worker connection timeout
+        self.assertEqual(connection.connection_pool.connection_kwargs['socket_timeout'], 5)
+
 
 class GetAllWorkersTestCase(TestCase):
     """
@@ -281,7 +321,7 @@ class GetAllWorkersTestCase(TestCase):
         return patch('utilities.rqworker.Worker.all', return_value=workers)
 
     def _patch_get_connection(self):
-        return patch('utilities.rqworker.get_connection', return_value=MagicMock())
+        return patch('utilities.rqworker.get_rq_connection', return_value=MagicMock())
 
     def test_returns_workers_across_all_queues(self):
         # Workers on non-default queues must still be counted -- the prior
@@ -299,3 +339,321 @@ class GetAllWorkersTestCase(TestCase):
         with self._patch_get_connection(), self._patch_worker_all([]):
             result = get_all_workers()
         self.assertEqual(result, set())
+
+    def test_keeps_connection_timeout(self):
+        connection = _make_connection()
+        with patch('utilities.rqworker.get_rq_connection', return_value=connection):
+            self.assertEqual(get_all_workers(), {'alive'})
+        # Worker() would raise the shared pool's timeout to rq's worker connection timeout
+        self.assertEqual(connection.connection_pool.connection_kwargs['socket_timeout'], 5)
+
+
+class GetRQConnectionTestCase(RQQueueTestMixin, TestCase):
+    """
+    get_rq_connection() must reuse one Redis client per queue and survive a Redis restart or failover.
+    """
+
+    def setUp(self):
+        super().setUp()
+        get_rq_connection.cache_clear()
+        self.addCleanup(get_rq_connection.cache_clear)
+
+    @contextmanager
+    def demoted_primary(self, client):
+        """
+        Answer writes on the client's socket with READONLY, without sending them, until redis-py drops it.
+        """
+        connection = client.connection
+        if connection is None:
+            connection = client.connection_pool.get_connection()
+            client.connection_pool.release(connection)
+        state = {'demoted': True}
+        send, read, disconnect = connection.send_packed_command, connection.read_response, connection.disconnect
+
+        def send_packed_command(*args, **kwargs):
+            if state['demoted']:
+                return None
+            return send(*args, **kwargs)
+
+        def read_response(*args, **kwargs):
+            if state['demoted']:
+                raise ReadOnlyError("You can't write against a read only replica.")
+            return read(*args, **kwargs)
+
+        def drop(*args, **kwargs):
+            state['demoted'] = False
+            return disconnect(*args, **kwargs)
+
+        with patch.multiple(
+            connection, send_packed_command=send_packed_command, read_response=read_response, disconnect=drop
+        ):
+            yield state
+
+    @contextmanager
+    def lost_reply(self, client, error=RedisConnectionError):
+        """
+        Let Redis finish a command, then simulate losing its reply.
+        """
+        connection = client.connection
+        if connection is None:
+            connection = client.connection_pool.get_connection()
+            client.connection_pool.release(connection)
+        state = {'lost': False}
+        send, read = connection.send_packed_command, connection.read_response
+
+        def send_packed_command(*args, **kwargs):
+            send(*args, **kwargs)
+            if not state['lost']:
+                # Replies arrive in order, so PONG follows every reply to the command
+                send(connection.pack_command('PING'))
+
+        def read_response(*args, **kwargs):
+            if state['lost']:
+                return read(*args, **kwargs)
+            while read() != b'PONG':
+                pass
+            state['lost'] = True
+            connection.disconnect()
+            raise error('Simulated lost reply')
+
+        with patch.multiple(connection, send_packed_command=send_packed_command, read_response=read_response):
+            yield
+
+    def shared_client(self, shape, sentinel_timeout=10):
+        """
+        Return the shared client of a URL or Sentinel configuration pointing at the tasks Redis.
+        """
+        kwargs = get_queue('default').connection.connection_pool.connection_kwargs
+        host, port = kwargs['host'], kwargs['port']
+        options = {'db': kwargs['db'], 'username': kwargs.get('username'), 'password': kwargs.get('password')}
+        if shape == 'url':
+            client = Redis.from_url(f'redis://{host}:{port}', **options)
+        else:
+            sentinel = Sentinel(
+                [('localhost', 26379)], socket_timeout=None, socket_connect_timeout=sentinel_timeout, **options
+            )
+            client = sentinel.master_for('netbox')
+            # No Sentinel runs in tests, so the master resolves to the tasks Redis
+            discover = patch.object(sentinel, 'discover_master', return_value=(host, port))
+            discover.start()
+            self.addCleanup(discover.stop)
+        get_rq_connection.cache_clear()
+        with patch('utilities.rqworker.get_connection', return_value=client):
+            shared = get_rq_connection('default')
+        self.addCleanup(shared.close)
+        return shared
+
+    @contextmanager
+    def sentinel_failover(self, client):
+        """
+        Pool a connection to a demoted master, then let Sentinel report the tasks Redis as the new master.
+        """
+        received = []
+
+        class DemotedMaster(socketserver.StreamRequestHandler):
+            # Answer the handshake like a replica and reject everything else as read-only
+            replies = {
+                b'HELLO': b'%1\r\n$5\r\nproto\r\n:3\r\n',
+                b'PING': b'+PONG\r\n',
+                b'AUTH': b'+OK\r\n',
+                b'CLIENT': b'+OK\r\n',
+                b'SELECT': b'+OK\r\n',
+                b'MULTI': b'+OK\r\n',
+            }
+            readonly = b"-READONLY You can't write against a read only replica.\r\n"
+
+            def handle(self):
+                try:
+                    while header := self.rfile.readline():
+                        args = []
+                        while len(args) < int(header[1:]):
+                            size = int(self.rfile.readline()[1:])
+                            args.append(self.rfile.read(size + 2)[:-2])
+                        command = args[0].upper()
+                        received.append(command)
+                        self.wfile.write(self.replies.get(command, self.readonly))
+                except OSError:
+                    # redis-py drops the connection once it reads READONLY
+                    pass
+
+        server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), DemotedMaster)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        pool = client.connection_pool
+        kwargs = get_queue('default').connection.connection_pool.connection_kwargs
+        pool.disconnect()
+        with patch.object(pool.sentinel_manager, 'discover_master', return_value=server.server_address):
+            client.ping()
+        self.assertEqual(pool.master_address, server.server_address)
+        yield received
+        self.assertEqual(pool.master_address, (kwargs['host'], kwargs['port']))
+
+    def test_reuses_client(self):
+        with patch('utilities.rqworker.get_connection', side_effect=lambda name: MagicMock()) as factory:
+            client = get_rq_connection('default')
+            self.assertIs(get_rq_connection('default'), client)
+        factory.assert_called_once_with('default')
+
+    def test_keeps_explicit_retry_policy(self):
+        with patch('utilities.rqworker.get_connection', return_value=Redis(retry=Retry(NoBackoff(), 0))):
+            connection = get_rq_connection('default').connection_pool.make_connection()
+        self.assertEqual(connection.retry.get_retries(), 0)
+
+    def test_lost_reply_is_not_resent(self):
+        # Host and port clients keep redis-py's default retries, which re-send by design
+        for shape in ('url', 'sentinel'):
+            for error in (RedisConnectionError, RedisTimeoutError):
+                with self.subTest(shape=shape, error=error.__name__):
+                    self.clear_rq_queues()
+                    client = self.shared_client(shape)
+                    client.ping()
+                    with self.lost_reply(client, error), self.assertRaises(error):
+                        client.incr('netbox:test:lost')
+                    with self.lost_reply(client, error), self.assertRaises(error):
+                        client.pipeline().incr('netbox:test:lost').execute()
+                    self.assertEqual(client.get('netbox:test:lost'), b'2')
+
+    def test_lost_reply_in_read_only_handler_is_not_resent(self):
+        client = self.shared_client('url')
+        client.ping()
+        try:
+            raise ReadOnlyError("You can't write against a read only replica.")
+        except ReadOnlyError:
+            # A failure while handling ReadOnlyError takes it as context, which alone must not allow a retry
+            with self.lost_reply(client), self.assertRaises(RedisConnectionError):
+                client.incr('netbox:test:lost')
+        self.assertEqual(client.get('netbox:test:lost'), b'1')
+
+    def test_dropped_watch_raises_watch_error(self):
+        client = self.shared_client('url')
+        server = get_queue('default').connection
+        with client.pipeline() as pipe:
+            pipe.watch('netbox:test:watched')
+            self.assertEqual(server.client_kill_filter(_id=pipe.client_id()), 1)
+            with self.assertRaises(WatchError):
+                pipe.get('netbox:test:watched')
+            self.assertFalse(pipe.watching)
+
+    def test_sets_sentinel_socket_timeout(self):
+        for socket_timeout, connect_timeout, expected in ((None, 7, 7), (None, None, None), (3, 7, 3)):
+            with self.subTest(socket_timeout=socket_timeout, connect_timeout=connect_timeout):
+                get_rq_connection.cache_clear()
+                client = Sentinel(
+                    [('localhost', 26379)], socket_timeout=socket_timeout, socket_connect_timeout=connect_timeout
+                ).master_for('netbox')
+                with patch('utilities.rqworker.get_connection', return_value=client):
+                    connection = get_rq_connection('default').connection_pool.make_connection()
+                self.assertEqual(connection.socket_timeout, expected)
+
+    def test_sentinel_timeout_bounds_silent_connection(self):
+        client = self.shared_client('sentinel', sentinel_timeout=0.5)
+        client.ping()
+        # The server answers this pop only after 3 s, so only the configured timeout can end it sooner
+        with self.assertRaises(RedisTimeoutError):
+            client.blpop(['netbox:test:silent'], timeout=3)
+        self.assertTrue(client.ping())
+        self.assertIs(get_rq_connection('default'), client)
+
+    def test_keeps_configured_socket_timeout(self):
+        with patch('utilities.rqworker.get_connection', return_value=Redis(socket_timeout=None)):
+            connection = get_rq_connection('default').connection_pool.make_connection()
+        self.assertIsNone(connection.socket_timeout)
+
+    def test_keeps_default_socket_timeout_and_keepalive(self):
+        # The timeout bounds a wait on a vanished peer, and keepalive detects one while the connection idles
+        for shape in ('host', 'url'):
+            with self.subTest(shape=shape):
+                client = get_rq_connection('default') if shape == 'host' else self.shared_client('url')
+                connection = client.connection_pool.make_connection()
+                self.assertEqual(connection.socket_timeout, 5)
+                self.assertTrue(connection.socket_keepalive)
+
+    def test_recovers_from_demoted_primary(self):
+        client = get_rq_connection('default')
+        client.ping()
+        with self.demoted_primary(client) as write:
+            client.hset('netbox:test:failover', mapping={'written': '1'})
+        with self.demoted_primary(client) as enqueue:
+            job = get_queue('default', connection=client).enqueue('builtins.len', [1])
+        self.assertFalse(write['demoted'])
+        self.assertFalse(enqueue['demoted'])
+        self.assertIs(get_rq_connection('default'), client)
+        self.assertEqual(client.hget('netbox:test:failover', 'written'), b'1')
+        self.assertEqual(get_queue('default', connection=client).job_ids, [job.id])
+
+    def test_url_client_recovers_from_demoted_primary(self):
+        client = self.shared_client('url')
+        client.ping()
+        with self.demoted_primary(client) as write:
+            client.hset('netbox:test:failover', mapping={'written': '1'})
+        with self.demoted_primary(client) as enqueue:
+            job = get_queue('default', connection=client).enqueue('builtins.len', [1])
+        self.assertFalse(write['demoted'])
+        self.assertFalse(enqueue['demoted'])
+        self.assertIs(get_rq_connection('default'), client)
+        self.assertEqual(client.hget('netbox:test:failover', 'written'), b'1')
+        self.assertEqual(get_queue('default', connection=client).job_ids, [job.id])
+
+    def test_single_connection_client_recovers_from_demoted_primary(self):
+        client = Redis(connection_pool=get_queue('default').connection.connection_pool, single_connection_client=True)
+        self.addCleanup(client.close)
+        with patch('utilities.rqworker.get_connection', return_value=client):
+            get_rq_connection('default')
+        with self.demoted_primary(client) as write:
+            client.hset('netbox:test:failover', mapping={'written': '1'})
+        self.assertFalse(write['demoted'])
+        self.assertEqual(client.hget('netbox:test:failover', 'written'), b'1')
+
+    def test_forked_child_builds_its_own_client(self):
+        client = Redis(connection_pool=get_queue('default').connection.connection_pool, single_connection_client=True)
+        self.addCleanup(client.close)
+        with patch('utilities.rqworker.get_connection', return_value=client):
+            get_rq_connection('default')
+        reader, writer = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            # Reusing the parent's client would share its held socket with the parent
+            try:
+                os.write(writer, b'inherited' if get_rq_connection('default') is client else b'own')
+            finally:
+                os._exit(0)
+        os.close(writer)
+        os.waitpid(pid, 0)
+        with os.fdopen(reader, 'rb') as result:
+            self.assertEqual(result.read(), b'own')
+
+    def test_sentinel_client_recovers_from_failover(self):
+        client = self.shared_client('sentinel')
+        server = get_queue('default').connection
+        with self.sentinel_failover(client) as write:
+            client.hset('netbox:test:failover', mapping={'written': '1'})
+        with self.sentinel_failover(client) as enqueue:
+            job = get_queue('default', connection=client).enqueue('builtins.len', [1])
+        # The demoted master received each first attempt
+        self.assertIn(b'HSET', write)
+        self.assertIn(b'MULTI', enqueue)
+        self.assertIs(get_rq_connection('default'), client)
+        self.assertEqual(server.hget('netbox:test:failover', 'written'), b'1')
+        self.assertEqual(get_queue('default', connection=server).job_ids, [job.id])
+
+    def test_worker_check_survives_restart(self):
+        client = get_rq_connection('default')
+        server = get_queue('default').connection
+        timeout = client.connection_pool.connection_kwargs.get('socket_timeout')
+        server.sadd('rq:workers', 'rq:worker:restarted')
+        server.hset('rq:worker:restarted', mapping={'queues': 'default'})
+        self.assertTrue(any_workers_for_queue('default'))
+
+        # A restart without persistence closes the connection and loses the registrations
+        server.flushdb()
+        self.assertEqual(server.client_kill_filter(_id=client.client_id()), 1)
+        self.assertFalse(any_workers_for_queue('default'))
+
+        # Simulate the worker's heartbeat registering it again on its own connection
+        server.sadd('rq:workers', 'rq:worker:restarted')
+        server.hset('rq:worker:restarted', mapping={'queues': 'default'})
+        self.assertTrue(any_workers_for_queue('default'))
+        self.assertIs(get_rq_connection('default'), client)
+        self.assertEqual(client.connection_pool.connection_kwargs.get('socket_timeout'), timeout)

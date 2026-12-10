@@ -17,7 +17,7 @@ from extras import filtersets
 from extras.jobs import ScriptJob
 from extras.models import *
 from extras.scripts import EXEC_PARAM_FIELDS, prepare_script_form
-from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenWritePermission
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions, TokenWritePermission
 from netbox.api.features import SyncedDataMixin
 from netbox.api.metadata import ContentTypeMetadata
 from netbox.api.renderers import TextRenderer
@@ -191,7 +191,7 @@ class TagViewSet(NetBoxModelViewSet):
 class TaggedItemViewSet(RetrieveModelMixin, ListModelMixin, BaseViewSet):
     queryset = TaggedItem.objects.prefetch_related(
         'content_type', 'content_object', 'tag'
-    ).order_by('tag__weight', 'tag__name')
+    ).order_by('tag__weight', 'tag__name', 'pk')
     serializer_class = serializers.TaggedItemSerializer
     filterset_class = filtersets.TaggedItemFilterSet
 
@@ -285,9 +285,22 @@ class ConfigTemplateViewSet(SyncedDataMixin, ConfigTemplateRenderMixin, NetBoxMo
 # Scripts
 #
 
+class ScriptModulePermissions(TokenPermissions):
+    """
+    Require add and change permissions for both ScriptModule and ManagedFile.
+    """
+    perms_map = {
+        **TokenPermissions.perms_map,
+        'POST': ['extras.add_scriptmodule', 'core.add_managedfile'],
+        'PUT': ['extras.change_scriptmodule', 'core.change_managedfile'],
+        'PATCH': ['extras.change_scriptmodule', 'core.change_managedfile'],
+    }
+
+
 class ScriptModuleViewSet(ObjectValidationMixin, CreateModelMixin, UpdateModelMixin, BaseViewSet):
     queryset = ScriptModule.objects.filter(file_root=ManagedFileRootPathChoices.SCRIPTS)
     serializer_class = serializers.ScriptModuleSerializer
+    permission_classes = [ScriptModulePermissions]
     lookup_value_regex = '[^/]+'  # Allow dots
 
     def get_object(self):

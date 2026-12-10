@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.management import call_command
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone, translation
@@ -24,9 +24,10 @@ from core.models import AutoSyncRecord, DataFile, DataSource, Job, ObjectType
 from core.signals import post_sync
 from dcim.models import Device, Location, Site
 from extras.models import ConfigTemplate, Notification
-from netbox.constants import CENSOR_TOKEN, CENSOR_TOKEN_CHANGED
+from netbox.constants import CENSOR_TOKEN, CENSOR_TOKEN_CHANGED, RQ_QUEUE_DEFAULT
 from users.models import User
 from utilities.querysets import RestrictedQuerySet
+from utilities.rqworker import get_rq_connection
 from utilities.testing import PinnedConnectionRouter
 
 
@@ -386,6 +387,7 @@ class JobTestCase(TestCase):
             **kwargs,
         )
 
+    @patch('core.models.jobs.get_rq_connection', MagicMock())  # 'my_custom_queue' is not in RQ_QUEUES
     @patch('core.models.jobs.django_rq.get_queue')
     def test_delete_cancels_job_from_correct_queue(self, mock_get_queue):
         """
@@ -417,6 +419,21 @@ class JobTestCase(TestCase):
         mock_get_queue.assert_called_with(custom_queue)
         mock_queue.fetch_job.assert_called_with(str(job.job_id))
         mock_rq_job.cancel.assert_called_once()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_enqueue_reuses_tasks_client(self, mock_get_queue):
+        """
+        Enqueued jobs share the process-wide Redis client of their queue.
+        """
+        def dummy_func(**kwargs):
+            pass
+
+        Job.enqueue(func=dummy_func, name='Job 1')
+        Job.enqueue(func=dummy_func, name='Job 2')
+
+        self.assertEqual(mock_get_queue.call_count, 2)
+        for call in mock_get_queue.call_args_list:
+            self.assertIs(call.kwargs.get('connection'), get_rq_connection(RQ_QUEUE_DEFAULT))
 
     @patch('core.models.jobs.job_start')
     def test_start_waiting_job(self, mock_job_start):
@@ -630,6 +647,18 @@ class JobTestCase(TestCase):
         notification = Notification.objects.get(user=user, object_id=job.pk)
         self.assertEqual(notification.event_type, JOB_FAILED)
         mock_job_end.send.assert_called_once_with(job)
+
+    @patch('core.models.jobs.job_end')
+    def test_terminate_deleted_job(self, mock_job_end):
+        """A deleted Job is not re-created on termination."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        Job.objects.filter(pk=job.pk).delete()
+
+        with self.assertRaises(Job.NotUpdated), transaction.atomic():
+            job.terminate()
+
+        self.assertFalse(Job.objects.filter(pk=job.pk).exists())
+        mock_job_end.send.assert_not_called()
 
     @patch('core.models.jobs.job_end')
     def test_execution_time_set_on_terminate(self, mock_job_end):

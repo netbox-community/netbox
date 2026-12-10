@@ -1,7 +1,6 @@
 from copy import deepcopy
 
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import router, transaction
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
@@ -93,6 +92,19 @@ class PrefixViewSet(NetBoxModelViewSet):
         if self.action == "available_prefixes" and self.request.method == "POST":
             return serializers.PrefixLengthSerializer
         return super().get_serializer_class()
+
+    # Serialize writes so that concurrent requests cannot each pass the check for duplicate prefixes
+    @advisory_lock(ADVISORY_LOCK_KEYS['available-prefixes'])
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    @advisory_lock(ADVISORY_LOCK_KEYS['available-prefixes'])
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @advisory_lock(ADVISORY_LOCK_KEYS['available-prefixes'])
+    def bulk_update(self, request, *args, **kwargs):
+        return super().bulk_update(request, *args, **kwargs)
 
 
 class IPRangeViewSet(NetBoxModelViewSet):
@@ -301,14 +313,11 @@ class AvailableObjectsView(ObjectValidationMixin, APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Create the new IP address(es)
+            # Create the requested objects
             using = router.db_for_write(self.queryset.model)
-            try:
-                with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
-                    created = serializer.save()
-                    self._validate_objects(created)
-            except ObjectDoesNotExist:
-                raise PermissionDenied()
+            with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+                created = serializer.save()
+                self._validate_objects(created)
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

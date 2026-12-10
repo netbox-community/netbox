@@ -57,6 +57,7 @@ def handle_prefix_deleted(instance, using=None, **kwargs):
 def clear_primary_ip(instance, using=None, **kwargs):
     """
     When an IPAddress is deleted, trigger save() on any Devices/VirtualMachines for which it was a primary IP.
+    IPAddress.clear_cached_references() has already done so unless the deletion was made through a queryset.
     """
     field_name = f'primary_ip{instance.family}'
     for model in (Device, VirtualMachine):
@@ -75,6 +76,7 @@ def clear_primary_ip(instance, using=None, **kwargs):
 def clear_oob_ip(instance, using=None, **kwargs):
     """
     When an IPAddress is deleted, trigger save() on any Devices for which it was a OOB IP.
+    IPAddress.clear_cached_references() has already done so unless the deletion was made through a queryset.
     """
     if device := Device.objects.using(using).filter(oob_ip=instance).first():
         device.snapshot()

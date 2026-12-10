@@ -1,4 +1,6 @@
 """Tests for the ltree-based hierarchical model infrastructure."""
+from types import SimpleNamespace
+
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
@@ -9,6 +11,7 @@ from dcim.models import Region, Site
 from netbox.models.ltree import LtreeModel
 from netbox.plugins import PluginConfig
 from tenancy.models import Contact, ContactGroup
+from users.models import User
 from utilities.ltree import ReinstallLtreeTriggers, ltree_trigger_sql
 from utilities.mptt_to_ltree import populate_paths_sql
 
@@ -511,7 +514,9 @@ class TreeNodeFilterTests(TestCase):
         # `filter` is decorated by @strawberry_django.filter_field; its wrapper
         # asserts info is not None. The undecorated body is on `_unbound_wrapped_func`.
         inner = TreeNodeFilter.filter._unbound_wrapped_func
-        qs, q = inner(tnf, info=None, queryset=self.Tenant.objects.all(), prefix='group__')
+        user = User(is_active=True, is_superuser=True)
+        info = SimpleNamespace(context=SimpleNamespace(request=SimpleNamespace(user=user)))
+        qs, q = inner(tnf, info=info, queryset=self.Tenant.objects.all(), prefix='group__')
         return list(qs.filter(q).values_list('name', flat=True))
 
     def test_descendants_strict(self):

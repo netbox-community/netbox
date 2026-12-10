@@ -33,6 +33,7 @@ from dcim.models import (
     Site,
 )
 from extras.api.serializers import EventRuleSerializer, ScriptSerializer
+from extras.api.views import TaggedItemViewSet
 from extras.choices import *
 from extras.models import *
 from extras.scripts import BooleanVar, IntegerVar, MultiObjectVar, ObjectVar, StringVar
@@ -592,7 +593,7 @@ class CustomFieldChoiceSetTestCase(APIViewTestCases.APIViewTestCase):
 
     def test_graphql_filter_extra_choices_via_relation(self):
         """The extra_choices lookup composes through the choice_set relation prefix."""
-        self.add_permissions('extras.view_customfield')
+        self.add_permissions('extras.view_customfield', 'extras.view_customfieldchoiceset')
 
         for choice_set in CustomFieldChoiceSet.objects.filter(name__in=['Choice Set 1', 'Choice Set 2']):
             CustomField.objects.create(
@@ -1436,6 +1437,30 @@ class TaggedItemTestCase(
         self.assertIsNone(results.pop(tagged_item.pk)['object'])
         for item in results.values():
             self.assertEqual(item['object']['id'], item['object_id'])
+
+    @tag('regression')  # Ref: #23818
+    def test_list_objects_duplicate_tag_pagination(self):
+        """Tagged items sharing a tag are listed once each across pages, in tag and then primary key order."""
+        self.add_permissions('extras.view_taggeditem')
+        # Weight order differs from name order
+        Tag.objects.filter(slug='tag-3').update(weight=0)
+        tags = [Tag.objects.get(slug='tag-1'), Tag.objects.get(slug='tag-2')]
+        for site in Site.objects.bulk_create(Site(name=f'Site {i}', slug=f'site-{i}') for i in range(4, 10)):
+            site.tags.set(tags)
+        expected = [
+            obj.pk for obj in sorted(
+                TaggedItem.objects.select_related('tag'), key=lambda obj: (obj.tag.weight, obj.tag.name, obj.pk)
+            )
+        ]
+
+        url = reverse('extras-api:taggeditem-list')
+        pks = []
+        for offset in range(0, len(expected), 5):
+            response = self.client.get(url, {'limit': 5, 'offset': offset}, **self.header)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            pks.extend(item['id'] for item in response.data['results'])
+        self.assertEqual(pks, expected)
+        self.assertTrue(TaggedItemViewSet.queryset.totally_ordered)
 
 
 # TODO: Standardize to APIViewTestCase (needs create & update tests)
@@ -3340,6 +3365,47 @@ class ScriptModuleTestCase(APITestCase):
         )
         self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
 
+    @tag('regression')  # Ref: #23828
+    def test_upload_script_module_with_partial_permissions(self):
+        """Reject uploads when either required add permission is missing."""
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        for permission in ('extras.add_scriptmodule', 'core.add_managedfile'):
+            with self.cleanupSubTest(permission=permission):
+                self.add_permissions(permission)
+                fake_storage = _InMemoryScriptStorage()
+                with (
+                    self._patched_script_storage(fake_storage),
+                    patch('extras.api.serializers_.scripts.validate_script_content') as validate_script_content,
+                ):
+                    response = self.client.post(
+                        self.url,
+                        {'file': SimpleUploadedFile('zz_partial.py', script_content, content_type='text/plain')},
+                        format='multipart',
+                        **self.header,
+                    )
+                self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+                validate_script_content.assert_not_called()
+                self.assertEqual(fake_storage.files, {})
+
+    def test_upload_script_module_with_read_only_token(self):
+        """A read-only token cannot upload a script module."""
+        self.add_permissions('extras.add_scriptmodule', 'core.add_managedfile')
+        self.token.write_enabled = False
+        self.token.save()
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        fake_storage = _InMemoryScriptStorage()
+
+        with self._patched_script_storage(fake_storage):
+            response = self.client.post(
+                self.url,
+                {'file': SimpleUploadedFile('zz_read_only.py', script_content, content_type='text/plain')},
+                format='multipart',
+                **self.header,
+            )
+
+        self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(fake_storage.files, {})
+
     def test_upload_script_module(self):
         # ScriptModule is a proxy of core.ManagedFile; both permissions required.
         self.add_permissions('extras.add_scriptmodule', 'core.add_managedfile')
@@ -3533,6 +3599,37 @@ class ScriptModuleTestCase(APITestCase):
 
         self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
         self.assertEqual(fake_storage.files['zz_forbidden.py'], script_content)
+
+    @tag('regression')  # Ref: #23828
+    def test_update_script_module_with_partial_permissions(self):
+        """Reject updates when either required change permission is missing."""
+        original_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        updated_content = b"from extras.scripts import Script\nclass UpdatedScript(Script):\n    pass\n"
+        with patch.object(ScriptModule, 'sync_classes'):
+            module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='zz_partial.py',
+            )
+        detail_url = reverse('extras-api:scriptmodule-detail', kwargs={'pk': module.pk})
+        for method in ('put', 'patch'):
+            for permission in ('extras.change_scriptmodule', 'core.change_managedfile'):
+                with self.cleanupSubTest(method=method, permission=permission):
+                    self.add_permissions(permission)
+                    fake_storage = _InMemoryScriptStorage()
+                    fake_storage.files['zz_partial.py'] = original_content
+                    with (
+                        self._patched_script_storage(fake_storage),
+                        patch('extras.api.serializers_.scripts.validate_script_content') as validate_script_content,
+                    ):
+                        response = getattr(self.client, method)(
+                            detail_url,
+                            {'file': SimpleUploadedFile('zz_partial.py', updated_content, content_type='text/plain')},
+                            format='multipart',
+                            **self.header,
+                        )
+                    self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+                    validate_script_content.assert_not_called()
+                    self.assertEqual(fake_storage.files, {'zz_partial.py': original_content})
 
     def test_update_script_module_by_file_name(self):
         """A module can be updated by addressing it with its file name instead of its numeric ID."""

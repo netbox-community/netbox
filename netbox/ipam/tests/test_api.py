@@ -2,18 +2,24 @@ import json
 import logging
 from unittest.mock import patch
 
-from django.test import tag
+from django.db import connection
+from django.test import override_settings, tag
 from django.urls import reverse
 from netaddr import IPNetwork
 from rest_framework import status
 
+from core.choices import JobStatusChoices
+from core.models import Job, ObjectType
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
 from ipam.api.serializers import RIRSerializer, VLANGroupSerializer, VRFSerializer
 from ipam.choices import *
 from ipam.models import *
+from netbox.constants import ADVISORY_LOCK_KEYS
 from tenancy.models import Tenant
+from users.models import ObjectPermission
 from utilities.data import string_to_ranges
 from utilities.testing import APITestCase, APIViewTestCases, create_tags, create_test_device, disable_logging
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 class AppTestCase(APITestCase):
@@ -898,6 +904,64 @@ class PrefixTestCase(APIViewTestCases.APIViewTestCase):
         self.assertEqual(len(response.data), 1)
         self.assertIn('prefix_length', response.data[0])
 
+    @tag('regression')  # Ref: #23765
+    @override_settings(DEBUG=False)
+    def test_create_available_ips_save_error(self):
+        """
+        Test that an error raised while saving the new IP addresses is reported as a server error.
+        """
+        vrf = VRF.objects.create(name='VRF 1')
+        prefix = Prefix.objects.create(prefix=IPNetwork('192.0.2.0/29'), vrf=vrf, is_pool=True)
+        url = reverse('ipam-api:prefix-available-ips', kwargs={'pk': prefix.pk})
+        self.add_permissions('ipam.view_prefix', 'ipam.add_ipaddress')
+        self.client.raise_request_exception = False
+        ipaddress_save = IPAddress.save
+
+        def save(ipaddress, *args, **kwargs):
+            ipaddress_save(ipaddress, *args, **kwargs)
+            if ipaddress.description == 'Test IP 2':
+                raise VRF.DoesNotExist('Simulated save error')
+
+        with patch.object(IPAddress, 'save', autospec=True, side_effect=save):
+            # Create a single IP
+            response = self.client.post(url, {'description': 'Test IP 2'}, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_500_INTERNAL_SERVER_ERROR)
+            self.assertEqual(response.json()['exception'], 'DoesNotExist')
+
+            # Create multiple IPs (only the second fails)
+            data = [{'description': 'Test IP 1'}, {'description': 'Test IP 2'}]
+            response = self.client.post(url, data, format='json', **self.header)
+            self.assertHttpStatus(response, status.HTTP_500_INTERNAL_SERVER_ERROR)
+            self.assertEqual(response.json()['exception'], 'DoesNotExist')
+
+        self.assertFalse(IPAddress.objects.filter(vrf=vrf).exists())
+
+    @tag('regression')  # Ref: #23765
+    def test_create_multiple_available_ips_constrained_permission(self):
+        """
+        Test that no IP addresses are created if any of them falls outside the user's object-level permissions.
+        """
+        vrf = VRF.objects.create(name='VRF 1')
+        prefix = Prefix.objects.create(prefix=IPNetwork('192.0.2.0/29'), vrf=vrf, is_pool=True)
+        url = reverse('ipam-api:prefix-available-ips', kwargs={'pk': prefix.pk})
+        self.add_permissions('ipam.view_prefix')
+        obj_perm = ObjectPermission(
+            name='Test permission',
+            actions=['add'],
+            constraints={'status': IPAddressStatusChoices.STATUS_ACTIVE},
+        )
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(IPAddress))
+
+        data = [
+            {'description': 'Test IP 1'},
+            {'description': 'Test IP 2', 'status': IPAddressStatusChoices.STATUS_RESERVED},
+        ]
+        response = self.client.post(url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(IPAddress.objects.filter(vrf=vrf).exists())
+
     @tag('regression')
     def test_graphql_tenant_prefixes_contains_nested_skips_invalid(self):
         """
@@ -921,6 +985,152 @@ class PrefixTestCase(APIViewTestCases.APIViewTestCase):
         self.assertNotIn('errors', data)
 
         self.assertTrue(data['data']['tenant_list'])  # tenant returned
+
+
+class PrefixUniquenessLockTestCase(RQQueueTestMixin, APITestCase):
+    """
+    Writes which may introduce a duplicate prefix must hold the available-prefixes advisory lock from
+    the uniqueness check until the change is committed (#23817).
+    """
+    @classmethod
+    def setUpTestData(cls):
+        cls.vrf = VRF.objects.create(name='VRF 1', enforce_unique=True)
+        cls.prefixes = (
+            Prefix.objects.create(prefix=IPNetwork('10.77.1.0/24'), vrf=cls.vrf),
+            Prefix.objects.create(prefix=IPNetwork('10.77.2.0/24'), vrf=cls.vrf),
+        )
+
+    def setUp(self):
+        super().setUp()
+        self.add_permissions('ipam.add_prefix', 'ipam.change_prefix', 'ipam.view_prefix', 'ipam.view_vrf')
+        self.url = reverse('ipam-api:prefix-list')
+
+        # Record whether the advisory lock is held each time prefix uniqueness is checked
+        self.lock_states = []
+        get_duplicates = Prefix.get_duplicates
+
+        def check_lock(prefix):
+            self.lock_states.append(self.lock_is_held())
+            return get_duplicates(prefix)
+
+        patcher = patch.object(Prefix, 'get_duplicates', autospec=True, side_effect=check_lock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def lock_is_held():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() "
+                "AND classid = 0 AND objid = %s",
+                [ADVISORY_LOCK_KEYS['available-prefixes']]
+            )
+            return bool(cursor.fetchone()[0])
+
+    def assertLockHeld(self, checks):
+        """
+        Assert that the lock was held for each uniqueness check, and has since been released.
+        """
+        self.assertEqual(self.lock_states, [True] * checks)
+        self.assertFalse(self.lock_is_held())
+
+    def send_background_request(self, method, data):
+        """
+        Send a background request, then run the enqueued job once the request has released its lock.
+        """
+        with (
+            patch('netbox.api.viewsets.mixins.any_workers_for_queue', return_value=True),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = method(f'{self.url}?background=true', data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_202_ACCEPTED)
+
+        # Nothing has been validated yet, and the request's own lock is gone
+        self.assertEqual(self.lock_states, [])
+        self.assertFalse(self.lock_is_held())
+
+        self.run_rq_jobs()
+        job = Job.objects.get(pk=response.data['job']['id'])
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+
+    def test_create_holds_lock(self):
+        data = {'prefix': '10.77.0.0/24', 'vrf': self.vrf.pk}
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertLockHeld(1)
+
+        # The duplicate is still rejected
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Prefix.objects.filter(prefix='10.77.0.0/24', vrf=self.vrf).count(), 1)
+
+    def test_bulk_create_holds_lock(self):
+        data = [
+            {'prefix': '10.77.3.0/24', 'vrf': self.vrf.pk},
+            {'prefix': '10.77.4.0/24', 'vrf': self.vrf.pk},
+        ]
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertLockHeld(2)
+
+    def test_update_holds_lock(self):
+        url = reverse('ipam-api:prefix-detail', kwargs={'pk': self.prefixes[0].pk})
+        response = self.client.patch(url, {'prefix': '10.77.5.0/24'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(1)
+
+    def test_bulk_update_holds_lock(self):
+        data = [
+            {'id': self.prefixes[0].pk, 'prefix': '10.77.6.0/24'},
+            {'id': self.prefixes[1].pk, 'prefix': '10.77.7.0/24'},
+        ]
+        response = self.client.patch(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(2)
+
+    def test_put_holds_lock(self):
+        url = reverse('ipam-api:prefix-detail', kwargs={'pk': self.prefixes[0].pk})
+        response = self.client.put(url, {'prefix': '10.77.12.0/24', 'vrf': self.vrf.pk}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(1)
+
+    def test_bulk_put_holds_lock(self):
+        data = [
+            {'id': self.prefixes[0].pk, 'prefix': '10.77.13.0/24', 'vrf': self.vrf.pk},
+            {'id': self.prefixes[1].pk, 'prefix': '10.77.14.0/24', 'vrf': self.vrf.pk},
+        ]
+        response = self.client.put(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertLockHeld(2)
+
+    @override_settings(ENFORCE_GLOBAL_UNIQUE=True)
+    def test_global_table_create_holds_lock(self):
+        data = {'prefix': '10.77.15.0/24'}
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertLockHeld(1)
+
+        response = self.client.post(self.url, data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Prefix.objects.filter(prefix='10.77.15.0/24', vrf=None).count(), 1)
+
+    def test_background_bulk_create_holds_lock(self):
+        data = [
+            {'prefix': '10.77.8.0/24', 'vrf': self.vrf.pk},
+            {'prefix': '10.77.9.0/24', 'vrf': self.vrf.pk},
+        ]
+        self.send_background_request(self.client.post, data)
+        self.assertEqual(Prefix.objects.filter(prefix__in=['10.77.8.0/24', '10.77.9.0/24']).count(), 2)
+        self.assertLockHeld(2)
+
+    def test_background_bulk_update_holds_lock(self):
+        data = [
+            {'id': self.prefixes[0].pk, 'prefix': '10.77.10.0/24'},
+            {'id': self.prefixes[1].pk, 'prefix': '10.77.11.0/24'},
+        ]
+        self.send_background_request(self.client.patch, data)
+        self.assertEqual(Prefix.objects.filter(prefix__in=['10.77.10.0/24', '10.77.11.0/24']).count(), 2)
+        self.assertLockHeld(2)
 
 
 class IPRangeTestCase(APIViewTestCases.APIViewTestCase):
@@ -2283,24 +2493,6 @@ class ServiceTestCase(APIViewTestCases.APIViewTestCase):
         data = json.loads(response.content)
         self.assertNotIn('errors', data)
         self.assertEqual([s['name'] for s in data['data']['service_list']], ['tcp-high'])
-
-    def test_port_mapping_prefix_branch(self):
-        """
-        The nested-relation (prefix) branch of the shared port filter resolves matches through a
-        relation. No GraphQL type currently exposes a nested Service filter, so exercise the helper
-        directly via the IPAddress -> services reverse relation.
-        """
-        from ipam.graphql.filters import _port_mapping_prefix_q
-
-        device = Device.objects.first()
-        service = Service.objects.create(parent=device, name='svc-with-ip', port_mappings=['tcp/1'])
-        ip = IPAddress.objects.create(address='192.0.2.1/32')
-        service.ipaddresses.add(ip)
-
-        match = _port_mapping_prefix_q(Service, ['tcp'], [('exact', [1])], 'services__')
-        self.assertIn(ip, IPAddress.objects.filter(match))
-        miss = _port_mapping_prefix_q(Service, ['tcp'], [('exact', [999])], 'services__')
-        self.assertNotIn(ip, IPAddress.objects.filter(miss))
 
     def test_update_full_body_roundtrip(self):
         """

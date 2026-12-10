@@ -39,7 +39,7 @@ The following data is available as context for Jinja2 templates:
 
 ### Sanitizing Header Values
 
-When rendering the `additional_headers` field, a `header_safe` filter is made available for sanitizing a value for safe inclusion in a raw HTTP header. It strips newlines and other control characters from the rendered value, preventing HTTP header (CR/LF) injection.
+When rendering the `additional_headers` field, a `header_safe` filter is made available for sanitizing a value for safe inclusion in a raw HTTP header. It strips line breaks, other control characters, and any character outside the Latin-1 character set (such as `€` or emoji) from the rendered value, preventing HTTP header injection.
 
 Whenever a header value incorporates data which may be influenced by other users (such as an object's attributes), pass it through this filter to avoid smuggling of additional headers. For example:
 

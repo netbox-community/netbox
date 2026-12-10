@@ -3,7 +3,7 @@ from unittest.mock import patch
 import yaml
 from django import forms
 from django.template.loader import render_to_string
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from circuits.models import CircuitTermination
 from dcim.choices import (
@@ -13,6 +13,7 @@ from dcim.choices import (
     DeviceStatusChoices,
     InterfaceModeChoices,
     InterfaceTypeChoices,
+    InventoryItemStatusChoices,
     LinkStatusChoices,
     PortTypeChoices,
     PowerOutletStatusChoices,
@@ -1887,3 +1888,130 @@ class SiteFormTestCase(TestCase):
         self.assertEqual(site.asns.count(), M2MAddRemoveFields.THRESHOLD)
         self.assertTrue(site.asns.filter(pk__in=add_pks).count() == 3)
         self.assertFalse(site.asns.filter(pk__in=remove_pks).exists())
+
+
+class FailedFieldCleanTestCase(TestCase):
+    """clean() must not read a field that failed validation."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.device = create_test_device('Device 1')
+        cls.device_type = cls.device.device_type
+
+        interface_template = InterfaceTemplate.objects.create(
+            device_type=cls.device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        cls.deleted_interface_template_pk = interface_template.pk
+        interface_template.delete()
+
+        interface = Interface.objects.create(device=cls.device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        cls.deleted_interface_pk = interface.pk
+        interface.delete()
+
+    def assertOnlyInvalidChoice(self, form, field):
+        self.assertFalse(form.is_valid())
+        self.assertEqual(list(form.errors), [field])
+        self.assertEqual([error.code for error in form.errors.as_data()[field]], ['invalid_choice'])
+
+    @tag('regression')  # Ref: #23919
+    def test_inventory_item_template_form(self):
+        form = InventoryItemTemplateForm(data={
+            'device_type': self.device_type.pk,
+            'name': 'Optic',
+            'interfacetemplate': self.deleted_interface_template_pk,
+        })
+        self.assertOnlyInvalidChoice(form, 'interfacetemplate')
+
+    @tag('regression')  # Ref: #23919
+    def test_inventory_item_form(self):
+        form = InventoryItemForm(data={
+            'device': self.device.pk,
+            'name': 'Optic',
+            'status': InventoryItemStatusChoices.STATUS_ACTIVE,
+            'interface': self.deleted_interface_pk,
+        })
+        self.assertOnlyInvalidChoice(form, 'interface')
+
+    @tag('regression')  # Ref: #23919
+    def test_mac_address_form(self):
+        form = MACAddressForm(data={
+            'mac_address': '00:11:22:33:44:55',
+            'interface': self.deleted_interface_pk,
+        })
+        self.assertOnlyInvalidChoice(form, 'interface')
+
+
+class InventoryItemTemplateFormTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        cls.device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 1', slug='device-type-1'
+        )
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        cls.own_interface = InterfaceTemplate.objects.create(
+            device_type=cls.device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        cls.foreign_interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth1', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+
+    def create_foreign_template(self):
+        # Saved without validation, as the REST API allowed before #23748
+        return InventoryItemTemplate.objects.create(
+            device_type=self.device_type, name='Optic', component=self.foreign_interface
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_foreign_component_rejected(self):
+        data = {'device_type': self.device_type.pk, 'name': 'Optic', 'interfacetemplate': self.foreign_interface.pk}
+
+        for instance in (None, self.create_foreign_template()):
+            with self.subTest(editing=instance is not None):
+                form = InventoryItemTemplateForm(data=data, instance=instance)
+                self.assertFalse(form.is_valid())
+                self.assertEqual(
+                    form.non_field_errors(),
+                    ['Component template (eth1) must belong to the same device type.']
+                )
+
+    @tag('regression')  # Ref: #23748
+    def test_multiple_components_ignore_saved_component(self):
+        """
+        Selecting two components reports only that error, not a mismatch for the saved component being replaced.
+        """
+        console_port = ConsolePortTemplate.objects.create(device_type=self.device_type, name='Console')
+        data = {
+            'device_type': self.device_type.pk,
+            'name': 'Optic',
+            'interfacetemplate': self.own_interface.pk,
+            'consoleporttemplate': console_port.pk,
+        }
+
+        form = InventoryItemTemplateForm(data=data, instance=self.create_foreign_template())
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.non_field_errors(),
+            ['An inventory item template can only be assigned to a single component template.']
+        )
+
+    @tag('regression')  # Ref: #23748
+    def test_existing_foreign_component_can_be_fixed(self):
+        """
+        A template saved with a foreign component before #23748 can be saved once its component is cleared or
+        replaced.
+        """
+        for component_field, component in ((None, None), ('interfacetemplate', self.own_interface)):
+            with self.subTest(component=component):
+                template = self.create_foreign_template()
+                data = {'device_type': self.device_type.pk, 'name': 'Optic'}
+                if component_field:
+                    data[component_field] = component.pk
+                form = InventoryItemTemplateForm(data=data, instance=template)
+                self.assertTrue(form.is_valid(), form.errors)
+                form.save()
+                template.refresh_from_db()
+                self.assertEqual(template.component, component)

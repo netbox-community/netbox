@@ -444,6 +444,10 @@ A calendar date. Returns a `datetime.date` object.
 
 A complete date & time. Returns a `datetime.datetime` object.
 
+## Managing Script Modules
+
+Script modules can be uploaded, edited and deleted in the web UI. Each of these actions requires the corresponding permission for both script modules and managed files. For example, uploading a module requires the `extras.add_scriptmodule` and `core.add_managedfile` permissions, and deleting one requires `extras.delete_scriptmodule` and `core.delete_managedfile`.
+
 ## Uploading Scripts via the API
 
 Script modules can be uploaded to NetBox via the REST API by sending a `multipart/form-data` POST request to `/api/extras/scripts/upload/`. The caller must have the `extras.add_scriptmodule` and `core.add_managedfile` permissions.

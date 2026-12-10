@@ -1078,7 +1078,7 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
     component_model = InventoryItem
 
     class Meta:
-        ordering = ('device_type__id', 'parent__id', 'name')
+        ordering = ('device_type__id', 'parent__id', 'name', 'pk')  # (device_type, parent, name) may be non-unique
         indexes = (
             models.Index(fields=('component_type', 'component_id')),
             GistIndex(fields=['path'], name='dcim_inv_item_tmpl_path_gist'),
@@ -1091,6 +1091,20 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
         )
         verbose_name = _('inventory item template')
         verbose_name_plural = _('inventory item templates')
+
+    def clean(self):
+        super().clean()
+
+        if (
+            self.device_type_id
+            and (component := self.component)
+            and getattr(component, 'device_type_id', None) != self.device_type_id
+        ):
+            raise ValidationError(
+                _("Component template ({component}) must belong to the same device type.").format(
+                    component=component
+                )
+            )
 
     def instantiate(self, parent=None, **kwargs):
         """

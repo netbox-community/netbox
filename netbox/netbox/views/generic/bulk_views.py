@@ -679,6 +679,7 @@ class BulkImportView(GetReturnURLMixin, BaseMultiObjectView):
             }
             if hasattr(form, '_csv_headers'):
                 model_form_kwargs['headers'] = form._csv_headers  # Add CSV headers
+                model_form_kwargs['user'] = request.user
             model_form = self.model_form(**model_form_kwargs)
 
             # When updating, omit all form fields other than those specified in the record. (No

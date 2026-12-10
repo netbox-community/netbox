@@ -216,7 +216,7 @@ class RackRoleImportForm(OrganizationalModelImportForm):
 
 
 class RackTypeImportForm(PrimaryModelImportForm):
-    manufacturer = forms.ModelChoiceField(
+    manufacturer = CSVModelChoiceField(
         label=_('Manufacturer'),
         queryset=Manufacturer.objects.all(),
         to_field_name='name',
@@ -516,13 +516,13 @@ class ModuleTypeImportForm(PrimaryModelImportForm):
         to_field_name='name',
         required=False,
     )
-    profile = forms.ModelChoiceField(
+    profile = CSVModelChoiceField(
         label=_('Profile'),
         queryset=ModuleTypeProfile.objects.all(),
         to_field_name='name',
         required=False
     )
-    manufacturer = forms.ModelChoiceField(
+    manufacturer = CSVModelChoiceField(
         label=_('Manufacturer'),
         queryset=Manufacturer.objects.all(),
         to_field_name='name'
