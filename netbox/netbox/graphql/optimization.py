@@ -205,55 +205,52 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
     return batch[1][id(instance)]
 
 
-# A relation read by a model's __str__, as a lookup path (e.g. "group" or "device_type.manufacturer"), or a function
-# returning the (model, pk) of each related object which __str__ includes
-DisplayDependency = str | Callable[[Model], Iterable[tuple[type[Model], Any]]]
+# A relation read by a model's __str__ (e.g. "group"), or a function which takes a list of objects and returns, for
+# each object, the (model, pk) of the related objects which its __str__ includes. A function must not load objects
+# one at a time.
+DisplayDependency = str | Callable[[Sequence[Model]], Sequence[Iterable[tuple[type[Model], Any]]]]
 
 
-def _get_display_targets(instance: Model, dependencies: Sequence[DisplayDependency]) -> list[tuple[type[Model], Any]]:
+def _get_display_targets(
+    instances: Sequence[Model],
+    dependencies: Sequence[DisplayDependency],
+) -> list[set[tuple[type[Model], Any]]]:
     """
-    Return the (model, pk) of each related object which the instance's __str__ includes, reading only their keys.
+    Return, for each instance, the (model, pk) of the related objects which its __str__ includes. Only their keys are
+    read, so no related objects are loaded.
     """
-    targets = []
+    targets = [set() for _ in instances]
     for dependency in dependencies:
         if callable(dependency):
-            targets.extend(dependency(instance))
+            for instance_targets, found in zip(targets, dependency(instances), strict=True):
+                instance_targets.update((model, pk) for model, pk in found if pk is not None)
             continue
-        obj = instance
-        *path, name = dependency.split('.')
-        for attr in path:
-            # Loaded only to read the next key, and never returned
-            if (obj := getattr(obj, attr)) is None:
-                break
-        if obj is None:
-            continue
-        field = obj._meta.get_field(name)
-        if isinstance(field, GenericForeignKey):
-            content_type_id = getattr(obj, obj._meta.get_field(field.ct_field).attname)
-            pk = getattr(obj, field.fk_field)
-            if content_type_id is None or pk is None:
-                continue
-            model = ContentType.objects.db_manager(obj._state.db).get_for_id(content_type_id).model_class()
-        else:
-            model = field.related_model
-            pk = getattr(obj, field.attname)
-        if model is not None and pk is not None:
-            targets.append((model, pk))
+        for instance_targets, instance in zip(targets, instances, strict=True):
+            field = instance._meta.get_field(dependency)
+            if isinstance(field, GenericForeignKey):
+                content_type_id = getattr(instance, instance._meta.get_field(field.ct_field).attname)
+                pk = getattr(instance, field.fk_field)
+                if content_type_id is None or pk is None:
+                    continue
+                content_types = ContentType.objects.db_manager(instance._state.db)
+                model = content_types.get_for_id(content_type_id).model_class()
+            else:
+                model = field.related_model
+                pk = getattr(instance, field.attname)
+            if model is not None and pk is not None:
+                instance_targets.add((model, pk))
     return targets
 
 
 # The display dependencies of each model registered with restricted_display()
 _display_dependencies: dict[type[Model], Sequence[DisplayDependency]] = {}
 
-# How many levels of related objects to follow through the __str__ of related objects
-_MAX_DISPLAY_DEPTH = 3
-
 
 def _get_hidden_display_objects(instance: Model, info: Info, dependencies: Sequence[DisplayDependency]) -> set[int]:
     """
     Return the ids of the instance and its peers (the objects loaded by the same query) whose __str__ includes a
     related object the user may not view, checking all of them at once. Related objects whose own __str__ includes
-    further related objects (e.g. an FHRP group's first IP address) are followed as well.
+    further related objects (e.g. an FHRP group's first IP address) are followed as well, as deep as they go.
     """
     request = info.context.request
     # As in RestrictedQuerySet.restrict(), nothing is hidden from a superuser, so skip loading the related objects
@@ -271,12 +268,14 @@ def _get_hidden_display_objects(instance: Model, info: Info, dependencies: Seque
         if not any(parent is instance for parent in parents):
             parents = [instance]
         using = instance._state.db
-        targets = {id(parent): set(_get_display_targets(parent, dependencies)) for parent in parents}
+        targets = dict(zip(
+            (id(parent) for parent in parents), _get_display_targets(parents, dependencies), strict=True
+        ))
 
-        # Follow the related objects whose own __str__ includes further related objects
+        # Follow the related objects whose own __str__ includes further related objects, until no new ones are found
         nested_targets = {}
         frontier = {target for parent_targets in targets.values() for target in parent_targets}
-        for _ in range(_MAX_DISPLAY_DEPTH):
+        while frontier:
             pending = defaultdict(set)
             for model, pk in frontier:
                 if model in _display_dependencies and (model, pk) not in nested_targets:
@@ -284,11 +283,15 @@ def _get_hidden_display_objects(instance: Model, info: Info, dependencies: Seque
             frontier = set()
             for model, model_pks in pending.items():
                 # Loaded only to read the keys of their related objects, and never returned
-                for pk, obj in model._default_manager.using(using).in_bulk(model_pks).items():
-                    nested_targets[model, pk] = set(_get_display_targets(obj, _display_dependencies[model]))
-                    frontier |= nested_targets[model, pk]
-            if not frontier:
-                break
+                objects = list(model._default_manager.using(using).filter(pk__in=model_pks))
+                for obj, obj_targets in zip(
+                    objects, _get_display_targets(objects, _display_dependencies[model]), strict=True
+                ):
+                    nested_targets[model, obj.pk] = obj_targets
+                    frontier |= obj_targets
+                # Objects which no longer exist have nothing to follow
+                for pk in model_pks:
+                    nested_targets.setdefault((model, pk), set())
 
         def expand(parent_targets):
             found, stack = set(), list(parent_targets)
@@ -331,7 +334,7 @@ def restricted_display(model: type[Model], *dependencies: DisplayDependency):
     them, the field returns the model's name and the object's ID instead.
 
     The dependencies are registered for the model, so that the display values of other models which include it are
-    checked through it.
+    checked through it. A model which is not registered is assumed to include no related objects in its __str__.
     """
     _display_dependencies[model] = dependencies
 

@@ -333,20 +333,33 @@ class ConsoleServerPortTemplateType(ModularComponentTemplateType):
     pass
 
 
-def _device_display_targets(device):
+def _device_display_targets(devices):
     """
-    Return the related objects in a device's display value: its virtual chassis or device type, if it has no name.
+    Return the related objects in each device's display value: its virtual chassis or device type and manufacturer,
+    if it has no name.
     """
-    if device.name:
-        return []
-    if device.virtual_chassis_id:
-        return [(models.VirtualChassis, device.virtual_chassis_id)]
-    if device.device_type_id:
-        return [
-            (models.DeviceType, device.device_type_id),
-            (models.Manufacturer, device.device_type.manufacturer_id),
-        ]
-    return []
+    device_type_ids = {
+        device.device_type_id for device in devices
+        if not device.name and not device.virtual_chassis_id and device.device_type_id
+    }
+    # Read the manufacturers' keys directly, as the cached device types may have been restricted
+    manufacturer_ids = dict(
+        models.DeviceType.objects.filter(pk__in=device_type_ids).values_list('pk', 'manufacturer_id')
+    ) if device_type_ids else {}
+    targets = []
+    for device in devices:
+        if device.name:
+            targets.append([])
+        elif device.virtual_chassis_id:
+            targets.append([(models.VirtualChassis, device.virtual_chassis_id)])
+        elif device.device_type_id:
+            targets.append([
+                (models.DeviceType, device.device_type_id),
+                (models.Manufacturer, manufacturer_ids.get(device.device_type_id)),
+            ])
+        else:
+            targets.append([])
+    return targets
 
 
 _device_vc_master_for_resolver = RestrictedRelationResolver('vc_master_for', models.VirtualChassis)
