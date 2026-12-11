@@ -622,6 +622,20 @@ class DataSourceLocalPathsTestCase(TestCase):
         self.assertIn('DEBUG:netbox.core.data:Skipping secret.txt', '\n'.join(logs.output))
         self.assertIn('INFO:netbox.core.data:Skipped 1 files', '\n'.join(logs.output))
 
+    def test_sync_skips_unreadable_outside_file(self):
+        """A symlink to an outside file is skipped without opening it, so an unreadable target doesn't fail the sync."""
+        (self.outside / 'secret.txt').chmod(0)
+        self.addCleanup((self.outside / 'secret.txt').chmod, 0o600)
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with patch('core.models.data.open', wraps=open, create=True) as mock_open:
+                datasource.sync()
+
+        self.assertEqual(list(datasource.datafiles.values_list('path', flat=True)), ['a.txt'])
+        self.assertNotIn(str(self.root / 'secret.txt'), [call.args[0] for call in mock_open.call_args_list])
+
     def test_sync_removes_prohibited_symlink(self):
         """A synced file which is replaced by a symlink to a prohibited location is removed."""
         datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))

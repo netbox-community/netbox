@@ -113,7 +113,7 @@ class GitBackend(DataBackend):
     def _check_local_repo_paths(self, repo_path):
         """
         Raise SyncError if a local repository reads git data from outside DATA_SOURCE_LOCAL_PATHS, e.g. via a .git
-        file, a common directory or alternates.
+        file, a common directory, alternates or a symbolic link within any of these.
         """
         from dulwich.errors import NotGitRepository
         from dulwich.repo import Repo
@@ -138,11 +138,27 @@ class GitBackend(DataBackend):
                 stores.extend(store.alternates)
 
         roots = resolve_local_path_roots()
-        for path in paths:
+
+        def check(path):
             if not local_path_is_permitted(path, roots):
                 raise SyncError(
                     _("Repository data at {path} is not within a permitted directory.").format(path=path)
                 )
+
+        # Check each directory and every symbolic link within it, descending into linked directories once each
+        pending = [os.path.realpath(path) for path in paths]
+        walked = set()
+        while pending:
+            if (top := pending.pop()) in walked:
+                continue
+            walked.add(top)
+            check(top)
+            for dirpath, dirnames, filenames in os.walk(top):
+                for name in dirnames + filenames:
+                    if os.path.islink(path := os.path.join(dirpath, name)):
+                        check(path)
+                        if os.path.isdir(path):
+                            pending.append(os.path.realpath(path))
 
     @contextmanager
     def fetch(self):

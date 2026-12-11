@@ -251,6 +251,37 @@ class GitBackendLocalRepoTestCase(TestCase):
         alternates.write_text(f'{self.outside / "private.git" / "objects"}\n')
         self.assert_repo_prohibited(self.permitted / 'repo')
 
+    def test_symlinked_object_directory_outside_permitted_paths(self):
+        import shutil
+
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        pack_dir = self.permitted / 'repo' / '.git' / 'objects' / 'pack'
+        shutil.rmtree(pack_dir, ignore_errors=True)
+        pack_dir.symlink_to(self.outside / 'private.git' / 'objects' / 'pack', target_is_directory=True)
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_symlinked_directory_within_permitted_paths(self):
+        """A symlinked directory within the permitted paths is followed and checked in turn."""
+        import shutil
+
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        shared = self.permitted / 'shared-pack'
+        shared.mkdir()
+        pack_dir = self.permitted / 'repo' / '.git' / 'objects' / 'pack'
+        shutil.rmtree(pack_dir, ignore_errors=True)
+        pack_dir.symlink_to(shared, target_is_directory=True)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted / 'repo'))._check_local_repo_paths(str(self.permitted / 'repo'))
+
+        # A symlink out of the linked directory is caught
+        (shared / 'escape').symlink_to(self.outside, target_is_directory=True)
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
     def test_not_a_repository(self):
         """Paths which aren't repositories are left to the clone."""
         with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):

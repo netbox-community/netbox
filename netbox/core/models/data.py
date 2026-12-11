@@ -564,14 +564,14 @@ class DataFile(models.Model):
         file resolves under one of them.
         """
         file_path = os.path.join(source_root, self.path)
+        if permitted_roots is not None:
+            resolved_path = os.path.realpath(file_path)
+            if not local_path_is_permitted(resolved_path, permitted_roots):
+                raise LocalPathNotPermitted(file_path)
         with open(file_path, 'rb') as f:
-            if permitted_roots is not None:
-                # Compare the open file with the checked path, so that a file swapped for a symlink isn't read
-                resolved_path = os.path.realpath(file_path)
-                if not local_path_is_permitted(resolved_path, permitted_roots) or not os.path.samestat(
-                    os.fstat(f.fileno()), os.stat(resolved_path)
-                ):
-                    raise LocalPathNotPermitted(file_path)
+            # Compare the open file with the checked path, so that a file swapped for a symlink isn't read
+            if permitted_roots is not None and not os.path.samestat(os.fstat(f.fileno()), os.stat(resolved_path)):
+                raise LocalPathNotPermitted(file_path)
             data = f.read()
         file_hash = hashlib.sha256(data).hexdigest()
 
