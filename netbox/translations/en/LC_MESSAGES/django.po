@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 05:01+0000\n"
+"POT-Creation-Date: 2026-12-11 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16490,6 +16490,16 @@ msgstr ""
 msgid "Get"
 msgstr ""
 
+#: netbox/templates/base/layout.html:88
+#: netbox/utilities/templates/navigation/menu.html:14
+msgid "Search…"
+msgstr ""
+
+#: netbox/templates/base/layout.html:88
+#: netbox/utilities/templates/navigation/menu.html:14
+msgid "Search NetBox"
+msgstr ""
+
 #: netbox/templates/base/layout.html:161 netbox/templates/base/layout.html:162
 msgid "Docs"
 msgstr ""
@@ -19721,14 +19731,6 @@ msgstr ""
 #: netbox/utilities/templates/helpers/utilization_graph.html:9
 #, python-format
 msgid "Utilization: %(value)s%%"
-msgstr ""
-
-#: netbox/utilities/templates/navigation/menu.html:14
-msgid "Search…"
-msgstr ""
-
-#: netbox/utilities/templates/navigation/menu.html:14
-msgid "Search NetBox"
 msgstr ""
 
 #: netbox/utilities/templates/widgets/apiselect.html:8
