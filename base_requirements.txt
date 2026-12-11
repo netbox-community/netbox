@@ -48,7 +48,8 @@ django-rich
 
 # Django integration for RQ (Reqis queuing)
 # https://github.com/rq/django-rq/blob/master/CHANGELOG.md
-django-rq
+# TODO: v4.3.0 removes django_rq.queues.get_queue_by_index(), which NetBox uses
+django-rq<4.3
 
 # Provides a variety of storage backends
 # https://github.com/jschneier/django-storages/blob/master/CHANGELOG.rst
@@ -146,7 +147,8 @@ requests
 
 # rq
 # https://github.com/rq/rq/blob/master/CHANGES.md
-rq
+# TODO: v3.1.0 requires Redis 6.2 or later, above NetBox's documented minimum (6.0)
+rq<3.1
 
 # Django app for social-auth-core
 # https://github.com/python-social-auth/social-app-django/blob/master/CHANGELOG.md

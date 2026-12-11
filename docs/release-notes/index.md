@@ -10,6 +10,14 @@ Minor releases are published in April, August, and December of each calendar yea
 
 This page contains a history of all major and minor releases since NetBox v2.0. For more detail on a specific patch release, please see the release notes page for that specific minor release.
 
+#### [Version 4.8](./version-4.8.md) (January 2027)
+
+* Restricted Template Rendering ([#23874](https://github.com/netbox-community/netbox/issues/23874))
+* Include Related Objects in REST API Responses ([#17971](https://github.com/netbox-community/netbox/issues/17971))
+* MAC Address Blocks ([#18040](https://github.com/netbox-community/netbox/issues/18040))
+* Prefix Address Space Classification ([#21609](https://github.com/netbox-community/netbox/issues/21609))
+* L2VPN Terminations to IP Addresses ([#22462](https://github.com/netbox-community/netbox/issues/22462))
+
 #### [Version 4.7](./version-4.7.md) (September 2026)
 
 * Cooling Infrastructure Modeling ([#22447](https://github.com/netbox-community/netbox/issues/22447))
