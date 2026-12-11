@@ -206,6 +206,8 @@ Queries return only the objects the user is permitted to view. Related objects a
 
 If such a field is non-null (for example an interface's `device`), GraphQL reports an error, and the null propagates to the nearest nullable parent field, or to the response's `data` if there is none.
 
+An object's `display` value is limited the same way. If it would include a related object the user may not view (for example, the interface of an FHRP group assignment), it shows the object's type and ID instead, such as `FHRP group assignment 12`.
+
 ## Logging
 
 NetBox can log each GraphQL request to the `netbox.graphql.query` logger at the `INFO` level. This logger is not enabled by default; to enable it, configure it under the [`LOGGING`](../configuration/system.md#logging) configuration parameter:

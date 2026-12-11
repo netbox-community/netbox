@@ -148,6 +148,21 @@ NetBox provides two object type classes for use by plugins.
     options:
       members: false
 
+### Display Values
+
+An object's `display` field returns its string representation (`__str__()`). If a model's `__str__()` includes related objects, declare them with `restricted_display()`, so that the field shows the object's type and ID instead when the user may not view one of them. This also applies where another object's display value includes the plugin object, such as a contact assignment. A model which is not declared is assumed to include no related objects.
+
+```python
+from netbox.graphql.optimization import restricted_display
+
+@strawberry_django.type(models.WidgetAssignment, fields='__all__')
+class WidgetAssignmentType(NetBoxObjectType):
+    # WidgetAssignment.__str__() returns f'{self.widget}: {self.device}'
+    display = restricted_display(models.WidgetAssignment, 'widget', 'device')
+```
+
+Each dependency is the name of a foreign key or generic foreign key on the model, or a function which takes a list of objects and returns, for each one, a list of `(model, pk)` tuples for the related objects its `__str__()` includes.
+
 ## GraphQL Filters
 
 NetBox provides a base filter class for use by plugins which employ subclasseses of `NetBoxModel`.

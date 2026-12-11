@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from django.contrib.contenttypes.models import ContentType
 from strawberry.types import Info
 
 from circuits.graphql.types import ProviderType
@@ -9,7 +10,8 @@ from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
-from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver
+from ipam.lookups import Host, Inet
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, restricted_display
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -118,6 +120,26 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
         return IPAddressFamilyType(value=self.family, label=f'IPv{self.family}')
 
 
+def _fhrp_group_display_targets(groups):
+    """
+    Return the related objects in each FHRP group's display value: its first IP address.
+    """
+    content_type = ContentType.objects.get_for_model(models.FHRPGroup)
+    # The first IP address of each group, in the order of FHRPGroup.ip_addresses.first()
+    first_ip_addresses = dict(
+        models.IPAddress.objects.filter(
+            assigned_object_type=content_type,
+            assigned_object_id__in=[group.pk for group in groups],
+        ).order_by(
+            'assigned_object_id', Inet(Host('address')), 'pk'
+        ).distinct('assigned_object_id').values_list('assigned_object_id', 'pk')
+    )
+    return [
+        [(models.IPAddress, first_ip_addresses[group.pk])] if group.pk in first_ip_addresses else []
+        for group in groups
+    ]
+
+
 @register_type(
     models.FHRPGroup,
     fields='__all__',
@@ -125,6 +147,7 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
     pagination=True
 )
 class FHRPGroupType(IPAddressesMixin, PrimaryObjectType):
+    display = restricted_display(models.FHRPGroup, _fhrp_group_display_targets)
     fhrpgroupassignment_set: list[Annotated["FHRPGroupAssignmentType", strawberry.lazy('ipam.graphql.types')]]
 
 
@@ -144,6 +167,7 @@ _fhrp_group_interface_resolver = RestrictedGFKResolver(
     pagination=True
 )
 class FHRPGroupAssignmentType(BaseObjectType):
+    display = restricted_display(models.FHRPGroupAssignment, 'interface', 'group')
     group: Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')]
 
     @strawberry_django.field(
@@ -455,6 +479,7 @@ class VLANTranslationPolicyType(PrimaryObjectType):
     pagination=True
 )
 class VLANTranslationRuleType(NetBoxObjectType):
+    display = restricted_display(models.VLANTranslationRule, 'policy')
     policy: Annotated[
         "VLANTranslationPolicyType",
         strawberry.lazy('ipam.graphql.types')

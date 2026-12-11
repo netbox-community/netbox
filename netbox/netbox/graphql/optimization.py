@@ -1,10 +1,14 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
+import strawberry_django
+from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import FETCH_PEERS, Model, Prefetch, QuerySet, Value, prefetch_related_objects
+from django.utils.text import capfirst
 from strawberry.types import Info
 from strawberry_django.optimizer import OptimizerConfig, optimize
 
@@ -14,6 +18,7 @@ __all__ = (
     'build_gfk_prefetch',
     'optimize_prefetch_queryset',
     'restrict_related_objects',
+    'restricted_display',
 )
 
 # Annotation carrying the request token on objects loaded by a restricted GenericPrefetch
@@ -198,3 +203,145 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
             batches[key] = batch
 
     return batch[1][id(instance)]
+
+
+# A relation read by a model's __str__ (e.g. "group"), or a function which takes a list of objects and returns, for
+# each object, the (model, pk) of the related objects which its __str__ includes. A function must not load objects
+# one at a time.
+DisplayDependency = str | Callable[[Sequence[Model]], Sequence[Iterable[tuple[type[Model], Any]]]]
+
+
+def _get_display_targets(
+    instances: Sequence[Model],
+    dependencies: Sequence[DisplayDependency],
+) -> list[set[tuple[type[Model], Any]]]:
+    """
+    Return, for each instance, the (model, pk) of the related objects which its __str__ includes. Only their keys are
+    read, so no related objects are loaded.
+    """
+    targets = [set() for _ in instances]
+    for dependency in dependencies:
+        if callable(dependency):
+            for instance_targets, found in zip(targets, dependency(instances), strict=True):
+                instance_targets.update((model, pk) for model, pk in found if pk is not None)
+            continue
+        for instance_targets, instance in zip(targets, instances, strict=True):
+            field = instance._meta.get_field(dependency)
+            if isinstance(field, GenericForeignKey):
+                content_type_id = getattr(instance, instance._meta.get_field(field.ct_field).attname)
+                pk = getattr(instance, field.fk_field)
+                if content_type_id is None or pk is None:
+                    continue
+                content_types = ContentType.objects.db_manager(instance._state.db)
+                model = content_types.get_for_id(content_type_id).model_class()
+            else:
+                model = field.related_model
+                pk = getattr(instance, field.attname)
+            if model is not None and pk is not None:
+                instance_targets.add((model, pk))
+    return targets
+
+
+# The display dependencies of each model registered with restricted_display()
+_display_dependencies: dict[type[Model], Sequence[DisplayDependency]] = {}
+
+
+def _get_hidden_display_objects(instance: Model, info: Info, dependencies: Sequence[DisplayDependency]) -> set[int]:
+    """
+    Return the ids of the instance and its peers (the objects loaded by the same query) whose __str__ includes a
+    related object the user may not view, checking all of them at once. Related objects whose own __str__ includes
+    further related objects (e.g. an FHRP group's first IP address) are followed as well, as deep as they go.
+    """
+    request = info.context.request
+    # As in RestrictedQuerySet.restrict(), nothing is hidden from a superuser, so skip loading the related objects
+    if request.user and request.user.is_active and request.user.is_superuser:
+        return set()
+    if not hasattr(request, '_graphql_hidden_display_batches'):
+        request._graphql_hidden_display_batches = {}
+    batches = request._graphql_hidden_display_batches
+
+    peers = instance._state.peers
+    key = (type(instance), id(peers))
+    batch = batches.get(key) if peers else None
+    if batch is None or id(instance) not in batch[1]:
+        parents = [parent for ref in peers if (parent := ref()) is not None] if peers else []
+        if not any(parent is instance for parent in parents):
+            parents = [instance]
+        using = instance._state.db
+        targets = dict(zip(
+            (id(parent) for parent in parents), _get_display_targets(parents, dependencies), strict=True
+        ))
+
+        # Follow the related objects whose own __str__ includes further related objects, until no new ones are found
+        nested_targets = {}
+        frontier = {target for parent_targets in targets.values() for target in parent_targets}
+        while frontier:
+            pending = defaultdict(set)
+            for model, pk in frontier:
+                if model in _display_dependencies and (model, pk) not in nested_targets:
+                    pending[model].add(pk)
+            frontier = set()
+            for model, model_pks in pending.items():
+                # Loaded only to read the keys of their related objects, and never returned
+                objects = list(model._default_manager.using(using).filter(pk__in=model_pks))
+                for obj, obj_targets in zip(
+                    objects, _get_display_targets(objects, _display_dependencies[model]), strict=True
+                ):
+                    nested_targets[model, obj.pk] = obj_targets
+                    frontier |= obj_targets
+                # Objects which no longer exist have nothing to follow
+                for pk in model_pks:
+                    nested_targets.setdefault((model, pk), set())
+
+        def expand(parent_targets):
+            found, stack = set(), list(parent_targets)
+            while stack:
+                if (target := stack.pop()) not in found:
+                    found.add(target)
+                    stack.extend(nested_targets.get(target, ()))
+            return found
+
+        targets = {parent_id: expand(parent_targets) for parent_id, parent_targets in targets.items()}
+
+        pks = defaultdict(set)
+        for parent_targets in targets.values():
+            for model, pk in parent_targets:
+                pks[model].add(pk)
+        hidden_targets = set()
+        for model, model_pks in pks.items():
+            queryset = model._default_manager.using(using)
+            # restrict() returns the queryset unchanged when no constraint applies
+            if not hasattr(queryset, 'restrict') or (restricted := queryset.restrict(request.user, 'view')) is queryset:
+                continue
+            visible = set(restricted.filter(pk__in=model_pks).values_list('pk', flat=True))
+            hidden_targets.update((model, pk) for pk in model_pks - visible)
+
+        hidden = {
+            parent_id for parent_id, parent_targets in targets.items()
+            if not parent_targets.isdisjoint(hidden_targets)
+        }
+        # Keep the parents referenced, so their ids are not reused while the batch is cached
+        batch = (parents, {id(parent) for parent in parents}, hidden)
+        if peers:
+            batches[key] = batch
+
+    return batch[2]
+
+
+def restricted_display(model: type[Model], *dependencies: DisplayDependency):
+    """
+    Return a display field for a type whose model's __str__ includes related objects. If the user may not view one of
+    them, the field returns the model's name and the object's ID instead.
+
+    The dependencies are registered for the model, so that the display values of other models which include it are
+    checked through it. A model which is not registered is assumed to include no related objects in its __str__.
+    """
+    _display_dependencies[model] = dependencies
+
+    @strawberry_django.field
+    def display(self, info: Info) -> str:
+        if id(self) in _get_hidden_display_objects(self, info, dependencies):
+            return f'{capfirst(self._meta.verbose_name)} {self.pk}'
+        return str(self)
+
+    return display

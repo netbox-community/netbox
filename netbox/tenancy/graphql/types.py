@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Annotated
 import strawberry
 
 from extras.graphql.mixins import ContactsMixin, CustomFieldsMixin, TagsMixin
+from netbox.graphql.optimization import restricted_display
 from netbox.graphql.types import (
     BaseObjectType,
     NestedLtreeGroupObjectType,
@@ -148,6 +149,7 @@ class ContactGroupType(NestedLtreeGroupObjectType):
     pagination=True
 )
 class ContactAssignmentType(CustomFieldsMixin, TagsMixin, BaseObjectType):
+    display = restricted_display(models.ContactAssignment, 'contact', 'object')
     object_type: Annotated['ContentTypeType', strawberry.lazy('netbox.graphql.types')] | None
     contact: Annotated['ContactType', strawberry.lazy('tenancy.graphql.types')] | None
     role: Annotated['ContactRoleType', strawberry.lazy('tenancy.graphql.types')] | None

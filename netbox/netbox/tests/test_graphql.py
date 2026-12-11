@@ -18,6 +18,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import capfirst
 from graphql import parse
 from rest_framework import status
 from strawberry.extensions import QueryDepthLimiter
@@ -76,6 +77,7 @@ from netbox.graphql.types import PrimaryObjectType
 from netbox.graphql.utils import register_model_graphql_type, splice_extension_bases, validate_extension_final_names
 from netbox.registry import registry
 from netbox.tests.dummy_plugin.models import DummySiteAttachment
+from tenancy.models import Contact, ContactAssignment, ContactRole
 from users.models import ObjectPermission, User
 from utilities.tables import get_table_for_model
 from utilities.testing import APITestCase, APIViewTestCases, TestCase, create_test_device, disable_warnings
@@ -1636,6 +1638,121 @@ class GraphQLAPITestCase(APITestCase):
                     grant(target_model)
                 for mode, value in get_child_relations().items():
                     self.assertEqual(value, visible_target, msg=mode)
+
+    def test_graphql_display_hides_related_objects(self):
+        """
+        A display value which would include a related object the user may not view, directly or through the display
+        value of another related object, is replaced by the model name and ID, whether the query optimizer is
+        enabled, disabled, absent or not prefetching.
+        """
+        site = Site.objects.create(name='Display site', slug='display-site')
+        device = create_test_device('Device 1', site=site)
+        interface = Interface.objects.create(device=device, name='eth0', type='1000baset')
+        fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=1)
+        IPAddress.objects.create(address='192.0.2.1/24', assigned_object=fhrp_group)
+        assignment = FHRPGroupAssignment.objects.create(group=fhrp_group, interface=interface, priority=100)
+        virtual_chassis = VirtualChassis.objects.create(name='VC 1')
+        unnamed_device = create_test_device(None, site=site, virtual_chassis=virtual_chassis, vc_position=1)
+        contact = Contact.objects.create(name='Contact 1')
+        role = ContactRole.objects.create(name='Role 1', slug='role-1')
+        contact_assignment = ContactAssignment.objects.create(contact=contact, object=site, role=role)
+
+        url = reverse('graphql')
+        cases = (
+            # The listed object, then the related models granted one at a time; the display value is hidden until
+            # all of them are granted. The FHRP group's display value includes its first IP address.
+            ('fhrp_group_assignment_list', assignment, (Interface, FHRPGroup, IPAddress)),
+            ('device_list', unnamed_device, (VirtualChassis,)),
+            ('contact_assignment_list', contact_assignment, (Contact, Site)),
+        )
+        for list_field, obj, related_models in cases:
+            with self.cleanupSubTest(list_field=list_field):
+                model = type(obj)
+                query = f'{{ {list_field}(filters: {{id: {{exact: "{obj.pk}"}}}}) {{ display }} }}'
+
+                def grant(model):
+                    obj_perm = ObjectPermission(name=f'View {model.__name__}', actions=['view'])
+                    obj_perm.save()
+                    obj_perm.users.add(self.user)
+                    obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+
+                def get_displays():
+                    response = self.client.post(url, data={'query': query}, format='json', **self.header)
+                    self.assertHttpStatus(response, status.HTTP_200_OK)
+                    data = json.loads(response.content)
+                    results = {'enabled': (data['data'], data.get('errors'))}
+                    # A fresh user, so its permission cache reflects the permissions granted so far
+                    user = User.objects.get(pk=self.user.pk)
+                    for mode, result in execute_without_prefetching(query, user).items():
+                        results[mode] = (result.data, result.errors)
+                    displays = {}
+                    for mode, (data, errors) in results.items():
+                        self.assertIsNone(errors, msg=mode)
+                        displays[mode] = data[list_field][0]['display']
+                    return displays
+
+                grant(model)
+                hidden = f'{capfirst(model._meta.verbose_name)} {obj.pk}'
+                for related_model in related_models:
+                    for mode, display in get_displays().items():
+                        self.assertEqual(display, hidden, msg=f'{mode} before {related_model.__name__}')
+                    grant(related_model)
+                for mode, display in get_displays().items():
+                    self.assertEqual(display, str(model.objects.get(pk=obj.pk)), msg=mode)
+
+    def test_graphql_display_check_is_batched(self):
+        """
+        The related objects in the display values of a list are checked with the same number of queries however many
+        objects are listed, including those followed through the display values of other objects.
+        """
+        device = create_test_device('Device 1')
+        for index in range(3):
+            fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=index)
+            IPAddress.objects.create(address=f'192.0.2.{index + 1}/24', assigned_object=fhrp_group)
+            interface = Interface.objects.create(device=device, name=f'eth{index}', type='1000baset')
+            FHRPGroupAssignment.objects.create(group=fhrp_group, interface=interface, priority=100)
+        self.add_permissions('ipam.view_fhrpgroupassignment', 'ipam.view_fhrpgroup')
+        # A constrained permission, so that the check queries which IP addresses may be viewed
+        obj_perm = ObjectPermission(name='IP address view', actions=['view'], constraints={'address': '192.0.2.1/24'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(IPAddress))
+
+        url = reverse('graphql')
+        for list_field in ('fhrp_group_assignment_list', 'fhrp_group_list'):
+            with self.subTest(list_field=list_field):
+                query = f'{{ {list_field}(pagination: {{limit: %d}}) {{ display }} }}'
+                # Warm up, so one-off queries (e.g. updating the token's last use) are not counted
+                self.client.post(url, data={'query': query % 1}, format='json', **self.header)
+                query_counts = {}
+                for limit in (1, 3):
+                    with CaptureQueriesContext(connection) as context:
+                        response = self.client.post(url, data={'query': query % limit}, format='json', **self.header)
+                    data = json.loads(response.content)
+                    self.assertNotIn('errors', data)
+                    self.assertEqual(len(data['data'][list_field]), limit)
+                    query_counts[limit] = len(context.captured_queries)
+                self.assertEqual(query_counts[3], query_counts[1])
+
+    def test_graphql_display_device_type_hidden(self):
+        """
+        The display value of an unnamed device whose device type the user may not view resolves without error when
+        the query also selects the device type (whose null then fails the non-null field, as usual).
+        """
+        create_test_device(None)
+        self.add_permissions('dcim.view_device')
+
+        response = self.client.post(
+            reverse('graphql'),
+            data={'query': '{ device_list { display device_type { model } } }'},
+            format='json',
+            **self.header,
+        )
+        data = json.loads(response.content)
+        self.assertEqual(
+            [error['message'] for error in data['errors']],
+            ['Cannot return null for non-nullable field DeviceType.device_type.'],
+        )
 
     def test_graphql_interface_l2vpn_termination_permissions(self):
         """
