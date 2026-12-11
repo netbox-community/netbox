@@ -11,7 +11,12 @@ from dcim import models
 from dcim.choices import CableEndChoices
 from extras.graphql.mixins import ConfigContextMixin, ContactsMixin, ImageAttachmentsMixin
 from ipam.graphql.mixins import IPAddressesMixin, VLANGroupsMixin
-from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, optimize_prefetch_queryset
+from netbox.graphql.optimization import (
+    RestrictedGFKResolver,
+    RestrictedRelationResolver,
+    optimize_prefetch_queryset,
+    restricted_display,
+)
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -218,6 +223,7 @@ class CableBundleType(PrimaryObjectType):
     pagination=True
 )
 class CableTerminationType(NetBoxObjectType):
+    display = restricted_display(models.CableTermination, 'cable', 'termination')
     cable: Annotated['CableType', strawberry.lazy('dcim.graphql.types')] | None
 
     @strawberry_django.field(
@@ -327,6 +333,22 @@ class ConsoleServerPortTemplateType(ModularComponentTemplateType):
     pass
 
 
+def _device_display_targets(device):
+    """
+    Return the related objects in a device's display value: its virtual chassis or device type, if it has no name.
+    """
+    if device.name:
+        return []
+    if device.virtual_chassis_id:
+        return [(models.VirtualChassis, device.virtual_chassis_id)]
+    if device.device_type_id:
+        return [
+            (models.DeviceType, device.device_type_id),
+            (models.Manufacturer, device.device_type.manufacturer_id),
+        ]
+    return []
+
+
 _device_vc_master_for_resolver = RestrictedRelationResolver('vc_master_for', models.VirtualChassis)
 
 
@@ -340,6 +362,7 @@ _device_parent_bay_resolver = RestrictedRelationResolver('parent_bay', models.De
     pagination=True
 )
 class DeviceType(ConfigContextMixin, ImageAttachmentsMixin, ContactsMixin, PrimaryObjectType):
+    display = restricted_display(models.Device, _device_display_targets)
     console_port_count: BigInt
     console_server_port_count: BigInt
     power_port_count: BigInt
@@ -751,6 +774,7 @@ class ManufacturerType(OrganizationalObjectType, ContactsMixin):
     pagination=True
 )
 class ModuleType(PrimaryObjectType):
+    display = restricted_display(models.Module, 'module_bay', 'module_type')
     device: Annotated["DeviceType", strawberry.lazy('dcim.graphql.types')]
     module_bay: Annotated["ModuleBayType", strawberry.lazy('dcim.graphql.types')]
     module_type: Annotated["ModuleTypeType", strawberry.lazy('dcim.graphql.types')]
@@ -878,6 +902,7 @@ class PlatformType(NestedLtreeGroupObjectType):
     pagination=True
 )
 class PortMappingType(ModularComponentTemplateType):
+    display = restricted_display(models.PortMapping, 'front_port', 'rear_port')
     front_port: Annotated["FrontPortType", strawberry.lazy('dcim.graphql.types')]
     rear_port: Annotated["RearPortType", strawberry.lazy('dcim.graphql.types')]
 
@@ -889,6 +914,7 @@ class PortMappingType(ModularComponentTemplateType):
     pagination=True
 )
 class PortMappingTemplateType(ModularComponentTemplateType):
+    display = restricted_display(models.PortTemplateMapping, 'front_port', 'rear_port')
     front_port: Annotated["FrontPortTemplateType", strawberry.lazy('dcim.graphql.types')]
     rear_port: Annotated["RearPortTemplateType", strawberry.lazy('dcim.graphql.types')]
 
@@ -1077,6 +1103,7 @@ class RackType(VLANGroupsMixin, ImageAttachmentsMixin, ContactsMixin, PrimaryObj
     pagination=True
 )
 class RackReservationType(PrimaryObjectType):
+    display = restricted_display(models.RackReservation, 'rack')
     units: list[int]
     rack: Annotated["RackType", strawberry.lazy('dcim.graphql.types')]
     tenant: Annotated["TenantType", strawberry.lazy('tenancy.graphql.types')] | None

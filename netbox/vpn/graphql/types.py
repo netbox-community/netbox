@@ -7,7 +7,7 @@ from strawberry.types import Info
 from dcim.models import Interface
 from extras.graphql.mixins import ContactsMixin, CustomFieldsMixin, TagsMixin
 from ipam.models import VLAN
-from netbox.graphql.optimization import RestrictedGFKResolver
+from netbox.graphql.optimization import RestrictedGFKResolver, restricted_display
 from netbox.graphql.types import (
     NetBoxObjectType,
     ObjectType,
@@ -59,6 +59,7 @@ class TunnelGroupType(ContactsMixin, OrganizationalObjectType):
     pagination=True
 )
 class TunnelTerminationType(CustomFieldsMixin, TagsMixin, ObjectType):
+    display = restricted_display(models.TunnelTermination, 'tunnel')
     tunnel: Annotated["TunnelType", strawberry.lazy('vpn.graphql.types')]
     termination_type: Annotated["ContentTypeType", strawberry.lazy('netbox.graphql.types')] | None
     outside_ip: Annotated["IPAddressType", strawberry.lazy('ipam.graphql.types')] | None
@@ -164,6 +165,7 @@ _l2vpn_termination_assignment_resolver = RestrictedGFKResolver(
     pagination=True
 )
 class L2VPNTerminationType(NetBoxObjectType):
+    display = restricted_display(models.L2VPNTermination, 'assigned_object', 'l2vpn')
     l2vpn: Annotated["L2VPNType", strawberry.lazy('vpn.graphql.types')]
 
     @strawberry_django.field(

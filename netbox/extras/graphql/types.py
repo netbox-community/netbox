@@ -7,6 +7,7 @@ from strawberry.types import Info
 from core.graphql.mixins import SyncedDataMixin
 from extras import models
 from extras.graphql.mixins import CustomFieldsMixin, TagsMixin
+from netbox.graphql.optimization import restricted_display
 from netbox.graphql.types import BaseObjectType, ContentTypeType, ObjectType, PrimaryObjectType, register_type
 from users.graphql.mixins import OwnerMixin
 
@@ -205,6 +206,7 @@ class SavedFilterType(SharedObjectMixin, OwnerMixin, ObjectType):
     pagination=True
 )
 class SubscriptionType(ObjectType):
+    display = restricted_display(models.Subscription, 'object')
     user: Annotated["UserType", strawberry.lazy('users.graphql.types')] | None
 
 
