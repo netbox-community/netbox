@@ -1,6 +1,8 @@
 import django_filters
 from django.db.models import Q
 from django.utils.translation import gettext as _
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 
 from core.models import ObjectType
 from dcim.models import Device, Interface
@@ -430,7 +432,7 @@ class L2VPNTerminationFilterSet(NetBoxModelFilterSet):
         label=_('Device (name)'),
     )
     device_id = django_filters.ModelMultipleChoiceFilter(
-        method='filter_device',
+        method='filter_device_id',
         field_name='pk',
         queryset=Device.objects.all(),
         label=_('Device (ID)'),
@@ -443,7 +445,7 @@ class L2VPNTerminationFilterSet(NetBoxModelFilterSet):
         label=_('Virtual machine (name)'),
     )
     virtual_machine_id = django_filters.ModelMultipleChoiceFilter(
-        method='filter_virtual_machine',
+        method='filter_virtual_machine_id',
         field_name='pk',
         queryset=VirtualMachine.objects.all(),
         label=_('Virtual machine (ID)'),
@@ -536,6 +538,7 @@ class L2VPNTerminationFilterSet(NetBoxModelFilterSet):
             return queryset.none()
         return queryset.filter(ipaddress__address__net_in=value)
 
+    @extend_schema_field(OpenApiTypes.STR)
     def filter_device(self, queryset, name, value):
         if not value:
             return queryset
@@ -546,6 +549,12 @@ class L2VPNTerminationFilterSet(NetBoxModelFilterSet):
             Q(**{f'ipaddress__interface__device__{name}__in': values})
         )
 
+    # Distinct from filter_device() so that the device ID can be documented as int64
+    @extend_schema_field(OpenApiTypes.INT64)
+    def filter_device_id(self, queryset, name, value):
+        return self.filter_device(queryset, name, value)
+
+    @extend_schema_field(OpenApiTypes.STR)
     def filter_virtual_machine(self, queryset, name, value):
         if not value:
             return queryset
@@ -555,6 +564,11 @@ class L2VPNTerminationFilterSet(NetBoxModelFilterSet):
             Q(**{f'vminterface__virtual_machine__{name}__in': values}) |
             Q(**{f'ipaddress__vminterface__virtual_machine__{name}__in': values})
         )
+
+    # Distinct from filter_virtual_machine() so that the virtual machine ID can be documented as int64
+    @extend_schema_field(OpenApiTypes.INT64)
+    def filter_virtual_machine_id(self, queryset, name, value):
+        return self.filter_virtual_machine(queryset, name, value)
 
     def filter_region(self, queryset, name, value):
         qs = queryset.filter(
