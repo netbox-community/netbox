@@ -2,13 +2,14 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from strawberry.types import Info
 
 from circuits.graphql.types import ProviderType
 from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
-from netbox.graphql.optimization import build_gfk_prefetch
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -127,6 +128,15 @@ class FHRPGroupType(IPAddressesMixin, PrimaryObjectType):
     fhrpgroupassignment_set: list[Annotated["FHRPGroupAssignmentType", strawberry.lazy('ipam.graphql.types')]]
 
 
+_fhrp_group_interface_resolver = RestrictedGFKResolver(
+    'interface',
+    [
+        Interface,
+        VMInterface,
+    ],
+)
+
+
 @register_type(
     models.FHRPGroupAssignment,
     exclude=['interface_type', 'interface_id'],
@@ -137,21 +147,25 @@ class FHRPGroupAssignmentType(BaseObjectType):
     group: Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'interface',
-            [
-                Interface,
-                VMInterface,
-            ],
-        ),
+        prefetch_related=_fhrp_group_interface_resolver.prefetch,
         only=['interface_type', 'interface_id'],
     )
-    def interface(self) -> Annotated[
+    def interface(self, info: Info) -> Annotated[
         Annotated['InterfaceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('FHRPGroupInterfaceType'),
-    ]:
-        return self.interface
+    ] | None:
+        return _fhrp_group_interface_resolver.resolve(self, info)
+
+
+_ip_address_assignment_resolver = RestrictedGFKResolver(
+    'assigned_object',
+    [
+        models.FHRPGroup,
+        Interface,
+        VMInterface,
+    ],
+)
 
 
 @register_type(
@@ -175,23 +189,16 @@ class IPAddressType(ContactsMixin, PrimaryObjectType):
         return IPAddressFamilyType(value=self.family, label=f'IPv{self.family}')
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'assigned_object',
-            [
-                models.FHRPGroup,
-                Interface,
-                VMInterface,
-            ],
-        ),
+        prefetch_related=_ip_address_assignment_resolver.prefetch,
         only=['assigned_object_type', 'assigned_object_id'],
     )
-    def assigned_object(self) -> Annotated[
+    def assigned_object(self, info: Info) -> Annotated[
         Annotated['InterfaceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('IPAddressAssignmentType'),
     ] | None:
-        return self.assigned_object
+        return _ip_address_assignment_resolver.resolve(self, info)
 
 
 @register_type(
@@ -206,6 +213,17 @@ class IPRangeType(ContactsMixin, PrimaryObjectType):
     vrf: Annotated["VRFType", strawberry.lazy('ipam.graphql.types')] | None
     tenant: Annotated["TenantType", strawberry.lazy('tenancy.graphql.types')] | None
     role: Annotated["RoleType", strawberry.lazy('ipam.graphql.types')] | None
+
+
+_prefix_scope_resolver = RestrictedGFKResolver(
+    'scope',
+    [
+        Region,
+        SiteGroup,
+        Site,
+        Location,
+    ],
+)
 
 
 @register_type(
@@ -227,25 +245,17 @@ class PrefixType(ContactsMixin, PrimaryObjectType):
         return IPAddressFamilyType(value=self.family, label=f'IPv{self.family}')
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'scope',
-            [
-                Region,
-                SiteGroup,
-                Site,
-                Location,
-            ],
-        ),
+        prefetch_related=_prefix_scope_resolver.prefetch,
         only=['scope_type', 'scope_id'],
     )
-    def scope(self) -> Annotated[
+    def scope(self, info: Info) -> Annotated[
         Annotated['LocationType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['RegionType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['SiteGroupType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['SiteType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('PrefixScopeType'),
     ] | None:
-        return self.scope
+        return _prefix_scope_resolver.resolve(self, info)
 
 
 @register_type(
@@ -296,6 +306,16 @@ class RouteTargetType(PrimaryObjectType):
 _LEGACY_DEPRECATION = "Deprecated; use port_mappings. Populated only for single-protocol services."
 
 
+_service_parent_resolver = RestrictedGFKResolver(
+    'parent',
+    [
+        Device,
+        VirtualMachine,
+        models.FHRPGroup,
+    ],
+)
+
+
 @register_type(
     models.Service,
     exclude=['parent_object_type', 'parent_object_id'],
@@ -315,23 +335,16 @@ class ServiceType(ContactsMixin, PrimaryObjectType):
         return self.ports
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'parent',
-            [
-                Device,
-                VirtualMachine,
-                models.FHRPGroup,
-            ],
-        ),
+        prefetch_related=_service_parent_resolver.prefetch,
         only=['parent_object_type', 'parent_object_id'],
     )
-    def parent(self) -> Annotated[
+    def parent(self, info: Info) -> Annotated[
         Annotated['DeviceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['VirtualMachineType', strawberry.lazy('virtualization.graphql.types')]
         | Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')],
         strawberry.union('ServiceParentType'),
     ] | None:
-        return self.parent
+        return _service_parent_resolver.resolve(self, info)
 
 
 @register_type(
@@ -350,6 +363,9 @@ class ServiceTemplateType(PrimaryObjectType):
     @strawberry_django.field(deprecation_reason=_LEGACY_DEPRECATION)
     def ports(self) -> list[int] | None:
         return self.ports
+
+
+_vlan_qinq_svlan_resolver = RestrictedRelationResolver('qinq_svlan', models.VLAN)
 
 
 @register_type(
@@ -371,9 +387,24 @@ class VLANType(PrimaryObjectType):
     interfaces_as_tagged: list[Annotated["InterfaceType", strawberry.lazy('dcim.graphql.types')]]
     vminterfaces_as_tagged: list[Annotated["VMInterfaceType", strawberry.lazy('virtualization.graphql.types')]]
 
-    @strawberry_django.field(prefetch_related='qinq_svlan', only=['qinq_svlan_id'])
-    def qinq_svlan(self) -> Annotated["VLANType", strawberry.lazy('ipam.graphql.types')] | None:
-        return self.qinq_svlan
+    @strawberry_django.field(prefetch_related=_vlan_qinq_svlan_resolver.prefetch, only=['qinq_svlan_id'])
+    def qinq_svlan(self, info: Info) -> Annotated["VLANType", strawberry.lazy('ipam.graphql.types')] | None:
+        return _vlan_qinq_svlan_resolver.resolve(self, info)
+
+
+_vlan_group_scope_resolver = RestrictedGFKResolver(
+    'scope',
+    [
+        Cluster,
+        ClusterGroup,
+        Location,
+        Rack,
+        RackGroup,
+        Region,
+        Site,
+        SiteGroup,
+    ],
+)
 
 
 @register_type(
@@ -390,22 +421,10 @@ class VLANGroupType(OrganizationalObjectType):
     tenant: Annotated['TenantType', strawberry.lazy('tenancy.graphql.types')] | None
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'scope',
-            [
-                Cluster,
-                ClusterGroup,
-                Location,
-                Rack,
-                RackGroup,
-                Region,
-                Site,
-                SiteGroup,
-            ],
-        ),
+        prefetch_related=_vlan_group_scope_resolver.prefetch,
         only=['scope_type', 'scope_id'],
     )
-    def scope(self) -> Annotated[
+    def scope(self, info: Info) -> Annotated[
         Annotated['ClusterType', strawberry.lazy('virtualization.graphql.types')]
         | Annotated['ClusterGroupType', strawberry.lazy('virtualization.graphql.types')]
         | Annotated['LocationType', strawberry.lazy('dcim.graphql.types')]
@@ -416,7 +435,7 @@ class VLANGroupType(OrganizationalObjectType):
         | Annotated['SiteGroupType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('VLANGroupScopeType'),
     ] | None:
-        return self.scope
+        return _vlan_group_scope_resolver.resolve(self, info)
 
 
 @register_type(

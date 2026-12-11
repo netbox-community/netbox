@@ -1,6 +1,10 @@
 from typing import TYPE_CHECKING, Annotated
 
 import strawberry
+import strawberry_django
+from strawberry.types import Info
+
+from netbox.graphql.optimization import restrict_related_objects
 
 if TYPE_CHECKING:
     from circuits.graphql.types import CircuitTerminationType, ProviderNetworkType, VirtualCircuitTerminationType
@@ -26,7 +30,8 @@ __all__ = (
 class CabledObjectMixin:
     cable: Annotated["CableType", strawberry.lazy('dcim.graphql.types')] | None
 
-    link_peers: list[
+    @strawberry_django.field
+    def link_peers(self, info: Info) -> list[
         Annotated[
             Annotated["CircuitTerminationType", strawberry.lazy('circuits.graphql.types')]
             | Annotated["ConsolePortType", strawberry.lazy('dcim.graphql.types')]
@@ -39,13 +44,15 @@ class CabledObjectMixin:
             | Annotated["RearPortType", strawberry.lazy('dcim.graphql.types')],
             strawberry.union("LinkPeerType"),
         ]
-    ]
+    ]:
+        return restrict_related_objects(self, 'link_peers', info)
 
 
 @strawberry.type
 class PathEndpointMixin:
 
-    connected_endpoints: list[
+    @strawberry_django.field
+    def connected_endpoints(self, info: Info) -> list[
         Annotated[
             Annotated["CircuitTerminationType", strawberry.lazy('circuits.graphql.types')]
             | Annotated["VirtualCircuitTerminationType", strawberry.lazy('circuits.graphql.types')]
@@ -60,4 +67,5 @@ class PathEndpointMixin:
             | Annotated["RearPortType", strawberry.lazy('dcim.graphql.types')],
             strawberry.union("ConnectedEndpointType"),
         ]
-    ]
+    ]:
+        return restrict_related_objects(self, 'connected_endpoints', info)
