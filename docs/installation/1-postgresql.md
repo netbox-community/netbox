@@ -2,8 +2,8 @@
 
 This section entails the installation and configuration of a local PostgreSQL database. If you already have a PostgreSQL database service in place, skip to [the next section](2-redis.md).
 
-!!! warning "PostgreSQL 15 or later required"
-    NetBox requires PostgreSQL 15 or later. Please note that MySQL and other relational databases are **not** supported.
+!!! warning "PostgreSQL 16 or later recommended"
+    NetBox requires PostgreSQL 15 or later, and PostgreSQL 16 or later is recommended. Support for PostgreSQL 15 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require PostgreSQL 16 or later. Please note that MySQL and other relational databases are **not** supported.
 
 ## Installation
 

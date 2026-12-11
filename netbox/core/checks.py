@@ -2,7 +2,7 @@ import logging
 
 from django.apps import apps
 from django.core.cache import cache
-from django.core.checks import Error, Tags, register
+from django.core.checks import Error, Tags, Warning, register
 from django.core.exceptions import ImproperlyConfigured
 from django.db import DatabaseError, InterfaceError, NotSupportedError, OperationalError, connections
 from django.db.models import Index, UniqueConstraint
@@ -18,6 +18,10 @@ __all__ = (
 # major version is scaled by 10000 when comparing against it.
 POSTGRESQL_MIN_VERSION = 15
 POSTGRESQL_VERSION_MULTIPLIER = 10000
+
+# The minimum major version of PostgreSQL which NetBox v5.0 will require. Supported releases older than this
+# are deprecated.
+POSTGRESQL_NEXT_MIN_VERSION = 16
 
 logger = logging.getLogger('netbox.core.checks')
 
@@ -59,7 +63,8 @@ def check_duplicate_indexes(app_configs, **kwargs):
 @register(Tags.database)
 def check_postgresql_version(app_configs, databases=None, **kwargs):
     """
-    Report an error if the PostgreSQL version is less than POSTGRESQL_MIN_VERSION.
+    Report an error if the PostgreSQL version is less than POSTGRESQL_MIN_VERSION, or a warning if it is less than
+    POSTGRESQL_NEXT_MIN_VERSION.
     """
     errors = []
 
@@ -129,6 +134,16 @@ def check_postgresql_version(app_configs, databases=None, **kwargs):
                     f"PostgreSQL {POSTGRESQL_MIN_VERSION} or later.",
                     hint=f'Please upgrade to PostgreSQL {POSTGRESQL_MIN_VERSION} or later.',
                     id='netbox.E001',
+                )
+            )
+        elif pg_version < POSTGRESQL_NEXT_MIN_VERSION * POSTGRESQL_VERSION_MULTIPLIER:
+            major_version = pg_version // POSTGRESQL_VERSION_MULTIPLIER
+            errors.append(
+                Warning(
+                    f"Database '{alias}': Support for PostgreSQL {major_version} is deprecated and will be removed "
+                    f"in NetBox v5.0.",
+                    hint=f'Please upgrade to PostgreSQL {POSTGRESQL_NEXT_MIN_VERSION} or later.',
+                    id='netbox.W001',
                 )
             )
 
