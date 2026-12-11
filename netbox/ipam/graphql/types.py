@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from django.contrib.contenttypes.models import ContentType
 from strawberry.types import Info
 
 from circuits.graphql.types import ProviderType
@@ -9,6 +10,7 @@ from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
+from ipam.lookups import Host, Inet
 from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, restricted_display
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
@@ -118,13 +120,24 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
         return IPAddressFamilyType(value=self.family, label=f'IPv{self.family}')
 
 
-def _fhrp_group_display_targets(group):
+def _fhrp_group_display_targets(groups):
     """
-    Return the related objects in an FHRP group's display value: its first IP address.
+    Return the related objects in each FHRP group's display value: its first IP address.
     """
-    if (pk := group.ip_addresses.values_list('pk', flat=True).first()) is not None:
-        return [(models.IPAddress, pk)]
-    return []
+    content_type = ContentType.objects.get_for_model(models.FHRPGroup)
+    # The first IP address of each group, in the order of FHRPGroup.ip_addresses.first()
+    first_ip_addresses = dict(
+        models.IPAddress.objects.filter(
+            assigned_object_type=content_type,
+            assigned_object_id__in=[group.pk for group in groups],
+        ).order_by(
+            'assigned_object_id', Inet(Host('address')), 'pk'
+        ).distinct('assigned_object_id').values_list('assigned_object_id', 'pk')
+    )
+    return [
+        [(models.IPAddress, first_ip_addresses[group.pk])] if group.pk in first_ip_addresses else []
+        for group in groups
+    ]
 
 
 @register_type(

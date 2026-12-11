@@ -1703,33 +1703,56 @@ class GraphQLAPITestCase(APITestCase):
     def test_graphql_display_check_is_batched(self):
         """
         The related objects in the display values of a list are checked with the same number of queries however many
-        objects are listed.
+        objects are listed, including those followed through the display values of other objects.
         """
         device = create_test_device('Device 1')
-        fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=1)
-        IPAddress.objects.create(address='192.0.2.1/24', assigned_object=fhrp_group)
         for index in range(3):
+            fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=index)
+            IPAddress.objects.create(address=f'192.0.2.{index + 1}/24', assigned_object=fhrp_group)
             interface = Interface.objects.create(device=device, name=f'eth{index}', type='1000baset')
             FHRPGroupAssignment.objects.create(group=fhrp_group, interface=interface, priority=100)
-        self.add_permissions('ipam.view_fhrpgroupassignment')
-        obj_perm = ObjectPermission(name='Interface view', actions=['view'], constraints={'name': 'eth0'})
+        self.add_permissions('ipam.view_fhrpgroupassignment', 'ipam.view_fhrpgroup')
+        # A constrained permission, so that the check queries which IP addresses may be viewed
+        obj_perm = ObjectPermission(name='IP address view', actions=['view'], constraints={'address': '192.0.2.1/24'})
         obj_perm.save()
         obj_perm.users.add(self.user)
-        obj_perm.object_types.add(ObjectType.objects.get_for_model(Interface))
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(IPAddress))
 
         url = reverse('graphql')
-        query = '{ fhrp_group_assignment_list(pagination: {limit: %d}) { display } }'
-        # Warm up, so one-off queries (e.g. updating the token's last use) are not counted
-        self.client.post(url, data={'query': query % 1}, format='json', **self.header)
-        query_counts = {}
-        for limit in (1, 3):
-            with CaptureQueriesContext(connection) as context:
-                response = self.client.post(url, data={'query': query % limit}, format='json', **self.header)
-            data = json.loads(response.content)
-            self.assertNotIn('errors', data)
-            self.assertEqual(len(data['data']['fhrp_group_assignment_list']), limit)
-            query_counts[limit] = len(context.captured_queries)
-        self.assertEqual(query_counts[3], query_counts[1])
+        for list_field in ('fhrp_group_assignment_list', 'fhrp_group_list'):
+            with self.subTest(list_field=list_field):
+                query = f'{{ {list_field}(pagination: {{limit: %d}}) {{ display }} }}'
+                # Warm up, so one-off queries (e.g. updating the token's last use) are not counted
+                self.client.post(url, data={'query': query % 1}, format='json', **self.header)
+                query_counts = {}
+                for limit in (1, 3):
+                    with CaptureQueriesContext(connection) as context:
+                        response = self.client.post(url, data={'query': query % limit}, format='json', **self.header)
+                    data = json.loads(response.content)
+                    self.assertNotIn('errors', data)
+                    self.assertEqual(len(data['data'][list_field]), limit)
+                    query_counts[limit] = len(context.captured_queries)
+                self.assertEqual(query_counts[3], query_counts[1])
+
+    def test_graphql_display_device_type_hidden(self):
+        """
+        The display value of an unnamed device whose device type the user may not view resolves without error when
+        the query also selects the device type (whose null then fails the non-null field, as usual).
+        """
+        create_test_device(None)
+        self.add_permissions('dcim.view_device')
+
+        response = self.client.post(
+            reverse('graphql'),
+            data={'query': '{ device_list { display device_type { model } } }'},
+            format='json',
+            **self.header,
+        )
+        data = json.loads(response.content)
+        self.assertEqual(
+            [error['message'] for error in data['errors']],
+            ['Cannot return null for non-nullable field DeviceType.device_type.'],
+        )
 
     def test_graphql_interface_l2vpn_termination_permissions(self):
         """
