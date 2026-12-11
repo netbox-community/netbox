@@ -1,13 +1,20 @@
 import logging
 from contextlib import contextmanager
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.db import DEFAULT_DB_ALIAS
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from django_rq import get_queue
 
+from core.choices import JobStatusChoices, ManagedFileRootPathChoices
 from extras.jobs import ScriptJob
+from extras.models import Script, ScriptModule
 from utilities.exceptions import AbortScript
+from utilities.testing import disable_warnings
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 def _make_runner(**job_attrs):
@@ -338,3 +345,55 @@ class ScriptJobRunTestCase(TestCase):
             runner.run(data={}, commit=False)
 
         self.assertEqual(entered, ['proc_a'])
+
+
+@override_settings(SCRIPTS_ENABLED=False)
+class ScriptJobDisabledTestCase(RQQueueTestMixin, TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        module = ScriptModule.objects.create(
+            file_root=ManagedFileRootPathChoices.SCRIPTS,
+            file_path='test_script.py',
+        )
+        cls.script = Script.objects.create(module=module, name='TestScript', is_executable=True)
+
+    def test_job_fails_without_running(self):
+        with (
+            patch.object(ScriptModule, 'get_module') as get_module,
+            patch.object(ScriptJob, 'run_script') as run_script,
+            self.assertLogs('netbox.jobs.ScriptJob', 'WARNING'),
+            disable_warnings('netbox.jobs'),
+        ):
+            job = ScriptJob.enqueue(instance=self.script, immediate=True, data={})
+
+        get_module.assert_not_called()
+        run_script.assert_not_called()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertEqual(job.error, 'Custom scripts are disabled.')
+
+    def test_recurring_job_remains_scheduled(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            job = ScriptJob.enqueue(
+                instance=self.script, schedule_at=timezone.now() + timedelta(weeks=1), interval=60, job_timeout=900,
+                data={}
+            )
+        rq_job = get_queue(job.queue_name).fetch_job(str(job.job_id))
+        with (
+            patch.object(ScriptModule, 'get_module') as get_module,
+            patch('extras.jobs.get_current_job', return_value=rq_job),
+            self.captureOnCommitCallbacks(execute=True),
+            self.assertLogs('netbox.jobs.ScriptJob', 'WARNING'),
+            disable_warnings('netbox.jobs'),
+        ):
+            ScriptJob.handle(job, data={})
+
+        get_module.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        successor = ScriptJob.get_jobs(self.script).exclude(pk=job.pk).get()
+        self.assertEqual(successor.status, JobStatusChoices.STATUS_SCHEDULED)
+        self.assertEqual(successor.interval, 60)
+
+        # The successor keeps the current job's timeout
+        self.assertEqual(get_queue(successor.queue_name).fetch_job(str(successor.job_id)).timeout, 900)

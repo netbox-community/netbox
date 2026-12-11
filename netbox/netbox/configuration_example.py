@@ -219,6 +219,9 @@ RELEASE_CHECK_URL = None
 # Maximum execution time for background tasks, in seconds.
 RQ_DEFAULT_TIMEOUT = 300
 
+# Set to False to disable custom scripts.
+SCRIPTS_ENABLED = True
+
 # The file path where custom scripts will be stored. A trailing slash is not needed. Note that the default value of
 # this setting is derived from the installed location.
 # SCRIPTS_ROOT = '/path/to/netbox/scripts'

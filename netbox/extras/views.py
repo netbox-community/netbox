@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
@@ -1660,8 +1661,18 @@ class DashboardWidgetDeleteView(LoginRequiredMixin, View):
 # Scripts
 #
 
+class ScriptsEnabledMixin:
+    """
+    Return a 404 response for all requests while custom scripts are disabled.
+    """
+    def dispatch(self, request, *args, **kwargs):
+        if not settings.SCRIPTS_ENABLED:
+            raise Http404(_("Custom scripts are disabled."))
+        return super().dispatch(request, *args, **kwargs)
+
+
 @register_model_view(ScriptModule, 'edit')
-class ScriptModuleCreateView(generic.ObjectEditView):
+class ScriptModuleCreateView(ScriptsEnabledMixin, generic.ObjectEditView):
     queryset = ScriptModule.objects.all()
     form = forms.ScriptFileForm
     default_return_url = 'extras:script_list'
@@ -1684,7 +1695,7 @@ class ScriptModuleCreateView(generic.ObjectEditView):
 
 
 @register_model_view(ScriptModule, 'delete')
-class ScriptModuleDeleteView(generic.ObjectDeleteView):
+class ScriptModuleDeleteView(ScriptsEnabledMixin, generic.ObjectDeleteView):
     queryset = ScriptModule.objects.all()
     # The inherited check resolves the proxy model to core.ManagedFile
     additional_permissions = ['extras.delete_scriptmodule']
@@ -1698,7 +1709,15 @@ class ScriptModuleDeleteView(generic.ObjectDeleteView):
         return obj
 
 
-class ScriptListView(ContentTypePermissionRequiredMixin, View):
+class ScriptModuleJobsView(ScriptsEnabledMixin, generic.ObjectJobsView):
+    pass
+
+
+class ScriptModuleSyncDataView(ScriptsEnabledMixin, generic.ObjectSyncDataView):
+    pass
+
+
+class ScriptListView(ScriptsEnabledMixin, ContentTypePermissionRequiredMixin, View):
 
     def get_required_permission(self):
         return 'extras.view_script'
@@ -1732,7 +1751,7 @@ class ScriptListView(ContentTypePermissionRequiredMixin, View):
         return render(request, template_name, context)
 
 
-class BaseScriptView(generic.ObjectView):
+class BaseScriptView(ScriptsEnabledMixin, generic.ObjectView):
     queryset = Script.objects.all()
 
     def get_object(self, **kwargs):
@@ -1863,7 +1882,7 @@ class ScriptJobsView(BaseScriptView):
         })
 
 
-class ScriptResultView(TableMixin, generic.ObjectView):
+class ScriptResultView(ScriptsEnabledMixin, TableMixin, generic.ObjectView):
     queryset = Job.objects.all()
 
     def get_required_permission(self):

@@ -3906,3 +3906,73 @@ class ScriptModuleTestCase(APITestCase):
 
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(fake_storage.files['zz_lost_file.py'], updated_content)
+
+
+@override_settings(SCRIPTS_ENABLED=False)
+class ScriptsDisabledAPITestCase(APITestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.module = ScriptModule.objects.create(
+            file_root=ManagedFileRootPathChoices.SCRIPTS,
+            file_path='test_script.py',
+        )
+        cls.script = Script.objects.create(module=cls.module, name='TestScript', is_executable=True)
+
+    def setUp(self):
+        super().setUp()
+        self.add_permissions(
+            'core.add_managedfile', 'core.change_managedfile', 'extras.add_scriptmodule', 'extras.change_scriptmodule',
+            'extras.run_script', 'extras.view_script',
+        )
+
+    def test_script_endpoints_return_404(self):
+        for url in (
+            reverse('extras-api:script-list'),
+            reverse('extras-api:script-detail', kwargs={'pk': self.script.pk}),
+            reverse('extras-api:script-detail', kwargs={'pk': 'test_script.TestScript'}),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url, **self.header)
+                self.assertHttpStatus(response, status.HTTP_404_NOT_FOUND)
+                self.assertEqual(response.data['detail'], 'Custom scripts are disabled.')
+
+    def test_run_script_returns_404(self):
+        url = reverse('extras-api:script-detail', kwargs={'pk': self.script.pk})
+        with patch('extras.api.views.ScriptJob.enqueue') as enqueue:
+            response = self.client.post(url, {'data': {}, 'commit': True}, format='json', **self.header)
+
+        self.assertHttpStatus(response, status.HTTP_404_NOT_FOUND)
+        enqueue.assert_not_called()
+
+    def test_upload_script_module_returns_404(self):
+        upload = SimpleUploadedFile(
+            'new_script.py', b"from extras.scripts import Script\nclass NewScript(Script):\n    pass\n"
+        )
+        with patch('extras.api.serializers_.scripts.storages') as storages:
+            response = self.client.post(
+                reverse('extras-api:scriptmodule-list'), {'file': upload}, format='multipart', **self.header
+            )
+
+        self.assertHttpStatus(response, status.HTTP_404_NOT_FOUND)
+        storages.create_storage.assert_not_called()
+        self.assertFalse(ScriptModule.objects.filter(file_path='new_script.py').exists())
+
+    def test_create_event_rule_with_script_action_fails(self):
+        self.add_permissions('extras.add_eventrule')
+        data = {
+            'name': 'Script Rule',
+            'object_types': ['dcim.site'],
+            'event_types': [OBJECT_CREATED],
+            'action_type': EventRuleActionChoices.SCRIPT,
+            'action_object_type': 'extras.script',
+            'action_object_id': self.script.pk,
+        }
+        # The script action is registered at startup, so unregister it as if scripts were disabled then
+        with patch.dict(registry['event_rule_actions']):
+            del registry['event_rule_actions'][EventRuleActionChoices.SCRIPT]
+            response = self.client.post(reverse('extras-api:eventrule-list'), data, format='json', **self.header)
+
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('action_type', response.data)
+        self.assertFalse(EventRule.objects.filter(name='Script Rule').exists())

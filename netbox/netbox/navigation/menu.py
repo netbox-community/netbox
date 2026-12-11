@@ -1,5 +1,6 @@
 from functools import cache
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from ndx.utils import is_enabled as ndx_enabled
@@ -399,10 +400,9 @@ NDX_MENU = Menu(
     ),
 )
 
-CUSTOMIZATION_MENU = Menu(
-    label=_('Customization'),
-    icon_class='mdi mdi-toolbox-outline',
-    groups=(
+
+def get_customization_menu_groups():
+    groups = [
         MenuGroup(
             label=_('Customization'),
             items=(
@@ -416,7 +416,9 @@ CUSTOMIZATION_MENU = Menu(
                 get_model_item('extras', 'imageattachment', _('Image Attachments'), actions=()),
             ),
         ),
-        MenuGroup(
+    ]
+    if settings.SCRIPTS_ENABLED:
+        groups.append(MenuGroup(
             label=_('Scripts'),
             items=(
                 MenuItem(
@@ -433,8 +435,14 @@ CUSTOMIZATION_MENU = Menu(
                     ),
                 ),
             ),
-        ),
-    ),
+        ))
+    return tuple(groups)
+
+
+CUSTOMIZATION_MENU = Menu(
+    label=_('Customization'),
+    icon_class='mdi mdi-toolbox-outline',
+    groups=get_customization_menu_groups(),
 )
 
 OPERATIONS_MENU = Menu(

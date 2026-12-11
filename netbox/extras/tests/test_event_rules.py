@@ -7,6 +7,7 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import django_rq
 import requests
+from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -2324,3 +2325,63 @@ class WebhookRestrictedRenderingTest(TestCase):
                 timestamp='2026-12-04T00:00:00+00:00',
                 request=request,
             )
+
+
+@override_settings(SCRIPTS_ENABLED=False)
+class ScriptActionDisabledTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        module = ScriptModule.objects.create(
+            file_root=ManagedFileRootPathChoices.SCRIPTS,
+            file_path='test_script.py',
+        )
+        cls.script = Script.objects.create(module=module, name='TestScript', is_executable=True)
+        cls.event_rule = EventRule.objects.create(
+            name='Script Rule',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.SCRIPT,
+            action_object_type=ObjectType.objects.get_for_model(Script),
+            action_object_id=cls.script.pk,
+        )
+        cls.event_rule.object_types.set([ObjectType.objects.get_for_model(Site)])
+
+    def setUp(self):
+        # The script action is registered at startup, so unregister it as if scripts were disabled then
+        patcher = patch.dict(registry['event_rule_actions'])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        del registry['event_rule_actions'][EventRuleActionChoices.SCRIPT]
+
+    def test_script_action_not_registered(self):
+        with (
+            patch.dict(registry['event_rule_actions'], clear=True),
+            patch('netbox.models.features.register_models'),
+        ):
+            apps.get_app_config('extras').ready()
+            self.assertIn(EventRuleActionChoices.WEBHOOK, registry['event_rule_actions'])
+            self.assertNotIn(EventRuleActionChoices.SCRIPT, registry['event_rule_actions'])
+
+    def test_clean_rejects_script_action(self):
+        event_rule = EventRule(
+            name='New Script Rule',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.SCRIPT,
+            action_object=self.script,
+        )
+        with self.assertRaises(ValidationError) as cm:
+            event_rule.full_clean()
+        self.assertIn('action_type', cm.exception.message_dict)
+
+    def test_script_action_is_skipped(self):
+        event = {'event_type': OBJECT_CREATED, 'data': {}, 'user': None}
+        with (
+            patch('extras.jobs.ScriptJob.enqueue') as enqueue,
+            patch.object(ScriptModule, 'get_module') as get_module,
+            self.assertLogs('netbox.events_processor', 'WARNING') as captured,
+        ):
+            process_event_rules([self.event_rule], ObjectType.objects.get_for_model(Site), event)
+
+        enqueue.assert_not_called()
+        get_module.assert_not_called()
+        self.assertIn('is not registered', captured.output[0])
