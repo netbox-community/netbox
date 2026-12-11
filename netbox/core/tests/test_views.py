@@ -163,6 +163,33 @@ class DataSourceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         datasource.refresh_from_db()
         self.assertFalse(datasource.enabled)
 
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_prohibited_local_path(self):
+        """A source whose local path isn't permitted can't be synced, but can be disabled."""
+        self.add_permissions('core.view_datasource', 'core.change_datasource', 'core.sync_datasource')
+        datasource = DataSource.objects.first()
+        sync_url = reverse('core:datasource_sync', kwargs={'pk': datasource.pk})
+
+        response = self.client.get(datasource.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, sync_url)
+
+        with patch('core.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(sync_url)
+        self.assertHttpStatus(response, 302)
+        sync_job.enqueue.assert_not_called()
+
+        edit_url = reverse('core:datasource_edit', kwargs={'pk': datasource.pk})
+        data = {'name': datasource.name, 'type': datasource.type, 'source_url': datasource.source_url}
+        response = self.client.post(edit_url, {**data, 'enabled': True})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'is not within a permitted directory')
+
+        response = self.client.post(edit_url, data)
+        self.assertHttpStatus(response, 302)
+        datasource.refresh_from_db()
+        self.assertFalse(datasource.enabled)
+
 
 class DataFileTestCase(
     ViewTestCases.GetObjectViewTestCase,

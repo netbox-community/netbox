@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import tempfile
 from contextlib import contextmanager
@@ -7,6 +8,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import gettext_lazy as _
 
@@ -48,9 +50,8 @@ class LocalBackend(DataBackend):
     @contextmanager
     def fetch(self):
         logger.debug("Data source type is local; skipping fetch")
-        local_path = urlparse(self.url).path  # Strip file:// scheme
 
-        yield local_path
+        yield self.get_local_path(self.url)
 
 
 @register_data_backend()
@@ -98,9 +99,80 @@ class GitBackend(DataBackend):
 
         return config
 
+    @classmethod
+    def get_local_path(cls, url):
+        # Classify the URL as dulwich does when cloning, but without touching the filesystem: file:// URLs and plain
+        # paths are local, while any other scheme and scp-style URLs (e.g. git@host:path) are remote
+        parsed = urlparse(url)
+        if parsed.scheme == 'file':
+            return parsed.path
+        if ':' in url:
+            return None
+        return url
+
+    def _check_local_repo_paths(self, repo_path):
+        """
+        Raise SyncError if a local repository reads git data from outside DATA_SOURCE_LOCAL_PATHS, e.g. via a .git
+        file, a common directory, alternates or a symbolic link within any of these.
+        """
+        from dulwich.errors import NotGitRepository
+        from dulwich.repo import Repo
+
+        from core.models.data import local_path_is_permitted, resolve_local_path_roots
+
+        try:
+            repo = Repo(repo_path)
+        except NotGitRepository:
+            # Leave e.g. a bundle file or a missing repository to the clone
+            return
+        with repo:
+            paths = [repo.controldir(), repo.commondir()]
+            stores = [repo.object_store]
+            seen = set()
+            while stores:
+                store = stores.pop()
+                if (store_path := os.path.realpath(store.path)) in seen:
+                    continue
+                seen.add(store_path)
+                paths.append(store_path)
+                stores.extend(store.alternates)
+
+        roots = resolve_local_path_roots()
+
+        def check(path):
+            if not local_path_is_permitted(path, roots):
+                raise SyncError(
+                    _("Repository data at {path} is not within a permitted directory.").format(path=path)
+                )
+
+        def walk_error(e):
+            # Fail closed on a directory which can't be listed, since git can still open objects within it by name
+            if not isinstance(e, FileNotFoundError):
+                raise SyncError(
+                    _("Unable to check repository data at {path}: {error}").format(path=e.filename, error=e.strerror)
+                )
+
+        # Check each directory and every symbolic link within it, descending into linked directories once each
+        pending = [os.path.realpath(path) for path in paths]
+        walked = set()
+        while pending:
+            if (top := pending.pop()) in walked:
+                continue
+            walked.add(top)
+            check(top)
+            for dirpath, dirnames, filenames in os.walk(top, onerror=walk_error):
+                for name in dirnames + filenames:
+                    if os.path.islink(path := os.path.join(dirpath, name)):
+                        check(path)
+                        if os.path.isdir(path):
+                            pending.append(os.path.realpath(path))
+
     @contextmanager
     def fetch(self):
         from dulwich import porcelain
+
+        if settings.DATA_SOURCE_LOCAL_PATHS is not None and (repo_path := self.get_local_path(self.url)) is not None:
+            self._check_local_repo_paths(repo_path)
 
         local_path = tempfile.TemporaryDirectory()
 

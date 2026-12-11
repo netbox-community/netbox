@@ -140,6 +140,14 @@ class DataSourceSyncView(GetReturnURLMixin, BaseObjectView):
                 )
             )
             return redirect(self.get_return_url(request, datasource))
+        if not datasource.local_path_allowed:
+            messages.error(
+                request,
+                _("Cannot sync {datasource}; its local path is not within a permitted directory.").format(
+                    datasource=datasource
+                )
+            )
+            return redirect(self.get_return_url(request, datasource))
 
         # Enqueue the sync job
         job = SyncDataSourceJob.enqueue(instance=datasource, user=request.user)

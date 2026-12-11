@@ -3,6 +3,7 @@ import logging
 import os
 import re
 from fnmatch import fnmatchcase
+from pathlib import Path
 from urllib.parse import urlparse
 
 import yaml
@@ -23,7 +24,7 @@ from utilities.fields import RestrictedGenericForeignKey
 from utilities.querysets import RestrictedQuerySet
 
 from ..choices import *
-from ..exceptions import SyncError
+from ..exceptions import LocalPathNotPermitted, SyncError
 
 __all__ = (
     'AutoSyncRecord',
@@ -32,6 +33,26 @@ __all__ = (
 )
 
 logger = logging.getLogger('netbox.core.data')
+
+
+def resolve_local_path_roots():
+    """
+    Return the directories listed in DATA_SOURCE_LOCAL_PATHS with any symbolic links resolved.
+    """
+    return [os.path.realpath(root) for root in settings.DATA_SOURCE_LOCAL_PATHS]
+
+
+def local_path_is_permitted(path, roots=None):
+    """
+    Return True if the local path resolves to a location under a root listed in DATA_SOURCE_LOCAL_PATHS (if set).
+    Pass the roots from resolve_local_path_roots() when checking many paths.
+    """
+    if settings.DATA_SOURCE_LOCAL_PATHS is None:
+        return True
+    if roots is None:
+        roots = resolve_local_path_roots()
+    path = Path(os.path.realpath(path))
+    return any(path.is_relative_to(root) for root in roots)
 
 
 class DataSource(JobsMixin, PrimaryModel):
@@ -157,8 +178,12 @@ class DataSource(JobsMixin, PrimaryModel):
         return data_backend_is_allowed(self.type)
 
     @property
+    def local_path_allowed(self):
+        return self._get_prohibited_local_path() is None
+
+    @property
     def ready_for_sync(self):
-        return self.enabled and self.backend_allowed and self.status not in (
+        return self.enabled and self.backend_allowed and self.local_path_allowed and self.status not in (
             DataSourceStatusChoices.QUEUED,
             DataSourceStatusChoices.SYNCING
         )
@@ -184,6 +209,30 @@ class DataSource(JobsMixin, PrimaryModel):
                     scheme='file://'
                 )
             })
+
+        # Ensure that any local path falls under a permitted root, unless the source is disabled (so that an existing
+        # source whose path is no longer permitted can still be disabled)
+        if self.enabled and (source_path := self._get_prohibited_local_path()) is not None:
+            raise ValidationError({
+                'source_url': _(
+                    "Local path {path} is not within a permitted directory. Change the path or disable this source."
+                ).format(path=source_path)
+            })
+
+    def _get_prohibited_local_path(self):
+        """
+        Return the local path from which this source reads if it's outside DATA_SOURCE_LOCAL_PATHS, otherwise None.
+        """
+        if settings.DATA_SOURCE_LOCAL_PATHS is None or not self.source_url or not self.backend_class:
+            return None
+        try:
+            source_path = self.backend_class.get_local_path(self.source_url)
+        except ValueError:
+            # Leave invalid URLs to other validation (syncing re-checks the path and fails)
+            return None
+        if source_path is not None and not local_path_is_permitted(source_path):
+            return source_path
+        return None
 
     def _type_changed(self):
         if self._state.adding:
@@ -242,6 +291,15 @@ class DataSource(JobsMixin, PrimaryModel):
         if self.status == DataSourceStatusChoices.SYNCING:
             raise SyncError(_("Cannot initiate sync; syncing already in progress."))
 
+        # Refuse to read from a local path which isn't permitted (e.g. if DATA_SOURCE_LOCAL_PATHS has changed)
+        if settings.DATA_SOURCE_LOCAL_PATHS is not None:
+            try:
+                source_path = self.backend_class.get_local_path(self.source_url)
+            except ValueError as e:
+                raise SyncError(_("Invalid source URL: {error}").format(error=e))
+            if source_path is not None and not local_path_is_permitted(source_path):
+                raise SyncError(_("Local path {path} is not within a permitted directory.").format(path=source_path))
+
         # Emit the pre_sync signal
         pre_sync.send(sender=self.__class__, instance=self)
 
@@ -270,6 +328,11 @@ class DataSource(JobsMixin, PrimaryModel):
             known_paths = {df.path for df in data_files}
             logger.debug(f'Starting with {len(known_paths)} known files')
 
+            # Files read in place must resolve under a permitted root, so symlinks can't point elsewhere
+            permitted_roots = None
+            if backend.is_local and settings.DATA_SOURCE_LOCAL_PATHS is not None:
+                permitted_roots = resolve_local_path_roots()
+
             # Check for any updated/deleted files
             follow_symlinks = settings.DATA_SOURCE_FOLLOW_SYMLINKS
             updated_files = []
@@ -282,10 +345,15 @@ class DataSource(JobsMixin, PrimaryModel):
                     continue
 
                 try:
-                    if datafile.refresh_from_disk(source_root=local_path):
+                    if datafile.refresh_from_disk(source_root=local_path, permitted_roots=permitted_roots):
                         updated_files.append(datafile)
                 except FileNotFoundError:
                     # File no longer exists
+                    deleted_file_ids.append(datafile.pk)
+                    continue
+                except LocalPathNotPermitted:
+                    # Treat a file which now resolves outside the permitted roots as removed
+                    logger.warning(f'Removing {datafile.path}: it resolves outside the permitted local paths')
                     deleted_file_ids.append(datafile.pk)
                     continue
 
@@ -304,11 +372,19 @@ class DataSource(JobsMixin, PrimaryModel):
 
             # Bulk create new files
             new_datafiles = []
+            skipped_count = 0
             for path in new_paths:
                 datafile = DataFile(source=self, path=path)
-                datafile.refresh_from_disk(source_root=local_path)
+                try:
+                    datafile.refresh_from_disk(source_root=local_path, permitted_roots=permitted_roots)
+                except LocalPathNotPermitted:
+                    logger.debug(f'Skipping {path}: it resolves outside the permitted local paths')
+                    skipped_count += 1
+                    continue
                 datafile.full_clean()
                 new_datafiles.append(datafile)
+            if skipped_count:
+                logger.info(f'Skipped {skipped_count} files which resolve outside the permitted local paths')
             created_count = len(DataFile.objects.using(using).bulk_create(new_datafiles, batch_size=100))
             logger.debug(f"Created {created_count} data files")
 
@@ -481,22 +557,30 @@ class DataFile(models.Model):
             return None
         return yaml.safe_load(data)
 
-    def refresh_from_disk(self, source_root):
+    def refresh_from_disk(self, source_root, permitted_roots=None):
         """
         Update instance attributes from the file on disk. Returns True if any attribute
-        has changed.
+        has changed. If permitted_roots is given, raises LocalPathNotPermitted unless the
+        file resolves under one of them.
         """
         file_path = os.path.join(source_root, self.path)
+        if permitted_roots is not None:
+            resolved_path = os.path.realpath(file_path)
+            if not local_path_is_permitted(resolved_path, permitted_roots):
+                raise LocalPathNotPermitted(file_path)
         with open(file_path, 'rb') as f:
-            file_hash = hashlib.sha256(f.read()).hexdigest()
+            # Compare the open file with the checked path, so that a file swapped for a symlink isn't read
+            if permitted_roots is not None and not os.path.samestat(os.fstat(f.fileno()), os.stat(resolved_path)):
+                raise LocalPathNotPermitted(file_path)
+            data = f.read()
+        file_hash = hashlib.sha256(data).hexdigest()
 
         # Update instance file attributes & data
         if is_modified := file_hash != self.hash:
             self.last_updated = timezone.now()
-            self.size = os.path.getsize(file_path)
+            self.size = len(data)
             self.hash = file_hash
-            with open(file_path, 'rb') as f:
-                self.data = f.read()
+            self.data = data
 
         return is_modified
 

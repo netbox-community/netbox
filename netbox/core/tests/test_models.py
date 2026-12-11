@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.models.signals import pre_save
@@ -28,8 +28,9 @@ from core.choices import (
 )
 from core.data_backends import LocalBackend
 from core.events import JOB_COMPLETED, JOB_FAILED
-from core.exceptions import SyncError
+from core.exceptions import LocalPathNotPermitted, SyncError
 from core.models import AutoSyncRecord, DataFile, DataSource, Job, ObjectType
+from core.models.data import resolve_local_path_roots
 from core.signals import post_sync
 from dcim.models import Device, Location, Site
 from extras.models import ConfigTemplate, Notification, Script
@@ -492,6 +493,184 @@ class DataSourceTestCase(TestCase):
             self.datasource.sync()
         self.assert_files_unchanged()
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.COMPLETED)
+
+
+class DataSourceLocalPathsTestCase(TestCase):
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.base = Path(temp_dir.name)
+        self.permitted = self.base / 'permitted'
+        self.root = self.permitted / 'source'
+        self.root.mkdir(parents=True)
+        (self.root / 'a.txt').write_text('a\n')
+        self.outside = self.base / 'outside'
+        self.outside.mkdir()
+        (self.outside / 'secret.txt').write_text('secret\n')
+
+    def test_clean_unrestricted_by_default(self):
+        DataSource(name='Source', type='local', source_url=str(self.outside)).full_clean()
+
+    def test_clean_permitted_path(self):
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            DataSource(name='Source', type='local', source_url=self.root.as_uri()).full_clean()
+
+    def test_clean_prohibited_paths(self):
+        urls = (
+            str(self.outside),
+            f'{self.permitted}/../outside',
+            str(self.base / 'permitted_other'),
+        )
+        (self.root / 'link').symlink_to(self.outside, target_is_directory=True)
+        urls += (str(self.root / 'link'),)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            for url in urls:
+                with self.subTest(url=url), self.assertRaises(ValidationError):
+                    DataSource(name='Source', type='local', source_url=url).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_empty_list_prohibits_all_local_paths(self):
+        with self.assertRaises(ValidationError):
+            DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_git_backend(self):
+        with self.assertRaises(ValidationError):
+            DataSource(name='Source', type='git', source_url=self.root.as_uri()).full_clean()
+        DataSource(name='Source', type='git', source_url='git@github.com:owner/repo.git').full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_path_check_does_not_initialize_backend(self):
+        """The path is checked without initializing the backend, so its configuration and parameters don't matter."""
+        with patch.object(LocalBackend, 'init_config', side_effect=ImproperlyConfigured) as init_config:
+            datasource = DataSource(name='Source', type='local', source_url=str(self.root), parameters=['invalid'])
+            self.assertFalse(datasource.ready_for_sync)
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+        init_config.assert_not_called()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_invalid_url(self):
+        """Path validation is skipped for an invalid URL (syncing fails instead), but other errors propagate."""
+        DataSource(name='Source', type='git', source_url='https://[invalid/repo.git').full_clean()
+        with patch.object(LocalBackend, 'get_local_path', side_effect=ImportError):
+            with self.assertRaises(ImportError):
+                DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_invalid_fields(self):
+        """The path check is skipped for a missing URL."""
+        with self.assertRaises(ValidationError) as cm:
+            DataSource(name='Source', type='git', source_url='').full_clean()
+        self.assertEqual(list(cm.exception.message_dict), ['source_url'])
+        self.assertNotIn('permitted', str(cm.exception))
+
+    def test_clean_disabled_source_with_prohibited_path(self):
+        """A data source whose path isn't permitted can be saved only while disabled."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.outside))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            self.assertFalse(datasource.local_path_allowed)
+            self.assertFalse(datasource.ready_for_sync)
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+
+            datasource.enabled = False
+            datasource.full_clean()
+            datasource.save()
+
+            datasource.enabled = True
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+
+    def test_sync_prohibited_path(self):
+        """An existing data source whose path is no longer permitted fails to sync."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.outside)]):
+            with self.assertRaises(SyncError):
+                datasource.sync()
+
+        datasource.refresh_from_db()
+        self.assertEqual(datasource.status, DataSourceStatusChoices.NEW)
+        self.assertFalse(datasource.datafiles.exists())
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_sync_invalid_url(self):
+        """An invalid source URL fails the sync with a SyncError."""
+        datasource = DataSource.objects.create(name='Source', type='git', source_url='https://[invalid/repo.git')
+
+        with self.assertRaisesMessage(SyncError, 'Invalid source URL'):
+            datasource.sync()
+
+    def test_sync_symlinks(self):
+        """Symlinks are followed only to files within a permitted directory."""
+        (self.permitted / 'shared.txt').write_text('shared\n')
+        (self.root / 'shared.txt').symlink_to(self.permitted / 'shared.txt')
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertLogs('netbox.core.data', level='DEBUG') as logs:
+                datasource.sync()
+
+        self.assertEqual(
+            dict(datasource.datafiles.values_list('path', 'data')),
+            {'a.txt': b'a\n', 'shared.txt': b'shared\n'},
+        )
+        self.assertIn('DEBUG:netbox.core.data:Skipping secret.txt', '\n'.join(logs.output))
+        self.assertIn('INFO:netbox.core.data:Skipped 1 files', '\n'.join(logs.output))
+
+    def test_sync_skips_unreadable_outside_file(self):
+        """A symlink to an outside file is skipped without opening it, so an unreadable target doesn't fail the sync."""
+        (self.outside / 'secret.txt').chmod(0)
+        self.addCleanup((self.outside / 'secret.txt').chmod, 0o600)
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with patch('core.models.data.open', wraps=open, create=True) as mock_open:
+                datasource.sync()
+
+        self.assertEqual(list(datasource.datafiles.values_list('path', flat=True)), ['a.txt'])
+        self.assertNotIn(str(self.root / 'secret.txt'), [call.args[0] for call in mock_open.call_args_list])
+
+    def test_sync_removes_prohibited_symlink(self):
+        """A synced file which is replaced by a symlink to a prohibited location is removed."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+        datasource.sync()
+        (self.root / 'a.txt').unlink()
+        (self.root / 'a.txt').symlink_to(self.outside / 'secret.txt')
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertLogs('netbox.core.data', level='WARNING') as logs:
+                datasource.sync()
+
+        self.assertFalse(datasource.datafiles.exists())
+        self.assertIn('Removing a.txt', logs.output[0])
+
+    def test_refresh_from_disk_swapped_file(self):
+        """A file which no longer matches its checked path when opened (e.g. swapped for a symlink) isn't read."""
+        (self.root / 'b.txt').write_text('b\n')
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datafile = DataFile(path='secret.txt')
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            roots = resolve_local_path_roots()
+            # Resolve to a permitted file other than the one opened, as if the symlink were swapped back after opening
+            with patch('os.path.realpath', return_value=str(self.root / 'b.txt')):
+                with self.assertRaises(LocalPathNotPermitted):
+                    datafile.refresh_from_disk(source_root=str(self.root), permitted_roots=roots)
+        self.assertFalse(datafile.data)
+
+    def test_sync_unrestricted_by_default(self):
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        datasource.sync()
+
+        self.assertEqual(datasource.datafiles.get(path='secret.txt').data, b'secret\n')
 
 
 class ObjectTypeTestCase(TestCase):

@@ -36,7 +36,7 @@ class SyncDataSourceJob(JobRunner):
         job = super().enqueue(*args, **kwargs)
 
         # Update the DataSource's synchronization status to queued
-        if (datasource := job.object) and datasource.backend_allowed:
+        if (datasource := job.object) and datasource.backend_allowed and datasource.local_path_allowed:
             datasource.status = DataSourceStatusChoices.QUEUED
             DataSource.objects.filter(pk=datasource.pk).update(status=datasource.status)
 
@@ -46,11 +46,14 @@ class SyncDataSourceJob(JobRunner):
         datasource = DataSource.objects.get(pk=self.job.object_id)
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
 
-        # Skip (rather than fail) syncs while the backend is disallowed, clearing any queued status set before then
-        if not datasource.backend_allowed:
-            self.logger.warning(
-                f"Skipping sync of data source {datasource}; the {datasource.type} backend is not enabled"
-            )
+        # Skip (rather than fail) syncs while the backend or local path is disallowed, clearing any queued status set
+        # before then
+        if not datasource.backend_allowed or not datasource.local_path_allowed:
+            if not datasource.backend_allowed:
+                reason = f"the {datasource.type} backend is not enabled"
+            else:
+                reason = "its local path is not within a permitted directory"
+            self.logger.warning(f"Skipping sync of data source {datasource}; {reason}")
             if datasource.status == DataSourceStatusChoices.QUEUED:
                 status = DataSourceStatusChoices.COMPLETED if datasource.last_synced else DataSourceStatusChoices.NEW
                 DataSource.objects.filter(pk=datasource.pk, status=DataSourceStatusChoices.QUEUED).update(

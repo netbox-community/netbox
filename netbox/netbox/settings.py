@@ -26,6 +26,7 @@ from netbox.settings_utils import (
     parse_job_timeout,
     resolve_install_paths,
     secret_key_hint,
+    validate_absolute_paths,
     validate_permissions_policy,
     validate_template_rendering,
     validate_webhook_default_timeout,
@@ -117,6 +118,11 @@ CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = param('CSRF_COOKIE_SECURE', False, types=bool)
 CSRF_TRUSTED_ORIGINS = param('CSRF_TRUSTED_ORIGINS', [], types=(list, tuple))
 DATA_SOURCE_FOLLOW_SYMLINKS = param('DATA_SOURCE_FOLLOW_SYMLINKS', True, types=bool)
+DATA_SOURCE_LOCAL_PATHS = param(
+    'DATA_SOURCE_LOCAL_PATHS', None, types=(list, tuple), allow_none=True, validators=[validate_absolute_paths]
+)
+if DATA_SOURCE_LOCAL_PATHS is not None:
+    DATA_SOURCE_LOCAL_PATHS = [os.fspath(path) for path in DATA_SOURCE_LOCAL_PATHS]
 DATA_UPLOAD_MAX_MEMORY_SIZE = param('DATA_UPLOAD_MAX_MEMORY_SIZE', 2621440, types=int, allow_none=True)
 DATABASE = param('DATABASE', None, types=dict, allow_none=True)  # Legacy DB definition
 DATABASE_ROUTERS = param('DATABASE_ROUTERS', [], types=(list, tuple))
