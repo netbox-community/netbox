@@ -33,6 +33,16 @@ __all__ = (
     'validate_webhook_default_timeout',
 )
 
+# The module name starts with a digit, so it can't be imported with an import statement.
+SOCIAL_AUTH_BACKFILL_MIGRATION = importlib.import_module('social_django.migrations.0020_backfill_id_keys')
+
+# social-auth-core 5.2.0 backend flags which switched the uid claim when ID_KEY was not set. Bitbucket's
+# USERNAME_AS_ID is left out: 7.x still looks those rows up under its default ID key.
+SOCIAL_AUTH_UID_FLAGS = (
+    (('google-oauth2', 'google-onetap', 'google-openidconnect'), 'USE_UNIQUE_USER_ID', 'sub'),
+    (('qiita',), 'IDENTIFIED_BY_PERMANENT_ID', 'permanent_id'),
+)
+
 
 class InstallPaths(NamedTuple):
     """Filesystem layout resolved from the install mode (wheel vs. source checkout)."""
@@ -114,10 +124,10 @@ def parse_job_timeout(value):
 def social_auth_old_id_keys(configuration):
     """Return the SOCIAL_AUTH_OLD_ID_KEYS value for social-auth-app-django's id_key backfill migration.
 
-    Under social-auth-core 5.2.0, the Google backends stored `sub` as each user's uid when USE_UNIQUE_USER_ID was
-    set and ID_KEY was not, but the migration assumes email. Each setting is resolved as social-auth-core does: the
-    backend's own setting, else the global one. Configured entries take precedence. A configured value which is not
-    a dict is returned untouched, for the migration to reject.
+    The migration tags existing associations with each provider's default ID key, but under social-auth-core 5.2.0 a
+    configured ID_KEY, or one of a few backend flags when ID_KEY was not set, changed which claim was stored as the
+    uid. Each setting is resolved as social-auth-core does: the backend's own setting, else the global one. Configured
+    entries take precedence. A configured value which is not a dict is returned untouched, for the migration to reject.
     """
     configured = getattr(configuration, 'SOCIAL_AUTH_OLD_ID_KEYS', {})
     if not isinstance(configured, dict):
@@ -128,9 +138,13 @@ def social_auth_old_id_keys(configuration):
         return getattr(configuration, f"SOCIAL_AUTH_{backend.upper().replace('-', '_')}_{name}", default)
 
     derived = {}
-    for backend in ('google-oauth2', 'google-onetap', 'google-openidconnect'):
-        if backend_setting(backend, 'USE_UNIQUE_USER_ID') and not backend_setting(backend, 'ID_KEY'):
-            derived[backend] = 'sub'
+    for backend in SOCIAL_AUTH_BACKFILL_MIGRATION.OLD_ID_KEYS:
+        if id_key := backend_setting(backend, 'ID_KEY'):
+            derived[backend] = id_key
+    for backends, flag, id_key in SOCIAL_AUTH_UID_FLAGS:
+        for backend in backends:
+            if backend_setting(backend, flag) and not backend_setting(backend, 'ID_KEY'):
+                derived[backend] = id_key
     return {**derived, **configured}
 
 

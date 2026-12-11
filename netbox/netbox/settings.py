@@ -809,8 +809,8 @@ for name in dir(configuration):
     if name.startswith('SOCIAL_AUTH_'):
         globals()[name] = getattr(configuration, name)
 
-# SOCIAL_AUTH_OLD_ID_KEYS tells social-auth-app-django's id_key backfill migration which Google associations were
-# created with USE_UNIQUE_USER_ID (#23661). Can be removed once that need has passed.
+# SOCIAL_AUTH_OLD_ID_KEYS tells social-auth-app-django's id_key backfill migration which associations were created
+# under a configured ID_KEY or uid flag (#23661). Can be removed once that need has passed.
 SOCIAL_AUTH_OLD_ID_KEYS = social_auth_old_id_keys(configuration)
 
 # Warn if a custom pipeline omits the step which enforces allowlists
