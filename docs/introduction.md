@@ -79,5 +79,7 @@ NetBox is built on the [Django](https://djangoproject.com/) Python framework and
 | HTTP service       | nginx or Apache   |
 | WSGI service       | uWSGI             |
 | Application        | Django/Python     |
-| Database           | PostgreSQL 15+    |
+| Database           | PostgreSQL 15+ [^1] |
 | Task queuing       | Redis/django-rq   |
+
+[^1]: Support for PostgreSQL 15 is deprecated and will be removed in NetBox v5.0. PostgreSQL 16 or later will be required.
