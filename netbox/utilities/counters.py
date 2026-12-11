@@ -51,6 +51,7 @@ def _get_scoped_deltas(buffer, alias):
     """
     connection = transaction.get_connection(alias)
     # Savepoint IDs are never reused within a transaction, so a scope which has been rolled back is never matched
+    # Note: savepoint_ids is an undocumented Django internal and may change between releases
     scope = tuple(connection.savepoint_ids)
     if scope not in buffer:
         buffer[scope] = _SavepointDeltas(buffer)
@@ -64,6 +65,7 @@ def _get_live_scopes(buffer, alias):
     savepoint which has since been rolled back are no longer registered, and so are excluded.
     """
     connection = transaction.get_connection(alias)
+    # Note: run_on_commit and its entry layout are undocumented Django internals and may change between releases
     return [
         entry[1] for entry in connection.run_on_commit
         if isinstance(entry[1], _SavepointDeltas) and entry[1].buffer is buffer
@@ -87,6 +89,7 @@ def _pop_buffered_deltas(buffer, alias):
     """
     deltas = _sum_buffered_deltas(buffer, alias)
     connection = transaction.get_connection(alias)
+    # Note: this rewrites run_on_commit, an undocumented Django internal which may change between releases
     connection.run_on_commit = [
         entry for entry in connection.run_on_commit
         if not (isinstance(entry[1], _SavepointDeltas) and entry[1].buffer is buffer)
@@ -129,6 +132,7 @@ def buffer_counter_updates(using=None):
     of its items, as an unbuffered batch does.
     """
     alias = using or DEFAULT_DB_ALIAS
+    # Note: in_atomic_block is an undocumented Django internal
     if not transaction.get_connection(alias).in_atomic_block:
         # There is no transaction to defer the updates to the end of
         yield
@@ -148,6 +152,7 @@ def buffer_counter_updates(using=None):
     if stack:
         return
     deltas = _pop_buffered_deltas(buffer, alias)
+    # Note: needs_rollback is a Django internal; transaction.get_rollback() is the public equivalent
     if not transaction.get_connection(alias).needs_rollback:
         _flush_counter_updates(deltas, alias)
 
@@ -158,6 +163,7 @@ def flush_counter_updates(using=None):
     Has no effect outside a buffer_counter_updates() block.
     """
     alias = using or DEFAULT_DB_ALIAS
+    # Note: needs_rollback is a Django internal; transaction.get_rollback() is the public equivalent
     if not (stack := _get_buffer_stack(alias)) or transaction.get_connection(alias).needs_rollback:
         return
     buffer = stack[0]
