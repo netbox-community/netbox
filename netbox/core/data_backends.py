@@ -145,6 +145,13 @@ class GitBackend(DataBackend):
                     _("Repository data at {path} is not within a permitted directory.").format(path=path)
                 )
 
+        def walk_error(e):
+            # Fail closed on a directory which can't be listed, since git can still open objects within it by name
+            if not isinstance(e, FileNotFoundError):
+                raise SyncError(
+                    _("Unable to check repository data at {path}: {error}").format(path=e.filename, error=e.strerror)
+                )
+
         # Check each directory and every symbolic link within it, descending into linked directories once each
         pending = [os.path.realpath(path) for path in paths]
         walked = set()
@@ -153,7 +160,7 @@ class GitBackend(DataBackend):
                 continue
             walked.add(top)
             check(top)
-            for dirpath, dirnames, filenames in os.walk(top):
+            for dirpath, dirnames, filenames in os.walk(top, onerror=walk_error):
                 for name in dirnames + filenames:
                     if os.path.islink(path := os.path.join(dirpath, name)):
                         check(path)

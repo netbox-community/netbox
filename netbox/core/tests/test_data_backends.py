@@ -1,3 +1,4 @@
+import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -281,6 +282,22 @@ class GitBackendLocalRepoTestCase(TestCase):
         # A symlink out of the linked directory is caught
         (shared / 'escape').symlink_to(self.outside, target_is_directory=True)
         self.assert_repo_prohibited(self.permitted / 'repo')
+
+    @skipIf(os.geteuid() == 0, "directory permissions don't apply to root")
+    def test_unlistable_directory(self):
+        """A directory which can't be listed fails the check, as git can still open objects within it by name."""
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        object_dir = self.permitted / 'repo' / '.git' / 'objects' / 'ab'
+        object_dir.mkdir()
+        (object_dir / 'cdef').symlink_to(self.outside)
+        object_dir.chmod(0o300)
+        self.addCleanup(object_dir.chmod, 0o700)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertRaisesMessage(SyncError, 'Unable to check repository data'):
+                with GitBackend(str(self.permitted / 'repo')).fetch():
+                    pass
 
     def test_not_a_repository(self):
         """Paths which aren't repositories are left to the clone."""
