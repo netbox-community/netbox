@@ -9,7 +9,7 @@ from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
-from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, restricted_display
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -118,6 +118,15 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
         return IPAddressFamilyType(value=self.family, label=f'IPv{self.family}')
 
 
+def _fhrp_group_display_targets(group):
+    """
+    Return the related objects in an FHRP group's display value: its first IP address.
+    """
+    if (pk := group.ip_addresses.values_list('pk', flat=True).first()) is not None:
+        return [(models.IPAddress, pk)]
+    return []
+
+
 @register_type(
     models.FHRPGroup,
     fields='__all__',
@@ -125,6 +134,7 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
     pagination=True
 )
 class FHRPGroupType(IPAddressesMixin, PrimaryObjectType):
+    display = restricted_display(models.FHRPGroup, _fhrp_group_display_targets)
     fhrpgroupassignment_set: list[Annotated["FHRPGroupAssignmentType", strawberry.lazy('ipam.graphql.types')]]
 
 
@@ -144,6 +154,7 @@ _fhrp_group_interface_resolver = RestrictedGFKResolver(
     pagination=True
 )
 class FHRPGroupAssignmentType(BaseObjectType):
+    display = restricted_display(models.FHRPGroupAssignment, 'interface', 'group')
     group: Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')]
 
     @strawberry_django.field(
@@ -455,6 +466,7 @@ class VLANTranslationPolicyType(PrimaryObjectType):
     pagination=True
 )
 class VLANTranslationRuleType(NetBoxObjectType):
+    display = restricted_display(models.VLANTranslationRule, 'policy')
     policy: Annotated[
         "VLANTranslationPolicyType",
         strawberry.lazy('ipam.graphql.types')

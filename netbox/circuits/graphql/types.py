@@ -8,7 +8,7 @@ from circuits import models
 from dcim.graphql.mixins import CabledObjectMixin
 from dcim.models import Location, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin, CustomFieldsMixin, TagsMixin
-from netbox.graphql.optimization import RestrictedGFKResolver
+from netbox.graphql.optimization import RestrictedGFKResolver, restricted_display
 from netbox.graphql.types import BaseObjectType, ObjectType, OrganizationalObjectType, PrimaryObjectType, register_type
 from tenancy.graphql.types import TenantType
 
@@ -87,6 +87,7 @@ _circuit_termination_resolver = RestrictedGFKResolver(
     pagination=True
 )
 class CircuitTerminationType(CustomFieldsMixin, TagsMixin, CabledObjectMixin, ObjectType):
+    display = restricted_display(models.CircuitTermination, 'circuit')
     circuit: Annotated['CircuitType', strawberry.lazy('circuits.graphql.types')]
 
     @strawberry_django.field(
@@ -158,6 +159,7 @@ _circuit_group_member_resolver = RestrictedGFKResolver(
     pagination=True
 )
 class CircuitGroupAssignmentType(CustomFieldsMixin, TagsMixin, BaseObjectType):
+    display = restricted_display(models.CircuitGroupAssignment, 'group')
     group: Annotated['CircuitGroupType', strawberry.lazy('circuits.graphql.types')]
 
     @strawberry_django.field(
@@ -191,6 +193,7 @@ class VirtualCircuitTypeType(OrganizationalObjectType):
     pagination=True
 )
 class VirtualCircuitTerminationType(CustomFieldsMixin, TagsMixin, ObjectType):
+    display = restricted_display(models.VirtualCircuitTermination, 'virtual_circuit')
     virtual_circuit: Annotated[
         "VirtualCircuitType",
         strawberry.lazy('circuits.graphql.types')
