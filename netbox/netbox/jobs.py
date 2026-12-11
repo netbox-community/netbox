@@ -339,6 +339,7 @@ class JobRunner(ABC):
         Like `enqueue()`, this method adds a new `Job` to the job queue. However, if there's already a job of this
         class scheduled for `instance`, the existing job will be updated if necessary. This ensures that a particular
         schedule is only set up once at any given time, i.e. multiple calls to this method are idempotent.
+        When an existing job is reused, `job_data` is ignored.
 
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.

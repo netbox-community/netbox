@@ -85,7 +85,7 @@ The date and time at which the job expires, calculated from its completion time 
 
 ### Data
 
-Any data associated with the execution of the job, such as log output.
+Any data associated with the job, such as [initial data](../../plugins/development/background-jobs.md#initial-job-data) supplied when it is enqueued, or log output recorded during its execution.
 
 ### Parent
 
