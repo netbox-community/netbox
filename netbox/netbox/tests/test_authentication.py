@@ -4,6 +4,7 @@ import re
 import sys
 from types import ModuleType
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 from django.contrib.messages.storage.fallback import FallbackStorage
@@ -15,7 +16,7 @@ from django.urls import reverse
 from django.utils.timezone import now
 from rest_framework.test import APIClient
 from social_core.backends.base import BaseAuth
-from social_core.exceptions import AuthFailed
+from social_core.exceptions import AuthResponseError
 from social_django.models import UserSocialAuth
 
 from account.views import LoginView
@@ -1260,8 +1261,9 @@ class SocialAuthBeginViewTestCase(DjangoTestCase):
         """
         response = self.client.post(self.url, headers={'accept': 'application/json'})
 
-        state = self.client.session['google-oauth2_state']
-        self.assertIn(f'state={state}', response.json()['url'])
+        state = parse_qs(urlsplit(response.json()['url']).query)['state'][0]
+        transaction = self.client.session[f'google-oauth2_oauth2_state_{state}']
+        self.assertEqual(transaction['state'], state)
 
     @override_settings(AUTHENTICATION_BACKENDS=SSO_BACKENDS)
     def test_next_recorded_in_session(self):
@@ -1389,7 +1391,7 @@ class SocialAuthExceptionMiddlewareTestCase(SimpleTestCase):
         The raw exception text should never be surfaced to the user.
         """
         request = self._make_request()
-        exception = AuthFailed(self.FakeBackend(), 'raw internal SAML detail')
+        exception = AuthResponseError(self.FakeBackend(), 'raw internal SAML detail')
         self.assertEqual(self.middleware.get_message(request, exception), self.GENERIC_MESSAGE)
 
     def test_redirect_on_failure(self):
@@ -1397,7 +1399,7 @@ class SocialAuthExceptionMiddlewareTestCase(SimpleTestCase):
         A SocialAuthBaseException should redirect to the login page with the generic message set.
         """
         request = self._make_request()
-        exception = AuthFailed(self.FakeBackend(), 'raw internal SAML detail')
+        exception = AuthResponseError(self.FakeBackend(), 'raw internal SAML detail')
         response = self.middleware.process_exception(request, exception)
 
         self.assertEqual(response.status_code, 302)
@@ -1473,3 +1475,51 @@ class SocialAuthAllowlistTestCase(DjangoTestCase):
 
         self.assertIn('_auth_user_id', self.client.session)
         self.assertTrue(User.objects.filter(username='alice').exists())
+
+
+class FullNameTestBackend(BaseAuth):
+    """
+    Stands in for an identity provider which supplies a user's full name but not its components.
+    """
+    name = 'fullname-test'
+    ID_KEY = 'email'
+
+    def auth_complete(self, *args, **kwargs):
+        kwargs.update(response={'email': self.data['email'], 'name': self.data['name']}, backend=self)
+        return self.strategy.authenticate(*args, **kwargs)
+
+    def get_user_details(self, response):
+        return {
+            'username': response['email'].split('@')[0],
+            'email': response['email'],
+            'fullname': response['name'],
+        }
+
+
+@override_settings(
+    AUTHENTICATION_BACKENDS=[
+        'netbox.tests.test_authentication.FullNameTestBackend',
+        'netbox.authentication.ObjectPermissionBackend',
+    ],
+)
+class SocialAuthNamesTestCase(DjangoTestCase):
+    """
+    social-auth-core 6.0 moved name derivation out of the backends and into the social_names
+    pipeline step, which the default pipeline must therefore include (#23661).
+    """
+
+    def setUp(self):
+        # load_backends() caches the discovered backends in a module-level dict, so isolate the
+        # backend overridden above from the remainder of the test suite.
+        cache_patcher = patch.dict('social_core.backends.utils.BACKENDSCACHE', {}, clear=True)
+        cache_patcher.start()
+        self.addCleanup(cache_patcher.stop)
+
+        self.url = reverse('social:complete', args=['fullname-test'])
+
+    def test_first_and_last_name_derived_from_full_name(self):
+        self.client.get(self.url, {'email': 'alice@example.com', 'name': 'Alice Liddell'})
+
+        user = User.objects.get(username='alice')
+        self.assertEqual(user.first_name, 'Alice')
+        self.assertEqual(user.last_name, 'Liddell')

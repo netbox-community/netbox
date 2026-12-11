@@ -3,13 +3,18 @@ import sys
 import tempfile
 import warnings
 from pathlib import Path
-from types import ModuleType
+from types import MappingProxyType, ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings, tag
 from rq.queue import Queue
+from social_core.backends.bitbucket import BitbucketOAuth2
+from social_core.backends.google import GoogleOAuth2
+from social_core.backends.keycloak import KeycloakOAuth2
+from social_core.backends.qiita import QiitaOAuth2
+from social_django.utils import load_strategy
 
 from netbox import settings_utils
 
@@ -629,3 +634,135 @@ class LoadLdapConfigTest(SimpleTestCase):
             django_settings.CONFIGURATION_DIR,
             os.path.dirname(os.path.abspath(configuration_testing.__file__)),
         )
+
+
+class SocialAuthOldIdKeysTest(SimpleTestCase):
+    """
+    social-auth-core 5.2.0 stored Google's `sub` as the uid when USE_UNIQUE_USER_ID was set, which
+    social-auth-app-django's id_key backfill migration cannot detect (#23661).
+    """
+    @staticmethod
+    def old_id_keys(**params):
+        return settings_utils.social_auth_old_id_keys(SimpleNamespace(**params))
+
+    def test_nothing_configured(self):
+        self.assertEqual(self.old_id_keys(), {})
+
+    def test_google_oauth2_flag(self):
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True),
+            {'google-oauth2': 'sub'},
+        )
+
+    def test_google_openidconnect_flag(self):
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_GOOGLE_OPENIDCONNECT_USE_UNIQUE_USER_ID=True),
+            {'google-openidconnect': 'sub'},
+        )
+
+    def test_global_flag_covers_google_sub_backends(self):
+        # google-oauth (OAuth1) is left out: its current ID_KEY is `id`, not `sub`.
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_USE_UNIQUE_USER_ID=True),
+            {'google-oauth2': 'sub', 'google-onetap': 'sub', 'google-openidconnect': 'sub'},
+        )
+
+    def test_backend_flag_overrides_global_flag(self):
+        self.assertEqual(
+            self.old_id_keys(
+                SOCIAL_AUTH_USE_UNIQUE_USER_ID=True,
+                SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=False,
+            ),
+            {'google-onetap': 'sub', 'google-openidconnect': 'sub'},
+        )
+
+    def test_id_key_overrides_flag(self):
+        # 5.2.0 used a configured ID_KEY ahead of USE_UNIQUE_USER_ID.
+        self.assertEqual(
+            self.old_id_keys(
+                SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True,
+                SOCIAL_AUTH_GOOGLE_OAUTH2_ID_KEY='email',
+            ),
+            {'google-oauth2': 'email'},
+        )
+
+    def test_backend_id_key(self):
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_KEYCLOAK_ID_KEY='sub'),
+            {'keycloak': 'sub'},
+        )
+
+    def test_global_id_key_covers_every_provider(self):
+        result = self.old_id_keys(SOCIAL_AUTH_ID_KEY='sub', SOCIAL_AUTH_GITHUB_ID_KEY='login')
+        self.assertEqual(result['keycloak'], 'sub')
+        self.assertEqual(result['google-oauth2'], 'sub')
+        self.assertEqual(result['github'], 'login')
+
+    def test_bitbucket_username_flag_keeps_default(self):
+        # 7.x keys the username uid under `uuid`, the migration's own default, so tagging `username` would orphan it.
+        self.assertEqual(self.old_id_keys(SOCIAL_AUTH_BITBUCKET_OAUTH2_USERNAME_AS_ID=True), {})
+
+    def test_qiita_permanent_id_flag(self):
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_QIITA_IDENTIFIED_BY_PERMANENT_ID=True),
+            {'qiita': 'permanent_id'},
+        )
+
+    def test_missing_backfill_migration(self):
+        # An older social-auth-app-django (e.g. a downstream pin) has no 0020 migration, so settings must still load.
+        with patch.object(settings_utils, 'SOCIAL_AUTH_BACKFILL_MIGRATION', None):
+            self.assertEqual(
+                self.old_id_keys(SOCIAL_AUTH_KEYCLOAK_ID_KEY='sub', SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True),
+                {'google-oauth2': 'sub'},
+            )
+
+    @tag('regression')
+    def test_tag_matches_lookup_key(self):
+        # A backfilled tag must be the key social-auth-core 7.x looks the association up with, or the row is orphaned.
+        cases = (
+            (GoogleOAuth2, {'SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID': True}),
+            (QiitaOAuth2, {'SOCIAL_AUTH_QIITA_IDENTIFIED_BY_PERMANENT_ID': True}),
+            (BitbucketOAuth2, {'SOCIAL_AUTH_BITBUCKET_OAUTH2_USERNAME_AS_ID': True}),
+            (KeycloakOAuth2, {'SOCIAL_AUTH_KEYCLOAK_ID_KEY': 'sub'}),
+            (KeycloakOAuth2, {'SOCIAL_AUTH_ID_KEY': 'sub'}),
+        )
+        default_tags = settings_utils.SOCIAL_AUTH_BACKFILL_MIGRATION.OLD_ID_KEYS
+        for backend_class, params in cases:
+            with self.subTest(backend=backend_class.name, settings=params):
+                derived = self.old_id_keys(**params)
+                backfilled = derived.get(backend_class.name, default_tags[backend_class.name])
+                with override_settings(**params):
+                    backend = backend_class(load_strategy())
+                    self.assertEqual(backfilled, backend.id_key())
+
+    def test_configured_google_entry_wins(self):
+        self.assertEqual(
+            self.old_id_keys(
+                SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True,
+                SOCIAL_AUTH_OLD_ID_KEYS={'google-oauth2': 'email'},
+            ),
+            {'google-oauth2': 'email'},
+        )
+
+    def test_configured_entries_are_kept(self):
+        self.assertEqual(
+            self.old_id_keys(
+                SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True,
+                SOCIAL_AUTH_OLD_ID_KEYS={'okta-oauth2': 'email'},
+            ),
+            {'google-oauth2': 'sub', 'okta-oauth2': 'email'},
+        )
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_OLD_ID_KEYS={'okta-oauth2': 'email'}),
+            {'okta-oauth2': 'email'},
+        )
+
+    def test_invalid_configured_value_passed_through(self):
+        # The migration rejects anything but a dict with its own error. Settings must still load.
+        for value in (None, [('google-oauth2', 'sub')], 'google-oauth2', 1, MappingProxyType({'a': 'b'})):
+            with self.subTest(value=value):
+                result = self.old_id_keys(
+                    SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True,
+                    SOCIAL_AUTH_OLD_ID_KEYS=value,
+                )
+                self.assertIs(result, value)
