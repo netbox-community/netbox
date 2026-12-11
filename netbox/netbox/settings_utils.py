@@ -33,8 +33,12 @@ __all__ = (
     'validate_webhook_default_timeout',
 )
 
-# The module name starts with a digit, so it can't be imported with an import statement.
-SOCIAL_AUTH_BACKFILL_MIGRATION = importlib.import_module('social_django.migrations.0020_backfill_id_keys')
+# The module name starts with a digit, so it can't be imported with an import statement. An older
+# social-auth-app-django has no backfill migration, which leaves nothing to derive.
+try:
+    SOCIAL_AUTH_BACKFILL_MIGRATION = importlib.import_module('social_django.migrations.0020_backfill_id_keys')
+except ModuleNotFoundError:
+    SOCIAL_AUTH_BACKFILL_MIGRATION = None
 
 # social-auth-core 5.2.0 backend flags which switched the uid claim when ID_KEY was not set. Bitbucket's
 # USERNAME_AS_ID is left out: 7.x still looks those rows up under its default ID key.
@@ -138,7 +142,7 @@ def social_auth_old_id_keys(configuration):
         return getattr(configuration, f"SOCIAL_AUTH_{backend.upper().replace('-', '_')}_{name}", default)
 
     derived = {}
-    for backend in SOCIAL_AUTH_BACKFILL_MIGRATION.OLD_ID_KEYS:
+    for backend in getattr(SOCIAL_AUTH_BACKFILL_MIGRATION, 'OLD_ID_KEYS', {}):
         if id_key := backend_setting(backend, 'ID_KEY'):
             derived[backend] = id_key
     for backends, flag, id_key in SOCIAL_AUTH_UID_FLAGS:

@@ -708,6 +708,14 @@ class SocialAuthOldIdKeysTest(SimpleTestCase):
             {'qiita': 'permanent_id'},
         )
 
+    def test_missing_backfill_migration(self):
+        # An older social-auth-app-django (e.g. a downstream pin) has no 0020 migration, so settings must still load.
+        with patch.object(settings_utils, 'SOCIAL_AUTH_BACKFILL_MIGRATION', None):
+            self.assertEqual(
+                self.old_id_keys(SOCIAL_AUTH_KEYCLOAK_ID_KEY='sub', SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True),
+                {'google-oauth2': 'sub'},
+            )
+
     @tag('regression')
     def test_tag_matches_lookup_key(self):
         # A backfilled tag must be the key social-auth-core 7.x looks the association up with, or the row is orphaned.
