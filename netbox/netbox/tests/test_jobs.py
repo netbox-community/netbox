@@ -85,9 +85,11 @@ class ReplicaJobRouter:
 class ReservedKwargsTestCase(SimpleTestCase):
 
     def test_run_accepting_reserved_kwargs_warns(self):
-        with self.assertWarnsMessage(UserWarning, 'accepts the reserved keyword arguments rate_limit, source'):
+        with self.assertWarnsMessage(
+            UserWarning, 'accepts the reserved keyword arguments job_data, rate_limit, source'
+        ):
             class ReservedJobRunner(JobRunner):
-                def run(self, data, source=None, rate_limit=None, **kwargs):
+                def run(self, data, source=None, rate_limit=None, job_data=None, **kwargs):
                     pass
 
     def test_run_accepting_explicit_rq_arguments_warns(self):
@@ -501,6 +503,15 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
                 self.assertEqual(job.source, '')
                 self.assertIsNone(job.is_system)
 
+    def test_handle_reschedule_omits_job_data(self):
+        """A periodic job's successor starts without the job's data."""
+        job = TestJobRunner.enqueue(interval=60, schedule_at=self.get_schedule_at(), job_data={'revision': 1})
+        TestJobRunner.handle(job)
+
+        successor = TestJobRunner.get_jobs().exclude(pk=job.pk).get()
+        self.assertEqual(job.data, {'revision': 1})
+        self.assertIsNone(successor.data)
+
     def test_handle_object_job_without_object_is_not_rescheduled(self):
         """A periodic object job whose assigned object is gone completes without being rescheduled."""
         instance = DataSource.objects.create(name='Data Source 1', type='local')
@@ -796,6 +807,65 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
                 job.refresh_from_db()
                 self.assertEqual(job.source, source)
 
+    def test_enqueue_job_data(self):
+        """Initial data is saved on the job and in its task as stored, and isn't passed to run()."""
+        for schedule_at in (None, self.get_schedule_at()):
+            for kwargs, data in (
+                ({}, None),
+                ({'job_data': {}}, {}),
+                ({'job_data': {'revision': 1}}, {'revision': 1}),
+                ({'job_data': {'id': uuid.UUID(int=1)}}, {'id': '00000000-0000-0000-0000-000000000001'}),
+            ):
+                with self.subTest(schedule_at=schedule_at, kwargs=kwargs):
+                    with self.captureOnCommitCallbacks(execute=True):
+                        job = TestJobRunner.enqueue(schedule_at=schedule_at, value=42, **kwargs)
+
+                    task = get_queue(job.queue_name).fetch_job(str(job.job_id))
+                    self.assertEqual(Job.objects.get(pk=job.pk).data, data)
+                    self.assertIs(Job.objects.filter(pk=job.pk, data__isnull=True).exists(), data is None)
+                    self.assertEqual(task.kwargs['job'].data, data)
+                    self.assertEqual(set(task.kwargs), {'job', 'value'})
+
+    def test_enqueue_job_data_immediate(self):
+        """An immediate job's initial data is saved before it runs, reaches it as stored, and isn't passed to run()."""
+        observed = []
+
+        def record_data(runner, **kwargs):
+            observed.append((runner.job.data, Job.objects.get(pk=runner.job.pk).data, kwargs))
+
+        with patch.object(TestJobRunner, 'run', autospec=True, side_effect=record_data):
+            job = TestJobRunner.enqueue(immediate=True, job_data={'id': uuid.UUID(int=1)}, value=42)
+
+        data = {'id': '00000000-0000-0000-0000-000000000001'}
+        self.assertEqual(observed, [(data, data, {'job_id': str(job.job_id), 'value': 42})])
+
+    def test_enqueue_job_data_copied(self):
+        """Changes to the caller's value after enqueue() don't reach the job or its task."""
+        job_data = {'revisions': [1]}
+        with self.captureOnCommitCallbacks(execute=True):
+            job = TestJobRunner.enqueue(job_data=job_data)
+            job_data['revisions'].append(2)
+
+        task = get_queue(job.queue_name).fetch_job(str(job.job_id))
+        self.assertEqual(job.data, {'revisions': [1]})
+        self.assertEqual(task.kwargs['job'].data, {'revisions': [1]})
+
+    def test_enqueue_job_data_immediate_copied(self):
+        """A runner's changes to an immediate job's data don't reach the caller's value, even an empty one."""
+        def add_result(runner, **kwargs):
+            runner.job.data['result'] = 1
+
+        job_data = {}
+        with patch.object(TestJobRunner, 'run', autospec=True, side_effect=add_result):
+            TestJobRunner.enqueue(immediate=True, job_data=job_data)
+
+        self.assertEqual(job_data, {})
+
+    def test_enqueue_invalid_job_data(self):
+        with self.assertRaises(ValidationError):
+            TestJobRunner.enqueue(schedule_at=self.get_schedule_at(), job_data={'revisions': {1, 2}})
+        self.assertFalse(Job.objects.exists())
+
     def test_enqueue_once(self):
         job = TestJobRunner.enqueue_once(instance=DataSource(), schedule_at=self.get_schedule_at())
 
@@ -1047,6 +1117,17 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, parent=parent1)
         job1.refresh_from_db()
         self.assertIsNone(job1.parent)
+
+    def test_enqueue_once_reuse_keeps_job_data(self):
+        """Reusing an existing job leaves its initial data unchanged."""
+        instance = DataSource()
+        schedule_at = self.get_schedule_at()
+        job1 = TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, job_data={'revision': 1})
+        job2 = TestJobRunner.enqueue_once(instance, schedule_at=schedule_at, job_data={'revision': 2})
+
+        self.assertEqual(job1, job2)
+        job1.refresh_from_db()
+        self.assertEqual(job1.data, {'revision': 1})
 
     @tag('regression')  # Ref: #23840
     def test_enqueue_once_replaces_pending_system_job_missing_from_rq(self):

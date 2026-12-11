@@ -400,6 +400,7 @@ class Job(models.Model):
             parent=None,
             source='',
             is_system=None,
+            job_data=None,
             **kwargs
     ):
         """
@@ -420,6 +421,7 @@ class Job(models.Model):
             parent: The Job which is enqueuing this job (optional)
             source: Application providing the job (blank if unknown)
             is_system: Whether the runner is registered as a system job (None if unknown)
+            job_data: Initial data to store on the job (optional)
         """
         if schedule_at and immediate:
             raise ValueError(_("enqueue() cannot be called with values for both schedule_at and immediate."))
@@ -446,6 +448,7 @@ class Job(models.Model):
             scheduled=schedule_at,
             interval=interval,
             user=user,
+            data=job_data,
             job_id=uuid.uuid4(),
             queue_name=rq_queue_name,
             notifications=notifications if notifications is not None else JobNotificationChoices.NOTIFICATION_ALWAYS,
@@ -455,6 +458,9 @@ class Job(models.Model):
             parent_id=parent.pk if parent else None,
         )
         job.full_clean()
+        if job.data is not None:
+            # Returned by the INSERT, so the runner gets the stored value rather than the caller's object
+            job.data = models.Value(job.data, output_field=job._meta.get_field('data'))
         job.save()
 
         # Run the job immediately, rather than enqueuing it as a background task. Note that this is a synchronous
