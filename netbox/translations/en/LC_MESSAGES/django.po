@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 05:01+0000\n"
+"POT-Creation-Date: 2026-12-12 05:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1340,7 +1340,7 @@ msgstr ""
 #: netbox/ipam/forms/filtersets.py:203 netbox/ipam/forms/filtersets.py:304
 #: netbox/ipam/forms/filtersets.py:358 netbox/ipam/forms/filtersets.py:682
 #: netbox/netbox/navigation/menu.py:34 netbox/netbox/navigation/menu.py:36
-#: netbox/netbox/views/generic/feature_views.py:274
+#: netbox/netbox/views/generic/feature_views.py:286
 #: netbox/tenancy/forms/filtersets.py:57 netbox/tenancy/tables/columns.py:56
 #: netbox/tenancy/tables/contacts.py:21
 #: netbox/virtualization/forms/filtersets.py:48
@@ -6635,7 +6635,7 @@ msgid "Maximum U's"
 msgstr ""
 
 #: netbox/dcim/forms/filtersets.py:591 netbox/dcim/forms/model_forms.py:548
-#: netbox/netbox/views/generic/feature_views.py:92
+#: netbox/netbox/views/generic/feature_views.py:104
 #: netbox/templates/inc/panels/image_attachments.html:6
 msgid "Images"
 msgstr ""
@@ -9792,8 +9792,8 @@ msgstr ""
 msgid "VLAN Groups"
 msgstr ""
 
-#: netbox/dcim/tests/test_api.py:111 netbox/dcim/tests/test_api.py:139
-#: netbox/dcim/tests/test_api.py:267
+#: netbox/dcim/tests/test_api.py:114 netbox/dcim/tests/test_api.py:142
+#: netbox/dcim/tests/test_api.py:270
 msgid "Test case must set peer_termination_type"
 msgstr ""
 
@@ -15605,7 +15605,7 @@ msgid "Webhooks"
 msgstr ""
 
 #: netbox/netbox/navigation/menu.py:420 netbox/netbox/navigation/menu.py:424
-#: netbox/netbox/views/generic/feature_views.py:185
+#: netbox/netbox/views/generic/feature_views.py:197
 #: netbox/templates/extras/report/base.html:37
 #: netbox/templates/extras/script/base.html:36
 msgid "Jobs"
@@ -16218,24 +16218,24 @@ msgstr ""
 msgid "Added {count} {component} to {parent_count} {parent}."
 msgstr ""
 
-#: netbox/netbox/views/generic/feature_views.py:48
+#: netbox/netbox/views/generic/feature_views.py:60
 msgid "Changelog"
 msgstr ""
 
-#: netbox/netbox/views/generic/feature_views.py:125
+#: netbox/netbox/views/generic/feature_views.py:137
 msgid "Journal"
 msgstr ""
 
-#: netbox/netbox/views/generic/feature_views.py:230
+#: netbox/netbox/views/generic/feature_views.py:242
 msgid "Unable to synchronize data: No data file set."
 msgstr ""
 
-#: netbox/netbox/views/generic/feature_views.py:234
+#: netbox/netbox/views/generic/feature_views.py:246
 #, python-brace-format
 msgid "Synchronized data for {object_type} {object}."
 msgstr ""
 
-#: netbox/netbox/views/generic/feature_views.py:259
+#: netbox/netbox/views/generic/feature_views.py:271
 #, python-brace-format
 msgid "Synced {count} {object_type}"
 msgstr ""
