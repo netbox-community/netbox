@@ -3,10 +3,16 @@ from unittest.mock import MagicMock, patch
 from django.db import InterfaceError, NotSupportedError, OperationalError, ProgrammingError
 from django.test import TestCase
 
-from core.checks import POSTGRESQL_MIN_VERSION, POSTGRESQL_VERSION_MULTIPLIER, check_postgresql_version
+from core.checks import (
+    POSTGRESQL_MIN_VERSION,
+    POSTGRESQL_NEXT_MIN_VERSION,
+    POSTGRESQL_VERSION_MULTIPLIER,
+    check_postgresql_version,
+)
 
 # `SHOW server_version_num` results representing the oldest supported and newest unsupported releases
 SUPPORTED_VERSION = POSTGRESQL_MIN_VERSION * POSTGRESQL_VERSION_MULTIPLIER
+NEXT_SUPPORTED_VERSION = POSTGRESQL_NEXT_MIN_VERSION * POSTGRESQL_VERSION_MULTIPLIER
 UNSUPPORTED_VERSION = (POSTGRESQL_MIN_VERSION - 1) * POSTGRESQL_VERSION_MULTIPLIER + 10
 OBSOLETE_VERSION = (POSTGRESQL_MIN_VERSION - 2) * POSTGRESQL_VERSION_MULTIPLIER + 1
 
@@ -40,16 +46,28 @@ class PostgreSQLVersionCheckTestCase(TestCase):
 
     def test_supported_version(self):
         """
-        No error is reported for the minimum supported PostgreSQL version or later.
+        Nothing is reported for the minimum version which NetBox v5.0 will require or later.
         """
         for version in (
-            SUPPORTED_VERSION,
-            SUPPORTED_VERSION + 2,
-            SUPPORTED_VERSION + (2 * POSTGRESQL_VERSION_MULTIPLIER),
+            NEXT_SUPPORTED_VERSION,
+            NEXT_SUPPORTED_VERSION + 2,
+            NEXT_SUPPORTED_VERSION + (2 * POSTGRESQL_VERSION_MULTIPLIER),
         ):
             with self.subTest(version=version):
                 with self.mock_connections(default=self.mock_connection(version)):
                     self.assertEqual(check_postgresql_version(None, databases=['default']), [])
+
+    def test_deprecated_version(self):
+        """
+        A warning (but no error) is reported for a supported release which NetBox v5.0 will not support.
+        """
+        for version in (SUPPORTED_VERSION, NEXT_SUPPORTED_VERSION - 1):
+            with self.subTest(version=version):
+                with self.mock_connections(default=self.mock_connection(version)):
+                    errors = check_postgresql_version(None, databases=['default'])
+                self.assertEqual(len(errors), 1)
+                self.assertEqual(errors[0].id, 'netbox.W001')
+                self.assertIn(f'Support for PostgreSQL {POSTGRESQL_MIN_VERSION} is deprecated', errors[0].msg)
 
     def test_unsupported_version(self):
         """

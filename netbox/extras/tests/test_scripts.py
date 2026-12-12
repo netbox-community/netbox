@@ -4,6 +4,7 @@ import os
 import sys
 import traceback
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
@@ -12,17 +13,21 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from netaddr import IPAddress, IPNetwork
 
 from core.choices import JobNotificationChoices, JobStatusChoices, ManagedFileRootPathChoices
-from core.models import Job
+from core.models import Job, ManagedFile
 from dcim.models import DeviceRole
 from extras.constants import SCRIPT_MODULE_NAME_PREFIX
 from extras.jobs import ScriptJob
 from extras.models import Script as ScriptModel
 from extras.models import ScriptModule
 from extras.scripts import *
+from netbox.context_managers import event_tracking
+from netbox.registry import registry
+from utilities.exceptions import AbortRequest
+from utilities.testing import disable_warnings
 
 CHOICES = (
     ('ff0000', 'Red'),
@@ -792,6 +797,40 @@ class ScriptJobEnqueueValidationTestCase(TestCase):
         self.assertIsNotNone(job)
         self.assertEqual(Job.objects.count(), 1)
 
+    def _run_with_refusing_processor(self, commit):
+        ran = []
+
+        class RefusedScript(Script):
+            class Meta:
+                name = 'Refused'
+
+            def run(self, data, commit):
+                ran.append(True)
+
+        @contextmanager
+        def refusing_processor(request):
+            raise AbortRequest('Refused')
+            yield
+
+        script = self._make_script(RefusedScript)
+        job = Job.objects.create(object=script, name='Refused', user=self.user, job_id=uuid.uuid4())
+        # event_tracking is registered too, to cover it being skipped when commit is False
+        processors = [event_tracking, refusing_processor]
+        with patch.dict(registry, {'request_processors': processors}), disable_warnings('netbox.jobs'):
+            ScriptJob.handle(job, data={}, commit=commit)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertEqual(job.error, 'Refused')
+        self.assertEqual(ran, [])
+
+    def test_refused_by_request_processor(self):
+        """A request processor raising AbortRequest fails the job before the script runs."""
+        self._run_with_refusing_processor(commit=True)
+
+    def test_refused_by_request_processor_without_commit(self):
+        self._run_with_refusing_processor(commit=False)
+
     def test_reschedule_with_invalid_meta_preserves_completed_run(self):
         """
         If a recurring script's Meta.job_timeout becomes invalid between runs, the occurrence that just ran to
@@ -838,3 +877,46 @@ class ScriptJobEnqueueValidationTestCase(TestCase):
         )
         # The reschedule failure was recorded on the job
         self.assertTrue(any('not rescheduled' in entry.get('message', '') for entry in job.log_entries))
+
+
+@override_settings(SCRIPTS_ENABLED=False)
+class ScriptsDisabledTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.module = ScriptModule.objects.create(
+            file_root=ManagedFileRootPathChoices.SCRIPTS,
+            file_path='test_script.py',
+        )
+        cls.script = ScriptModel.objects.create(module=cls.module, name='TestScript', is_executable=True)
+
+    def test_script_code_is_not_loaded(self):
+        module = ScriptModule.objects.get(pk=self.module.pk)
+        script = ScriptModel.objects.get(pk=self.script.pk)
+        with patch.object(ScriptModule, 'get_module') as get_module:
+            self.assertEqual(module.module_scripts, {})
+            self.assertIsNone(script.python_class)
+            module.save()
+        get_module.assert_not_called()
+
+        # Saving the module must not remove its scripts
+        script.refresh_from_db()
+        self.assertTrue(script.is_executable)
+
+    def test_clean_rejects_script_module(self):
+        module = ScriptModule(file_root=ManagedFileRootPathChoices.SCRIPTS, file_path='new_script.py')
+        with self.assertRaisesMessage(ValidationError, 'Custom scripts are disabled.'):
+            module.full_clean()
+
+    def test_sync_is_skipped(self):
+        # Automatic synchronization resolves script modules as ManagedFiles
+        for instance in (ScriptModule.objects.get(pk=self.module.pk), ManagedFile.objects.get(pk=self.module.pk)):
+            with (
+                self.subTest(model=type(instance).__name__),
+                patch.object(ManagedFile, 'sync_data') as sync_data,
+                patch.object(ManagedFile, 'save') as save,
+                self.assertLogs('netbox.core.files', 'INFO'),
+            ):
+                instance.sync(save=True)
+            sync_data.assert_not_called()
+            save.assert_not_called()

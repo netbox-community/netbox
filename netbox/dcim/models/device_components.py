@@ -896,9 +896,9 @@ class BaseInterface(models.Model):
                 'qinq_svlan': _("Only Q-in-Q interfaces may specify a service VLAN.")
             })
 
-        # A primary MAC address must belong to this interface. On create the MAC is assigned by a
-        # post_save signal after this runs, so an as-yet-unassigned MAC is only rejected on update
-        # (self._state.adding is False), where no such signal fires. These are raised as non-field
+        # A primary MAC address must belong to this interface. On create the MAC is assigned by save()
+        # after this runs, so an as-yet-unassigned MAC is only rejected on update (self._state.adding
+        # is False), where save() assigns nothing. These are raised as non-field
         # errors: primary_mac_address is not an InterfaceForm field (it's edited via the mac_address
         # shortcut), so a field-keyed error would raise in the form's add_error() rather than render.
         if self.primary_mac_address:
@@ -925,7 +925,41 @@ class BaseInterface(models.Model):
         if not self._state.adding and self.mode != InterfaceModeChoices.MODE_TAGGED:
             self.tagged_vlans.clear()
 
-        return super().save(*args, **kwargs)
+        # A primary MAC address designated on create is assigned to the interface once it exists, then designated
+        # as primary in a change of its own, so that each recorded change is valid (and reversible) by itself.
+        primary_mac_address = None
+        if self._state.adding and self.primary_mac_address_id:
+            primary_mac_address, self.primary_mac_address = self.primary_mac_address, None
+
+        if primary_mac_address is None:
+            return super().save(*args, **kwargs)
+
+        using = kwargs.get('using') or router.db_for_write(type(self), instance=self)
+        try:
+            with transaction.atomic(using=using):
+                super().save(*args, **kwargs)
+
+                # Keep any snapshot the caller took before making unsaved changes to the MAC address
+                if not hasattr(primary_mac_address, '_prechange_snapshot'):
+                    primary_mac_address.snapshot()
+                primary_mac_address.assigned_object = self
+                primary_mac_address.save(using=using)
+                # Discard the snapshot so that a later save of the MAC address takes a fresh one
+                primary_mac_address.__dict__.pop('_prechange_snapshot', None)
+
+                self.snapshot()
+                self.primary_mac_address = primary_mac_address
+                super().save(using=using, update_fields=['primary_mac_address', 'last_updated'])
+                self.__dict__.pop('_prechange_snapshot', None)
+        except Exception:
+            # The creation was rolled back, so the interface is unsaved again
+            self.pk = None
+            self._state.adding = True
+            self.primary_mac_address = primary_mac_address
+            raise
+        finally:
+            # Anything which read the MAC address while the interface had none has cached that
+            self.__dict__.pop('mac_address', None)
 
     def set_primary_mac_address(self, mac):
         """
@@ -1333,12 +1367,14 @@ class Interface(
                     )
                 })
 
-        # LAG attributes may only be set on LAG interfaces
-        if self.lag_mode and not self.is_lag:
+        # LAG attributes may only be set on LAG interfaces. A value left over from before a change of type or mode is
+        # cleared on save() rather than rejected.
+        stale = self._get_stale_lag_attributes()
+        if self.lag_mode and not self.is_lag and 'lag_mode' not in stale:
             raise ValidationError({'lag_mode': _("LAG mode may be set only on LAG interfaces.")})
-        if self.lag_hash_policy and not self.is_lag:
+        if self.lag_hash_policy and not self.is_lag and 'lag_hash_policy' not in stale:
             raise ValidationError({'lag_hash_policy': _("LAG hash policy may be set only on LAG interfaces.")})
-        if self.lag_hash_policy and self.lag_mode not in LAG_HASH_MODES:
+        if self.lag_hash_policy and self.lag_mode not in LAG_HASH_MODES and 'lag_hash_policy' not in stale:
             raise ValidationError({
                 'lag_hash_policy': _("LAG hash policy may be set only for LACP or static LAG modes."),
             })
@@ -1380,7 +1416,26 @@ class Interface(
                 ).format(untagged_vlan=self.untagged_vlan)
             })
 
+    def _get_stale_lag_attributes(self):
+        """
+        Return the names of LAG attributes which no longer apply but are unchanged from the saved interface, e.g. the
+        hash policy after changing the LAG mode to active-backup.
+        """
+        invalid_mode = self.lag_mode and not self.is_lag
+        invalid_policy = self.lag_hash_policy and (not self.is_lag or self.lag_mode not in LAG_HASH_MODES)
+        if not self.pk or not (invalid_mode or invalid_policy):
+            return set()
+        saved = Interface.objects.filter(pk=self.pk).values('lag_mode', 'lag_hash_policy').first() or {}
+        return {field for field, value in saved.items() if value and getattr(self, field) == value}
+
     def save(self, *args, **kwargs):
+
+        # Clear LAG attributes which no longer apply
+        if not self.is_lag:
+            self.lag_mode = None
+            self.lag_hash_policy = None
+        elif self.lag_mode not in LAG_HASH_MODES:
+            self.lag_hash_policy = None
 
         # Set absolute channel attributes from selected options
         if self.rf_channel and not self.rf_channel_frequency:

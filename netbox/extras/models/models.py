@@ -4,6 +4,8 @@ import urllib.parse
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.auth.context_processors import PermWrapper
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
@@ -21,7 +23,7 @@ from rest_framework.utils.encoders import JSONEncoder
 from extras.choices import *
 from extras.conditions import ConditionSet, InvalidCondition
 from extras.constants import *
-from extras.models.mixins import RenderTemplateMixin
+from extras.models.mixins import RenderTemplateMixin, RestrictedRenderingMixin
 from extras.querysets import SharedObjectQuerySet
 from extras.utils import image_upload
 from netbox.config import get_config
@@ -40,10 +42,18 @@ from netbox.models.features import (
 from netbox.models.mixins import OwnerMixin
 from netbox.settings_utils import parse_job_timeout
 from utilities.html import clean_html
-from utilities.jinja2 import JINJA2_TEMPLATE_RE, render_jinja2, sanitize_http_header, validate_jinja2_syntax
+from utilities.jinja2 import (
+    JINJA2_TEMPLATE_RE,
+    RestrictedRenderState,
+    render_jinja2,
+    sanitize_http_header,
+    validate_jinja2_syntax,
+)
 from utilities.querydict import dict_to_querydict
 from utilities.querysets import RestrictedQuerySet
+from utilities.request import get_safe_request_context
 from utilities.tables import get_table_for_model
+from utilities.template_objects import TemplateObject, get_template_object, get_template_objects, to_template_data
 
 __all__ = (
     'Bookmark',
@@ -207,7 +217,9 @@ class EventRule(CustomFieldsMixin, ExportTemplatesMixin, OwnerMixin, TagsMixin, 
             return False
 
 
-class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel):
+class Webhook(
+    RestrictedRenderingMixin, CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, ChangeLoggedModel
+):
     """
     A Webhook defines a request that will be sent to a remote application when an object is created, updated, and/or
     delete in NetBox. The request will contain a representation of the object, which the remote application can act on.
@@ -313,6 +325,8 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         object_id_field='action_object_id'
     )
 
+    template_rendering_feature = 'webhooks'
+
     class Meta:
         ordering = ('name',)
         verbose_name = _('webhook')
@@ -386,7 +400,13 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         ret = {}
         # Expose the `header_safe` filter so template authors can sanitize interpolated values (e.g. user-controlled
         # object data) against HTTP header (CR/LF) injection. See utilities.jinja2.sanitize_http_header.
-        data = render_jinja2(self.additional_headers, context, filters={'header_safe': sanitize_http_header})
+        context, state = self._prepare_render(context)
+        data = render_jinja2(
+            self.additional_headers,
+            context,
+            filters={'header_safe': sanitize_http_header},
+            restricted=state,
+        )
         for line in data.splitlines():
             if ':' not in line:
                 continue
@@ -399,17 +419,34 @@ class Webhook(CustomFieldsMixin, ExportTemplatesMixin, TagsMixin, OwnerMixin, Ch
         Render the body template, if defined. Otherwise, jump the context as a JSON object.
         """
         if self.body_template:
-            return render_jinja2(self.body_template, context)
+            context, state = self._prepare_render(context)
+            return render_jinja2(self.body_template, context, restricted=state)
+        # The default body is the same in either mode
         return json.dumps(context, cls=JSONEncoder)
 
     def render_payload_url(self, context):
         """
         Render the payload URL.
         """
-        return render_jinja2(self.payload_url, context)
+        context, state = self._prepare_render(context)
+        return render_jinja2(self.payload_url, context, restricted=state)
+
+    def _prepare_render(self, context):
+        """
+        Return the context for rendering the webhook's templates, and the state for rendering them in restricted mode
+        (None if the webhook doesn't use it). Restricted rendering permits access only to plain data, so the context is
+        converted (e.g. lazy translation strings and QueryDicts), and context which only some events provide (e.g.
+        request) is always defined, so that templates can test for it.
+        """
+        if not self.uses_restricted_rendering():
+            return context, None
+        context = to_template_data(context)
+        for key in WEBHOOK_OPTIONAL_CONTEXT:
+            context.setdefault(key, None)
+        return context, RestrictedRenderState()
 
 
-class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
+class CustomLink(RestrictedRenderingMixin, CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedModel):
     """
     A custom link to an external representation of a NetBox object. The link text and URL fields accept Jinja2 template
     code to be rendered with an object as context.
@@ -460,8 +497,10 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
     )
 
     clone_fields = (
-        'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window',
+        'object_types', 'enabled', 'weight', 'group_name', 'button_class', 'new_window', 'restricted',
     )
+
+    template_rendering_feature = 'custom_links'
 
     class Meta:
         ordering = ['group_name', 'weight', 'name']
@@ -481,16 +520,49 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
     def docs_url(self):
         return f'{settings.STATIC_URL}docs/models/extras/customlink/'
 
-    def render(self, context):
+    @staticmethod
+    def get_render_state(request):
+        """
+        Return the state for rendering custom links in restricted mode on behalf of the request's user.
+        """
+        # Render on behalf of the request's user, or an anonymous user if it has none
+        user = None if request is None else getattr(request, 'user', None) or AnonymousUser()
+        # Links render for every row of a table, so cap the objects a query() can return
+        return RestrictedRenderState(
+            user,
+            max_results=get_config().MAX_PAGE_SIZE or CUSTOM_LINK_QUERY_MAX_RESULTS,
+        )
+
+    @staticmethod
+    def get_restricted_context(obj, state, request=None, debug=False):
+        """
+        Return the context for rendering custom links for the given object in restricted mode. The object is
+        represented by a TemplateObject, and the user by plain data.
+        """
+        context = {
+            'object': obj if isinstance(obj, TemplateObject) else get_template_object(obj, state),
+            'debug': debug,
+        }
+        if request is not None:
+            user = state.user or AnonymousUser()
+            context.update({
+                'request': to_template_data(get_safe_request_context(request)),
+                'user': _get_user_data(user),
+                'perms': PermWrapper(user),
+            })
+        return context
+
+    def render(self, context, restricted=None):
         """
         Render the CustomLink given the provided context, and return the text, link, and link_target.
 
         :param context: The context passed to Jinja2
+        :param restricted: A RestrictedRenderState, to render in restricted mode
         """
-        text = render_jinja2(self.link_text, context).strip()
+        text = render_jinja2(self.link_text, context, restricted=restricted).strip()
         if not text:
             return {}
-        link = render_jinja2(self.link_url, context).strip()
+        link = render_jinja2(self.link_url, context, restricted=restricted).strip()
         link_target = ' target="_blank"' if self.new_window else ''
 
         # Sanitize link text
@@ -512,7 +584,20 @@ class CustomLink(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMod
         }
 
 
+def _get_user_data(user):
+    """
+    Return the user's ID, username, and authentication and superuser status, for restricted rendering contexts.
+    """
+    return {
+        'id': user.pk,
+        'username': user.get_username(),
+        'is_authenticated': user.is_authenticated,
+        'is_superuser': user.is_superuser,
+    }
+
+
 class ExportTemplate(
+    RestrictedRenderingMixin,
     SyncedDataMixin,
     CloningMixin,
     ExportTemplatesMixin,
@@ -536,13 +621,15 @@ class ExportTemplate(
     )
 
     clone_fields = (
-        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment',
+        'object_types', 'template_code', 'mime_type', 'file_name', 'file_extension', 'as_attachment', 'restricted',
     )
 
+    template_rendering_feature = 'export_templates'
+
     class Meta:
-        ordering = ('name',)
+        ordering = ('name', 'pk')  # Name may be non-unique
         indexes = (
-            models.Index(fields=('name',)),  # Default ordering
+            models.Index(fields=('name', 'id')),  # Default ordering
         )
         verbose_name = _('export template')
         verbose_name_plural = _('export templates')
@@ -572,12 +659,30 @@ class ExportTemplate(
         self.template_code = self.validate_synced_value('template_code', self.data_file.data_as_string)
     sync_data.alters_data = True
 
-    def get_context(self, context=None, queryset=None):
-        _context = super().get_context(context=context, queryset=queryset)
+    def get_context(self, context=None, queryset=None, user=None):
+        _context = super().get_context(context=context, queryset=queryset, user=user)
+        # Provide the user and objects as in restricted mode, so that templates can be migrated before switching modes
+        # (unless the names are already used, e.g. by a plugin)
+        if user is not None:
+            _context.setdefault('user', _get_user_data(user))
+            if queryset is not None and 'objects' not in _context:
+                try:
+                    _context['objects'] = get_template_objects(queryset, RestrictedRenderState(user))
+                except ValueError:
+                    # The model doesn't support restricted rendering (e.g. it has no REST API serializer)
+                    pass
         # Fetch each related object the template reads for the whole queryset at once
         if queryset is not None:
             queryset = queryset.fetch_mode(FETCH_PEERS)
         _context['queryset'] = queryset
+        return _context
+
+    def get_restricted_context(self, state, context=None, queryset=None):
+        _context = super().get_restricted_context(state, context=context, queryset=queryset)
+        if state.user is not None:
+            _context['user'] = _get_user_data(state.user)
+        if queryset is not None:
+            _context['objects'] = get_template_objects(queryset, state)
         return _context
 
 
@@ -721,9 +826,9 @@ class TableConfig(CloningMixin, ChangeLoggedModel):
     clone_fields = ('object_type', 'table', 'enabled', 'shared', 'columns', 'ordering')
 
     class Meta:
-        ordering = ('weight', 'name')
+        ordering = ('weight', 'name', 'pk')  # (weight, name) may be non-unique
         indexes = (
-            models.Index(fields=('weight', 'name')),  # Default ordering
+            models.Index(fields=('weight', 'name', 'id')),  # Default ordering
         )
         verbose_name = _('table config')
         verbose_name_plural = _('table configs')

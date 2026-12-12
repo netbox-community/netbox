@@ -2,8 +2,10 @@ import inspect
 import logging
 from functools import cached_property
 
+from django.conf import settings
 from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
 from django.db.models import Q
 from django.urls import reverse
@@ -120,6 +122,12 @@ class ScriptModule(PythonModuleMixin, JobsMixin, ManagedFile):
     def __str__(self):
         return self.python_name
 
+    def clean(self):
+        if not settings.SCRIPTS_ENABLED:
+            raise ValidationError(_("Custom scripts are disabled."))
+
+        super().clean()
+
     def delete(self, using=None, *args, **kwargs):
         # Job is imported here rather than at module level to avoid a circular import
         # (core.models.jobs -> core.signals -> extras.events -> extras.models -> this module).
@@ -154,6 +162,9 @@ class ScriptModule(PythonModuleMixin, JobsMixin, ManagedFile):
 
     @cached_property
     def module_scripts(self):
+        # Never load script code while custom scripts are disabled
+        if not settings.SCRIPTS_ENABLED:
+            return {}
 
         def _get_name(cls):
             # For child objects in submodules use the full import path w/o the root module as the name
@@ -182,6 +193,10 @@ class ScriptModule(PythonModuleMixin, JobsMixin, ManagedFile):
         Syncs the file-based module to the database, adding and removing individual Script objects
         in the database as needed.
         """
+        # An empty module_scripts would cause existing scripts to be treated as removed.
+        if not settings.SCRIPTS_ENABLED:
+            return
+
         if self.id:
             db_classes = {
                 script.name: script for script in self.scripts.all()

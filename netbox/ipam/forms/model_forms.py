@@ -442,15 +442,16 @@ class IPAddressForm(TenancyForm, PrimaryModelForm):
         super().clean()
 
         # Handle object assignment
-        selected_objects = [
-            field for field in ('interface', 'vminterface', 'fhrpgroup') if self.cleaned_data[field]
-        ]
-        if len(selected_objects) > 1:
+        assignment_fields = ('interface', 'vminterface', 'fhrpgroup')
+        if any(field not in self.cleaned_data for field in assignment_fields):
+            return
+        selected_fields = [field for field in assignment_fields if self.cleaned_data[field]]
+        if len(selected_fields) > 1:
             raise forms.ValidationError({
-                selected_objects[1]: _("An IP address can only be assigned to a single object.")
+                selected_fields[1]: _("An IP address can only be assigned to a single object.")
             })
-        if selected_objects:
-            assigned_object = self.cleaned_data[selected_objects[0]]
+        if selected_fields:
+            assigned_object = self.cleaned_data[selected_fields[0]]
             if self.instance.pk and self.instance.assigned_object and assigned_object != self.instance.assigned_object:
                 if self.cleaned_data['primary_for_parent']:
                     raise ValidationError(
@@ -909,12 +910,14 @@ class ServiceCreateForm(ServiceForm):
 
     def clean(self):
         super().clean()
+        if 'service_template' not in self.cleaned_data:
+            return
         if self.cleaned_data['service_template']:
             # Create a new Service from the specified template
             service_template = self.cleaned_data['service_template']
             self.cleaned_data['name'] = service_template.name
             self.cleaned_data['port_mappings'] = list(service_template.port_mappings)
-            if not self.cleaned_data['description']:
+            if not self.cleaned_data.get('description'):
                 self.cleaned_data['description'] = service_template.description
         elif not self.cleaned_data.get('name') or not self.cleaned_data.get('port_mappings'):
             raise forms.ValidationError(

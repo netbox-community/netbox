@@ -1,13 +1,20 @@
 import os
 import sys
 import tempfile
+import warnings
+from pathlib import Path
 from types import MappingProxyType, ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings, tag
 from rq.queue import Queue
+from social_core.backends.bitbucket import BitbucketOAuth2
+from social_core.backends.google import GoogleOAuth2
+from social_core.backends.keycloak import KeycloakOAuth2
+from social_core.backends.qiita import QiitaOAuth2
+from social_django.utils import load_strategy
 
 from netbox import settings_utils
 
@@ -233,8 +240,36 @@ class GetParamTest(SimpleTestCase):
 
     def test_none(self):
         with self.assertRaisesMessage(ImproperlyConfigured, 'EMPTY must not be None.'):
-            self.get_param('EMPTY', 10, types=int)
+            self.get_param('EMPTY', types=int)
         self.assertIsNone(self.get_param('EMPTY', 10, types=int, min_value=1, allow_none=True))
+
+    def test_none_uses_default_with_warning(self):
+        # TODO: Remove in v5.0
+        with self.assertWarnsMessage(FutureWarning, 'EMPTY must not be None; using the default value'):
+            self.assertEqual(self.get_param('EMPTY', 10, types=int), 10)
+
+    def test_int_converted_to_bool_with_warning(self):
+        # TODO: Remove in v5.0
+        configuration = ModuleType('cfg')
+        for value, expected in ((0, False), (1, True)):
+            configuration.FOO = value
+            with self.subTest(value=value):
+                with self.assertWarnsMessage(FutureWarning, f'FOO must be True or False (found {value})'):
+                    self.assertIs(settings_utils.get_param(configuration, 'FOO', False, types=bool), expected)
+        # An int is still rejected where neither bool nor int is accepted
+        with self.assertRaisesMessage(ImproperlyConfigured, 'FOO must be of type str (found int)'):
+            settings_utils.get_param(configuration, 'FOO', types=str)
+
+    def test_set_converted_to_list_with_warning(self):
+        # TODO: Remove in v5.0
+        configuration = ModuleType('cfg')
+        configuration.FOO = {'a'}
+        with self.assertWarnsMessage(FutureWarning, 'FOO must be a list or tuple (found set)'):
+            self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple)), ['a'])
+        # A set is kept where it's accepted
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            self.assertEqual(settings_utils.get_param(configuration, 'FOO', [], types=(list, tuple, set)), {'a'})
 
     def test_types(self):
         self.assertEqual(self.get_param('FOO', types=int), 5)
@@ -395,6 +430,27 @@ class ValidateWebhookDefaultTimeoutTest(SimpleTestCase):
             with self.subTest(timeout=timeout):
                 with self.assertRaisesMessage(ImproperlyConfigured, 'must be an integer'):
                     settings_utils.validate_webhook_default_timeout(timeout, 300)
+
+
+class ValidateAbsolutePathsTest(SimpleTestCase):
+
+    def test_absolute_paths(self):
+        settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', [])
+        settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', '/srv', Path('/opt/other')])
+
+    def test_invalid_paths(self):
+        class BytesPath:
+            def __fspath__(self):
+                return b'/opt/data'
+
+        for path in ('relative/path', '', Path('relative')):
+            with self.subTest(path=path):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'must contain only absolute paths'):
+                    settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', path])
+        for path in (None, 1, b'/opt/data', BytesPath()):
+            with self.subTest(path=path):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'must contain only strings or path-like objects'):
+                    settings_utils.validate_absolute_paths('DATA_SOURCE_LOCAL_PATHS', ['/opt/data', path])
 
 
 class ValidatePermissionsPolicyTest(SimpleTestCase):
@@ -621,18 +677,63 @@ class SocialAuthOldIdKeysTest(SimpleTestCase):
         )
 
     def test_id_key_overrides_flag(self):
-        # 5.2.0 used a configured ID_KEY ahead of USE_UNIQUE_USER_ID, so the uid is not `sub`.
+        # 5.2.0 used a configured ID_KEY ahead of USE_UNIQUE_USER_ID.
         self.assertEqual(
             self.old_id_keys(
-                SOCIAL_AUTH_USE_UNIQUE_USER_ID=True,
+                SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True,
                 SOCIAL_AUTH_GOOGLE_OAUTH2_ID_KEY='email',
             ),
-            {'google-onetap': 'sub', 'google-openidconnect': 'sub'},
+            {'google-oauth2': 'email'},
         )
+
+    def test_backend_id_key(self):
         self.assertEqual(
-            self.old_id_keys(SOCIAL_AUTH_USE_UNIQUE_USER_ID=True, SOCIAL_AUTH_ID_KEY='email'),
-            {},
+            self.old_id_keys(SOCIAL_AUTH_KEYCLOAK_ID_KEY='sub'),
+            {'keycloak': 'sub'},
         )
+
+    def test_global_id_key_covers_every_provider(self):
+        result = self.old_id_keys(SOCIAL_AUTH_ID_KEY='sub', SOCIAL_AUTH_GITHUB_ID_KEY='login')
+        self.assertEqual(result['keycloak'], 'sub')
+        self.assertEqual(result['google-oauth2'], 'sub')
+        self.assertEqual(result['github'], 'login')
+
+    def test_bitbucket_username_flag_keeps_default(self):
+        # 7.x keys the username uid under `uuid`, the migration's own default, so tagging `username` would orphan it.
+        self.assertEqual(self.old_id_keys(SOCIAL_AUTH_BITBUCKET_OAUTH2_USERNAME_AS_ID=True), {})
+
+    def test_qiita_permanent_id_flag(self):
+        self.assertEqual(
+            self.old_id_keys(SOCIAL_AUTH_QIITA_IDENTIFIED_BY_PERMANENT_ID=True),
+            {'qiita': 'permanent_id'},
+        )
+
+    def test_missing_backfill_migration(self):
+        # An older social-auth-app-django (e.g. a downstream pin) has no 0020 migration, so settings must still load.
+        with patch.object(settings_utils, 'SOCIAL_AUTH_BACKFILL_MIGRATION', None):
+            self.assertEqual(
+                self.old_id_keys(SOCIAL_AUTH_KEYCLOAK_ID_KEY='sub', SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID=True),
+                {'google-oauth2': 'sub'},
+            )
+
+    @tag('regression')
+    def test_tag_matches_lookup_key(self):
+        # A backfilled tag must be the key social-auth-core 7.x looks the association up with, or the row is orphaned.
+        cases = (
+            (GoogleOAuth2, {'SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID': True}),
+            (QiitaOAuth2, {'SOCIAL_AUTH_QIITA_IDENTIFIED_BY_PERMANENT_ID': True}),
+            (BitbucketOAuth2, {'SOCIAL_AUTH_BITBUCKET_OAUTH2_USERNAME_AS_ID': True}),
+            (KeycloakOAuth2, {'SOCIAL_AUTH_KEYCLOAK_ID_KEY': 'sub'}),
+            (KeycloakOAuth2, {'SOCIAL_AUTH_ID_KEY': 'sub'}),
+        )
+        default_tags = settings_utils.SOCIAL_AUTH_BACKFILL_MIGRATION.OLD_ID_KEYS
+        for backend_class, params in cases:
+            with self.subTest(backend=backend_class.name, settings=params):
+                derived = self.old_id_keys(**params)
+                backfilled = derived.get(backend_class.name, default_tags[backend_class.name])
+                with override_settings(**params):
+                    backend = backend_class(load_strategy())
+                    self.assertEqual(backfilled, backend.id_key())
 
     def test_configured_google_entry_wins(self):
         self.assertEqual(

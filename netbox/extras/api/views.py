@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
@@ -5,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import OpenApiResponse, OpenApiTypes, extend_schema
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import RetrieveUpdateDestroyAPIView
 from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin, UpdateModelMixin
 from rest_framework.renderers import JSONRenderer
@@ -17,7 +18,7 @@ from extras import filtersets
 from extras.jobs import ScriptJob
 from extras.models import *
 from extras.scripts import EXEC_PARAM_FIELDS, prepare_script_form
-from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenWritePermission
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions, TokenWritePermission
 from netbox.api.features import SyncedDataMixin
 from netbox.api.metadata import ContentTypeMetadata
 from netbox.api.renderers import TextRenderer
@@ -191,7 +192,7 @@ class TagViewSet(NetBoxModelViewSet):
 class TaggedItemViewSet(RetrieveModelMixin, ListModelMixin, BaseViewSet):
     queryset = TaggedItem.objects.prefetch_related(
         'content_type', 'content_object', 'tag'
-    ).order_by('tag__weight', 'tag__name')
+    ).order_by('tag__weight', 'tag__name', 'pk')
     serializer_class = serializers.TaggedItemSerializer
     filterset_class = filtersets.TaggedItemFilterSet
 
@@ -285,9 +286,32 @@ class ConfigTemplateViewSet(SyncedDataMixin, ConfigTemplateRenderMixin, NetBoxMo
 # Scripts
 #
 
-class ScriptModuleViewSet(ObjectValidationMixin, CreateModelMixin, UpdateModelMixin, BaseViewSet):
+class ScriptsEnabledMixin:
+    """
+    Return a 404 response for all requests while custom scripts are disabled.
+    """
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not settings.SCRIPTS_ENABLED:
+            raise NotFound(_("Custom scripts are disabled."))
+
+
+class ScriptModulePermissions(TokenPermissions):
+    """
+    Require add and change permissions for both ScriptModule and ManagedFile.
+    """
+    perms_map = {
+        **TokenPermissions.perms_map,
+        'POST': ['extras.add_scriptmodule', 'core.add_managedfile'],
+        'PUT': ['extras.change_scriptmodule', 'core.change_managedfile'],
+        'PATCH': ['extras.change_scriptmodule', 'core.change_managedfile'],
+    }
+
+
+class ScriptModuleViewSet(ScriptsEnabledMixin, ObjectValidationMixin, CreateModelMixin, UpdateModelMixin, BaseViewSet):
     queryset = ScriptModule.objects.filter(file_root=ManagedFileRootPathChoices.SCRIPTS)
     serializer_class = serializers.ScriptModuleSerializer
+    permission_classes = [ScriptModulePermissions]
     lookup_value_regex = '[^/]+'  # Allow dots
 
     def get_object(self):
@@ -309,7 +333,7 @@ class ScriptModuleViewSet(ObjectValidationMixin, CreateModelMixin, UpdateModelMi
         return obj
 
 
-class ScriptViewSet(ListModelMixin, RetrieveModelMixin, BaseViewSet):
+class ScriptViewSet(ScriptsEnabledMixin, ListModelMixin, RetrieveModelMixin, BaseViewSet):
     # Individual scripts are created, modified, and deleted through their module (see ScriptModuleViewSet),
     # so the standard write actions are intentionally omitted here. Only listing/retrieving a script (GET)
     # and running one (POST to the detail route) are supported.

@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 from django.db.models.signals import pre_save
 from django.test import TestCase, override_settings, tag
 from django.test.utils import CaptureQueriesContext
@@ -28,14 +28,16 @@ from core.choices import (
 )
 from core.data_backends import LocalBackend
 from core.events import JOB_COMPLETED, JOB_FAILED
-from core.exceptions import SyncError
+from core.exceptions import LocalPathNotPermitted, SyncError
 from core.models import AutoSyncRecord, DataFile, DataSource, Job, ObjectType
+from core.models.data import resolve_local_path_roots
 from core.signals import post_sync
 from dcim.models import Device, Location, Site
 from extras.models import ConfigTemplate, Notification, Script
-from netbox.constants import CENSOR_TOKEN, CENSOR_TOKEN_CHANGED
+from netbox.constants import CENSOR_TOKEN, CENSOR_TOKEN_CHANGED, RQ_QUEUE_DEFAULT
 from users.models import ObjectPermission, User
 from utilities.querysets import RestrictedQuerySet
+from utilities.rqworker import get_rq_connection
 from utilities.testing import PinnedConnectionRouter
 
 
@@ -227,6 +229,72 @@ class DataSourceTestCase(TestCase):
         self.assertEqual(template.data_file_id, obsolete.pk)
         self.assertTrue(AutoSyncRecord.objects.filter(pk=autosync.pk, datafile=obsolete).exists())
         send.assert_not_called()
+
+    def test_sync_follows_symlinks(self):
+        """Symbolic links to files are synced by default, including those to files outside the source."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'secret.txt').write_text('secret\n')
+        (self.root / 'outside.txt').symlink_to(Path(outside.name) / 'secret.txt')
+        (self.root / 'inside.txt').symlink_to('a.txt')
+        (self.root / 'subdir').symlink_to(outside.name, target_is_directory=True)
+
+        self.datasource.sync()
+
+        self.assertEqual(
+            dict(self.datasource.datafiles.values_list('path', 'data')),
+            {'a.txt': b'new\n', 'b.txt': b'new\n', 'inside.txt': b'new\n', 'outside.txt': b'secret\n'},
+        )
+
+    @override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False)
+    def test_sync_ignores_symlinks(self):
+        """Symbolic links are skipped when DATA_SOURCE_FOLLOW_SYMLINKS is disabled, even those with missing targets."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'secret.txt').write_text('secret\n')
+        (self.root / 'outside.txt').symlink_to(Path(outside.name) / 'secret.txt')
+        (self.root / 'inside.txt').symlink_to('a.txt')
+        (self.root / 'dangling.txt').symlink_to('missing.txt')
+
+        self.datasource.sync()
+
+        self.assert_files_synced()
+
+    def test_sync_removes_symlinked_files(self):
+        """Files synced through symbolic links are removed once DATA_SOURCE_FOLLOW_SYMLINKS is disabled."""
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (Path(outside.name) / 'c.txt').write_text('new\n')
+        (self.root / 'link.txt').symlink_to('a.txt')
+        (self.root / 'subdir').mkdir()
+        (self.root / 'subdir' / 'c.txt').write_text('new\n')
+        self.datasource.sync()
+        self.assertEqual(
+            set(self.datasource.datafiles.values_list('path', flat=True)),
+            {'a.txt', 'b.txt', 'link.txt', 'subdir/c.txt'},
+        )
+
+        # Replace the directory with a symbolic link to one holding the same file
+        (self.root / 'subdir' / 'c.txt').unlink()
+        (self.root / 'subdir').rmdir()
+        (self.root / 'subdir').symlink_to(outside.name, target_is_directory=True)
+        with override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False):
+            self.datasource.sync()
+
+        self.assert_files_synced()
+
+    def test_sync_removes_looping_symlinks(self):
+        """A synced file replaced by a symbolic link to itself is removed when DATA_SOURCE_FOLLOW_SYMLINKS is off."""
+        (self.root / 'loop.txt').write_text('new\n')
+        self.datasource.sync()
+        self.assertTrue(self.datasource.datafiles.filter(path='loop.txt').exists())
+
+        (self.root / 'loop.txt').unlink()
+        (self.root / 'loop.txt').symlink_to('loop.txt')
+        with override_settings(DATA_SOURCE_FOLLOW_SYMLINKS=False):
+            self.datasource.sync()
+
+        self.assert_files_synced()
 
     def test_sync_rolls_back_create_failure(self):
         """A sync that fails creating its new files keeps the synced files."""
@@ -427,6 +495,184 @@ class DataSourceTestCase(TestCase):
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.COMPLETED)
 
 
+class DataSourceLocalPathsTestCase(TestCase):
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.base = Path(temp_dir.name)
+        self.permitted = self.base / 'permitted'
+        self.root = self.permitted / 'source'
+        self.root.mkdir(parents=True)
+        (self.root / 'a.txt').write_text('a\n')
+        self.outside = self.base / 'outside'
+        self.outside.mkdir()
+        (self.outside / 'secret.txt').write_text('secret\n')
+
+    def test_clean_unrestricted_by_default(self):
+        DataSource(name='Source', type='local', source_url=str(self.outside)).full_clean()
+
+    def test_clean_permitted_path(self):
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            DataSource(name='Source', type='local', source_url=self.root.as_uri()).full_clean()
+
+    def test_clean_prohibited_paths(self):
+        urls = (
+            str(self.outside),
+            f'{self.permitted}/../outside',
+            str(self.base / 'permitted_other'),
+        )
+        (self.root / 'link').symlink_to(self.outside, target_is_directory=True)
+        urls += (str(self.root / 'link'),)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            for url in urls:
+                with self.subTest(url=url), self.assertRaises(ValidationError):
+                    DataSource(name='Source', type='local', source_url=url).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_empty_list_prohibits_all_local_paths(self):
+        with self.assertRaises(ValidationError):
+            DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_git_backend(self):
+        with self.assertRaises(ValidationError):
+            DataSource(name='Source', type='git', source_url=self.root.as_uri()).full_clean()
+        DataSource(name='Source', type='git', source_url='git@github.com:owner/repo.git').full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_path_check_does_not_initialize_backend(self):
+        """The path is checked without initializing the backend, so its configuration and parameters don't matter."""
+        with patch.object(LocalBackend, 'init_config', side_effect=ImproperlyConfigured) as init_config:
+            datasource = DataSource(name='Source', type='local', source_url=str(self.root), parameters=['invalid'])
+            self.assertFalse(datasource.ready_for_sync)
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+        init_config.assert_not_called()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_invalid_url(self):
+        """Path validation is skipped for an invalid URL (syncing fails instead), but other errors propagate."""
+        DataSource(name='Source', type='git', source_url='https://[invalid/repo.git').full_clean()
+        with patch.object(LocalBackend, 'get_local_path', side_effect=ImportError):
+            with self.assertRaises(ImportError):
+                DataSource(name='Source', type='local', source_url=str(self.root)).full_clean()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_clean_invalid_fields(self):
+        """The path check is skipped for a missing URL."""
+        with self.assertRaises(ValidationError) as cm:
+            DataSource(name='Source', type='git', source_url='').full_clean()
+        self.assertEqual(list(cm.exception.message_dict), ['source_url'])
+        self.assertNotIn('permitted', str(cm.exception))
+
+    def test_clean_disabled_source_with_prohibited_path(self):
+        """A data source whose path isn't permitted can be saved only while disabled."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.outside))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            self.assertFalse(datasource.local_path_allowed)
+            self.assertFalse(datasource.ready_for_sync)
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+
+            datasource.enabled = False
+            datasource.full_clean()
+            datasource.save()
+
+            datasource.enabled = True
+            with self.assertRaises(ValidationError):
+                datasource.full_clean()
+
+    def test_sync_prohibited_path(self):
+        """An existing data source whose path is no longer permitted fails to sync."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.outside)]):
+            with self.assertRaises(SyncError):
+                datasource.sync()
+
+        datasource.refresh_from_db()
+        self.assertEqual(datasource.status, DataSourceStatusChoices.NEW)
+        self.assertFalse(datasource.datafiles.exists())
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_sync_invalid_url(self):
+        """An invalid source URL fails the sync with a SyncError."""
+        datasource = DataSource.objects.create(name='Source', type='git', source_url='https://[invalid/repo.git')
+
+        with self.assertRaisesMessage(SyncError, 'Invalid source URL'):
+            datasource.sync()
+
+    def test_sync_symlinks(self):
+        """Symlinks are followed only to files within a permitted directory."""
+        (self.permitted / 'shared.txt').write_text('shared\n')
+        (self.root / 'shared.txt').symlink_to(self.permitted / 'shared.txt')
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertLogs('netbox.core.data', level='DEBUG') as logs:
+                datasource.sync()
+
+        self.assertEqual(
+            dict(datasource.datafiles.values_list('path', 'data')),
+            {'a.txt': b'a\n', 'shared.txt': b'shared\n'},
+        )
+        self.assertIn('DEBUG:netbox.core.data:Skipping secret.txt', '\n'.join(logs.output))
+        self.assertIn('INFO:netbox.core.data:Skipped 1 files', '\n'.join(logs.output))
+
+    def test_sync_skips_unreadable_outside_file(self):
+        """A symlink to an outside file is skipped without opening it, so an unreadable target doesn't fail the sync."""
+        (self.outside / 'secret.txt').chmod(0)
+        self.addCleanup((self.outside / 'secret.txt').chmod, 0o600)
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with patch('core.models.data.open', wraps=open, create=True) as mock_open:
+                datasource.sync()
+
+        self.assertEqual(list(datasource.datafiles.values_list('path', flat=True)), ['a.txt'])
+        self.assertNotIn(str(self.root / 'secret.txt'), [call.args[0] for call in mock_open.call_args_list])
+
+    def test_sync_removes_prohibited_symlink(self):
+        """A synced file which is replaced by a symlink to a prohibited location is removed."""
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+        datasource.sync()
+        (self.root / 'a.txt').unlink()
+        (self.root / 'a.txt').symlink_to(self.outside / 'secret.txt')
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertLogs('netbox.core.data', level='WARNING') as logs:
+                datasource.sync()
+
+        self.assertFalse(datasource.datafiles.exists())
+        self.assertIn('Removing a.txt', logs.output[0])
+
+    def test_refresh_from_disk_swapped_file(self):
+        """A file which no longer matches its checked path when opened (e.g. swapped for a symlink) isn't read."""
+        (self.root / 'b.txt').write_text('b\n')
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datafile = DataFile(path='secret.txt')
+
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            roots = resolve_local_path_roots()
+            # Resolve to a permitted file other than the one opened, as if the symlink were swapped back after opening
+            with patch('os.path.realpath', return_value=str(self.root / 'b.txt')):
+                with self.assertRaises(LocalPathNotPermitted):
+                    datafile.refresh_from_disk(source_root=str(self.root), permitted_roots=roots)
+        self.assertFalse(datafile.data)
+
+    def test_sync_unrestricted_by_default(self):
+        (self.root / 'secret.txt').symlink_to(self.outside / 'secret.txt')
+        datasource = DataSource.objects.create(name='Source', type='local', source_url=str(self.root))
+
+        datasource.sync()
+
+        self.assertEqual(datasource.datafiles.get(path='secret.txt').data, b'secret\n')
+
+
 class ObjectTypeTestCase(TestCase):
 
     def test_create(self):
@@ -538,6 +784,34 @@ class JobTestCase(TestCase):
         self.assertEqual(received['foo'], 'bar')
         self.assertNotIn('parent', received)
 
+    def test_enqueue_with_classification(self):
+        """
+        A job enqueued with a source and a system classification records both, and passes neither to its callable.
+        """
+        received = {}
+
+        def func(**kwargs):
+            received.update(kwargs)
+
+        job = Job.enqueue(func, name='Plugin Job', source='removed_plugin', is_system=False, immediate=True, foo='bar')
+
+        job.refresh_from_db()
+        self.assertEqual(job.source, 'removed_plugin')
+        self.assertIs(job.is_system, False)
+        self.assertEqual(received['foo'], 'bar')
+        self.assertNotIn('source', received)
+        self.assertNotIn('is_system', received)
+
+    def test_enqueue_without_classification(self):
+        """
+        A job enqueued without a source or a system classification records both as unknown.
+        """
+        job = Job.enqueue(lambda **kwargs: None, name='Unclassified Job', source=None, immediate=True)
+
+        job.refresh_from_db()
+        self.assertEqual(job.source, '')
+        self.assertIsNone(job.is_system)
+
     @patch('core.models.jobs.django_rq.get_queue')
     def test_delete_parent_retains_children(self, mock_get_queue):
         """
@@ -607,6 +881,7 @@ class JobTestCase(TestCase):
         self.assertEqual(len(job_queries), 2)
         self.assertTrue(all(sql.startswith('UPDATE') and '"parent_id"' not in sql for sql in job_queries))
 
+    @patch('core.models.jobs.get_rq_connection', MagicMock())  # 'my_custom_queue' is not in RQ_QUEUES
     @patch('core.models.jobs.django_rq.get_queue')
     def test_delete_cancels_job_from_correct_queue(self, mock_get_queue):
         """
@@ -638,6 +913,21 @@ class JobTestCase(TestCase):
         mock_get_queue.assert_called_with(custom_queue)
         mock_queue.fetch_job.assert_called_with(str(job.job_id))
         mock_rq_job.cancel.assert_called_once()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_enqueue_reuses_tasks_client(self, mock_get_queue):
+        """
+        Enqueued jobs share the process-wide Redis client of their queue.
+        """
+        def dummy_func(**kwargs):
+            pass
+
+        Job.enqueue(func=dummy_func, name='Job 1')
+        Job.enqueue(func=dummy_func, name='Job 2')
+
+        self.assertEqual(mock_get_queue.call_count, 2)
+        for call in mock_get_queue.call_args_list:
+            self.assertIs(call.kwargs.get('connection'), get_rq_connection(RQ_QUEUE_DEFAULT))
 
     @patch('core.models.jobs.job_start')
     def test_start_waiting_job(self, mock_job_start):
@@ -851,6 +1141,18 @@ class JobTestCase(TestCase):
         notification = Notification.objects.get(user=user, object_id=job.pk)
         self.assertEqual(notification.event_type, JOB_FAILED)
         mock_job_end.send.assert_called_once_with(job)
+
+    @patch('core.models.jobs.job_end')
+    def test_terminate_deleted_job(self, mock_job_end):
+        """A deleted Job is not re-created on termination."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        Job.objects.filter(pk=job.pk).delete()
+
+        with self.assertRaises(Job.NotUpdated), transaction.atomic():
+            job.terminate()
+
+        self.assertFalse(Job.objects.filter(pk=job.pk).exists())
+        mock_job_end.send.assert_not_called()
 
     @patch('core.models.jobs.job_end')
     def test_execution_time_set_on_terminate(self, mock_job_end):

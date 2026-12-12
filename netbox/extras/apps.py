@@ -1,4 +1,5 @@
 from django.apps import AppConfig
+from django.conf import settings
 
 
 class ExtrasConfig(AppConfig):
@@ -16,5 +17,6 @@ class ExtrasConfig(AppConfig):
 
         # Register core event rule actions
         register_event_rule_action(WebhookAction, is_plugin_provided=False)
-        register_event_rule_action(ScriptAction, is_plugin_provided=False)
+        if settings.SCRIPTS_ENABLED:
+            register_event_rule_action(ScriptAction, is_plugin_provided=False)
         register_event_rule_action(NotificationAction, is_plugin_provided=False)

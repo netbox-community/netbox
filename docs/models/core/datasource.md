@@ -18,6 +18,8 @@ The type of data source. Supported options include:
 
 Administrators can restrict the types available using the [`ALLOWED_DATA_BACKENDS`](../../configuration/security.md#allowed_data_backends) configuration parameter.
 
+Symbolic links to files within a data source are followed during synchronization unless the [`DATA_SOURCE_FOLLOW_SYMLINKS`](../../configuration/security.md#data_source_follow_symlinks) configuration parameter is disabled.
+
 ### URL
 
 The URL identifying the remote source. Some examples are included below.

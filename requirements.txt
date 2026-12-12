@@ -1,7 +1,7 @@
 colorama==0.4.6
-Django==6.1.3
+Django==6.1.4
 django-cors-headers==4.9.0
-django-debug-toolbar==8.0.0
+django-debug-toolbar==9.0.0
 django-filter==26.2
 django-htmx==1.29.0
 django-mptt==0.18.0
@@ -18,10 +18,9 @@ djangorestframework==3.18.3
 drf-spectacular==0.30.0
 drf-spectacular-sidecar==2026.10.1
 feedparser==6.0.14
-gunicorn==27.0.1
 Jinja2==3.1.6
 jsonschema==4.26.0
-Markdown==3.11.3
+Markdown==3.11.4
 mkdocs==1.6.1
 mkdocstrings==1.0.8
 mkdocstrings-python==2.0.11
@@ -30,8 +29,9 @@ nh3==0.3.8
 Pillow==13.0.0
 psycopg[c,pool]==3.3.9
 pymdown-extensions==12.1
+pyuwsgi==2.0.31
 PyYAML==6.0.4
-redis==8.1.0
+redis==8.2.0
 requests==2.34.2
 rq==3.0.1
 social-auth-app-django==8.2.0

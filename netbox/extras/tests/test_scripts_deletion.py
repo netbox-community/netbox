@@ -274,9 +274,7 @@ class ObjectDeleteViewCountsTestCase(ViewTestCase):
             for _ in range(50)
         ])
 
-        # ScriptModule is a proxy over core.ManagedFile, so the delete view requires the
-        # concrete model's permission (core.delete_managedfile), not extras.delete_scriptmodule.
-        self.add_permissions('core.delete_managedfile')
+        self.add_permissions('core.delete_managedfile', 'extras.delete_scriptmodule')
         url = reverse('extras:scriptmodule_delete', kwargs={'pk': module.pk})
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

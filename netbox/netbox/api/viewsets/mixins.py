@@ -1,11 +1,13 @@
+import logging
 from collections import Counter
 from contextlib import contextmanager
 
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.core.exceptions import PermissionDenied
 from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
+from jinja2 import TemplateError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -433,7 +435,20 @@ class ExportTemplatesMixin:
             if et is None:
                 raise Http404
             queryset = self.filter_queryset(self.get_queryset())
-            return et.render_to_response(queryset=queryset)
+            try:
+                return et.render_to_response(queryset=queryset, user=request.user)
+            except Exception as e:
+                logger = logging.getLogger(f'netbox.api.views.{self.__class__.__name__}')
+                logger.exception(f"Error rendering export template {et}")
+                if isinstance(e, TemplateError):
+                    # An error in the template (e.g. an undefined field), which is safe to report
+                    message = _("There was an error rendering the selected export template ({template}): {error}")
+                    detail = message.format(template=et.name, error=e)
+                else:
+                    # Any other error may expose internal details, so is only logged
+                    message = _("There was an error rendering the selected export template ({template}).")
+                    detail = message.format(template=et.name)
+                return Response({'detail': detail}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         return super().list(request, *args, **kwargs)
 
@@ -825,10 +840,13 @@ class BulkDestroyModelMixin:
                     errors.append({'id': pk, 'errors': {'__all__': [str(e.message)]}})
                     error_statuses.add(status.HTTP_400_BAD_REQUEST)
                 except PermissionDenied:
-                    # Raised by perform_destroy() when the object falls outside the queryset
-                    # permitted to the requesting user (reachable via the If-Match re-check).
+                    # Raised by a perform_destroy() override or a signal receiver which denies the deletion
                     errors.append({'id': pk, 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
                     error_statuses.add(status.HTTP_403_FORBIDDEN)
+                except Http404:
+                    # Raised by perform_destroy() when the If-Match re-check no longer finds the object
+                    errors.extend(get_missing_objects_errors([pk], found_pks=set()))
+                    error_statuses.add(status.HTTP_400_BAD_REQUEST)
             if errors:
                 transaction.set_rollback(True, using=using)
         return errors, total, resolve_bulk_error_status(error_statuses)
@@ -845,6 +863,6 @@ class ObjectValidationMixin:
             # Check that all instances are still included in the view's queryset
             conforming_count = self.queryset.filter(pk__in=[obj.pk for obj in instance]).count()
             if conforming_count != len(instance):
-                raise ObjectDoesNotExist
+                raise PermissionDenied()
         elif not self.queryset.filter(pk=instance.pk).exists():
-            raise ObjectDoesNotExist
+            raise PermissionDenied()

@@ -39,13 +39,25 @@ The following data is available as context for Jinja2 templates:
 
 ### Sanitizing Header Values
 
-When rendering the `additional_headers` field, a `header_safe` filter is made available for sanitizing a value for safe inclusion in a raw HTTP header. It strips newlines and other control characters from the rendered value, preventing HTTP header (CR/LF) injection.
+When rendering the `additional_headers` field, a `header_safe` filter is made available for sanitizing a value for safe inclusion in a raw HTTP header. It strips line breaks, other control characters, and any character outside the Latin-1 character set (such as `€` or emoji) from the rendered value, preventing HTTP header injection.
 
 Whenever a header value incorporates data which may be influenced by other users (such as an object's attributes), pass it through this filter to avoid smuggling of additional headers. For example:
 
 ```
 X-Object-Name: {{ data.name | header_safe }}
 ```
+
+### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for webhooks, or a webhook has restricted rendering enabled, its URL, headers, and body template are rendered in a restricted environment which permits access only to plain data (dictionaries, lists, strings, numbers, booleans, and `None`). The available context is the same, with a few differences:
+
+* `request`, `snapshots`, `object_change_ids`, and `context` are always defined, holding `None` for an event which doesn't provide them (e.g. `request` for an event from a background job), so that a template can test for them with `{% if request %}`.
+* `request.GET` holds the last value of each query parameter.
+* Data provided by plugins under `context` is converted to plain data, as if serialized to JSON. If a plugin's data can't be serialized, all of it is omitted and a warning is logged.
+* Webhooks aren't rendered on behalf of a user, so the `query()` function isn't available.
+* Webhooks do not support overriding the [undefined-value behavior](../configuration/system.md#template_rendering). Use `.get()` to safely check an optional dictionary key (e.g. `{% if data.get('foo') %}`).
+
+The [default request body](#default-request-body), used where a webhook has no body template, is the same in either mode.
 
 ### Default Request Body
 

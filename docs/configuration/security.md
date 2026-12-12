@@ -110,6 +110,48 @@ CSRF_TRUSTED_ORIGINS = (
 
 ---
 
+## DATA_SOURCE_FOLLOW_SYMLINKS
+
+!!! info "This parameter was introduced in NetBox v4.8."
+
+Default: `True`
+
+Determines whether [data source](../models/core/datasource.md) synchronization follows symbolic links to files. A symbolic link may point to a file outside of the data source, such as elsewhere on the NetBox server. This applies to all data source types, including symbolic links committed to a git repository.
+
+!!! warning
+    While this is enabled, anyone who can commit to a repository used as a data source can have NetBox store the contents of a local file (e.g. its own configuration, including `SECRET_KEY` and database credentials) as a data file. Unless every data source is fully trusted, consider setting this to `False`.
+
+When set to `False`, symbolic links are ignored, and their targets are not synchronized. A previously synchronized file that is now reached through a symbolic link (or whose parent directory is now a symbolic link) is removed at the next synchronization.
+
+Regardless of this setting, synchronization doesn't descend into symbolic links to directories when looking for new files.
+
+For local data sources, which are read in place, symbolic links are detected separately from reading the files, so a file replaced by a symbolic link during synchronization may still be read. Data sources which are copied before synchronization (e.g. git repositories) aren't affected.
+
+---
+
+## DATA_SOURCE_LOCAL_PATHS
+
+!!! info "This parameter was introduced in NetBox v4.8."
+
+Default: `None`
+
+A list of directories on the local filesystem from which [data sources](../models/core/datasource.md) may read. A local data source, or a git data source which clones a local repository, must use a path within one of these directories. When set to `None` (the default), any local path is permitted. Set this to an empty list to prohibit all local paths. (To disable local data sources entirely, omit `local` from [`ALLOWED_DATA_BACKENDS`](#allowed_data_backends).)
+
+```python
+DATA_SOURCE_LOCAL_PATHS = [
+    '/opt/netbox-data',
+]
+```
+
+Each entry must be an absolute path, given as a string or `pathlib.Path`. Paths are compared after resolving any symbolic links. While this parameter is set, files within a local data source which resolve to a location outside these directories (e.g. via a symbolic link) are not synchronized.
+
+Data sources which already exist are also subject to this restriction. A data source whose path is not permitted can't be synchronized, and can be saved only while it's disabled, so it must be disabled or given a permitted path before any other change.
+
+!!! note
+    This parameter restricts only the paths which data sources read in place, and the paths of local git repositories (including any git directory, common directory, or alternates they reference, and any symbolic links within these). The parameter doesn't apply to the contents of data copied before synchronization (e.g. a cloned git repository), whose symbolic links may still point to any local file. To keep such data sources from reading local files, set [`DATA_SOURCE_FOLLOW_SYMLINKS`](#data_source_follow_symlinks) to `False`.
+
+---
+
 ## DEFAULT_PERMISSIONS
 
 Default:
@@ -250,6 +292,27 @@ PERMISSIONS_POLICY = {
 ```
 
 Set `PERMISSIONS_POLICY = {}` to send no header. Values are checked at startup, and Django's quoted `CSP.SELF` is not accepted here.
+
+---
+
+## SCRIPTS_ENABLED
+
+!!! info "This parameter was introduced in NetBox v4.8."
+
+!!! warning "Deprecation Warning"
+    The custom scripts functionality has been deprecated beginning in NetBox v4.7, and is scheduled for removal in NetBox v5.0. This parameter will be removed along with it.
+
+Default: `True`
+
+Set this to `False` to disable NetBox's built-in [custom scripts](../customization/custom-scripts.md). This setting does not affect scripts provided by plugins. While disabled:
+
+* Scripts are removed from the navigation menu, and the script views and REST API endpoints return a 404 response.
+* Script modules can't be created, either by upload or from a data source. Script modules aren't updated when their data sources are synchronized.
+* The script action type is unavailable for event rules. Existing event rules which run a script are skipped, and a warning is logged.
+* Scheduled and queued script jobs fail without running. Recurring jobs remain scheduled and fail at each occurrence, subject to their configured notification policy.
+* The `runscript` management command exits with an error.
+
+Existing script modules, scripts, and job results are retained, so setting this back to `True` restores them.
 
 ---
 

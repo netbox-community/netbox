@@ -12,6 +12,7 @@ from dcim.graphql.schema import DCIMQuery
 from extras.graphql.schema import ExtrasQuery
 from ipam.graphql.schema import IPAMQuery
 from ndx.graphql.schema import NDXQuery
+from netbox.graphql.filters import warn_unrestricted_filters
 from netbox.plugins import _load_plugin_graphql_schemas
 from netbox.registry import registry
 from tenancy.graphql.schema import TenancyQuery
@@ -76,3 +77,4 @@ schema = strawberry.Schema(
 
 # Must run after schema assembly, since extension targets are recorded as their types are assembled.
 validate_extension_targets()
+warn_unrestricted_filters(schema)

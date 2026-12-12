@@ -20,6 +20,9 @@ Template code may optionally be sourced from a remote [data file](../core/datafi
 
 Jinja2 template code for rendering the exported data.
 
+!!! warning "Deprecation Warning"
+    Use of `queryset` and model classes in template code has been deprecated as of NetBox v4.8.0. See the [export templates documentation](../../customization/export-templates.md) for details.
+
 ### Environment Parameters
 
 A dictionary of any additional parameters to pass when instantiating the [Jinja2 environment](https://jinja.palletsprojects.com/en/3.1.x/api/#jinja2.Environment). Jinja2 supports various optional parameters which can be used to modify its default behavior.
@@ -51,3 +54,7 @@ The file extension to append to the file name in the response (optional).
 ### As Attachment
 
 If selected, the rendered content will be returned as a file attachment, rather than displayed directly in-browser (where supported).
+
+### Restricted Rendering
+
+If enabled, the template is rendered in [restricted mode](../../customization/export-templates.md#restricted-rendering), even where the [`TEMPLATE_RENDERING`](../../configuration/system.md#template_rendering) configuration parameter selects legacy mode. This allows templates to be converted to restricted mode one at a time. Where restricted mode is selected, it applies regardless of this setting.

@@ -140,6 +140,14 @@ class DataSourceSyncView(GetReturnURLMixin, BaseObjectView):
                 )
             )
             return redirect(self.get_return_url(request, datasource))
+        if not datasource.local_path_allowed:
+            messages.error(
+                request,
+                _("Cannot sync {datasource}; its local path is not within a permitted directory.").format(
+                    datasource=datasource
+                )
+            )
+            return redirect(self.get_return_url(request, datasource))
 
         # Enqueue the sync job
         job = SyncDataSourceJob.enqueue(instance=datasource, user=request.user)
@@ -253,6 +261,9 @@ class JobListView(generic.ObjectListView):
     filterset_form = forms.JobFilterForm
     table = tables.JobTable
     actions = (BulkExport, BulkDelete)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate_parent_visibility(request.user)
 
 
 @register_model_view(Job)

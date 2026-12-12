@@ -58,7 +58,7 @@ The content type to indicate in the outgoing HTTP request header. See [this list
 Any additional header to include with the outgoing HTTP request. These should be defined in the format `Name: Value`, with each header on a separate line. Jinja2 templating is supported for this field.
 
 !!! warning "Sanitize interpolated header values"
-    When interpolating data which may be influenced by other users (such as object attributes) into a header value, apply the `header_safe` filter to guard against HTTP header (CR/LF) injection. This filter strips newlines and other control characters which could otherwise be used to smuggle additional headers into the request. For example:
+    When interpolating data which may be influenced by other users (such as object attributes) into a header value, apply the `header_safe` filter to guard against HTTP header injection. This filter strips line breaks and other control characters which could otherwise be used to smuggle additional headers into the request, as well as any character outside the Latin-1 character set (such as `€` or emoji). For example:
 
     ```
     X-Object-Name: {{ data.name | header_safe }}
@@ -99,6 +99,10 @@ The timeout must be less than [`RQ_DEFAULT_TIMEOUT`](../../configuration/miscell
     Staying below the job timeout makes it *likely*, but does not guarantee, that the request times out on its own. The timeout is applied separately to establishing the connection and to waiting for data, rather than to the request as a whole, so a receiver which stalls at both stages — or which responds slowly but continuously — can still outlast the job timeout and be terminated by the worker instead.
 
 When a request does time out, the failure is recorded by the `netbox.webhooks` logger and the background job is marked as failed.
+
+### Restricted Rendering
+
+If enabled, the webhook is rendered in [restricted mode](../../integrations/webhooks.md#restricted-rendering), even where the [`TEMPLATE_RENDERING`](../../configuration/system.md#template_rendering) configuration parameter selects legacy mode. This allows templates to be converted to restricted mode one at a time. Where restricted mode is selected, it applies regardless of this setting.
 
 ## Context Data
 

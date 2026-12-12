@@ -32,12 +32,43 @@ The following context data is available within the template when rendering a cus
 | `user`    | The current user (if authenticated)                                                                   |
 | `perms`   | The [permissions](https://docs.djangoproject.com/en/stable/topics/auth/default/#permissions) assigned to the user |
 
+!!! warning "Deprecation Warning"
+    Direct access to the in-memory objects provided as `object` and `user` has been deprecated as of NetBox v4.8.0. Custom links can instead be rendered in [restricted mode](#restricted-rendering), which will become the default in NetBox v5.0. Restricted mode can be selected for all links by the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter, or for individual links by their restricted rendering setting, so links can be converted one at a time. The variable names themselves are not deprecated, and many custom links will continue to work as before. `perms` and `debug` are not affected, and `request` only slightly (see [Restricted Rendering](#restricted-rendering)).
+
 !!! note "Changed in NetBox v4.7"
     For security, `request` no longer exposes the full WSGI request object. Only a safe subset of attributes is available: `request.id`, `request.path`, `request.path_info`, `request.method`, `request.GET` (the query parameters), and `request.user` (the username). Sensitive data such as cookies, headers, and session state is no longer accessible from within a custom link template.
 
 While most of the context variables listed above will have consistent attributes, the object will be an instance of the specific object being viewed when the link is rendered. Different models have different fields and properties, so you may need to some research to determine the attributes available for use within your template for a specific object type.
 
 Checking the REST API representation of an object is generally a convenient way to determine what attributes are available. You can also reference the NetBox source code directly for a comprehensive list.
+
+### Restricted Rendering
+
+When the [`TEMPLATE_RENDERING`](../configuration/system.md#template_rendering) configuration parameter selects `restricted` mode for custom links, or a link has restricted rendering enabled, links are rendered in a restricted environment which permits access only to plain data, IP addresses, and dates and times, and the context changes as follows:
+
+| Variable  | Description                                                                                                       |
+|-----------|-------------------------------------------------------------------------------------------------------------------|
+| `object`  | The object's REST API representation. Related objects are fetched as they're accessed (e.g. `object.device.tenant.group.slug`), limited to those the user is permitted to view. |
+| `user`    | A dictionary holding the user's `id`, `username`, `is_authenticated`, and `is_superuser`                         |
+| `query()` | A [function](../configuration/system.md#fetching-objects-with-query) which returns objects matching the given REST API filters (e.g. `query('ipam.ipaddress', device_id=object.id)`), limited to those the user is permitted to view. Loading more than `MAX_PAGE_SIZE` objects (1,000 if it's 0) from a query raises an error, unless a smaller `limit` is passed. |
+
+A choice field (e.g. `object.status`) renders as its value and is equal to it (e.g. `object.status == 'active'`), as in legacy mode, and holds its label as `.label`. Otherwise it's a dict holding `value` and `label`, so string methods need `.value` (e.g. `object.status.value.startswith('pl')`). Sorting and grouping use its value. A list of related objects (e.g. `object.tags`) provides `all()`, `count()`, and `first()`.
+
+`debug`, `perms`, and `request` are unchanged, except that `request.GET` holds the last value of each query parameter. In a table column, the objects on the current page are represented in a single batch.
+
+Most links work the same in both modes. Common changes needed when migrating a link:
+
+| Legacy                                  | Restricted                                    |
+|-----------------------------------------|-----------------------------------------------|
+| `{{ object.cf.foo }}`                   | `{{ object.custom_fields.foo }}`              |
+| `{{ object.get_absolute_url() }}`       | `{{ object.display_url }}`                    |
+| `{{ object.get_status_display() }}`     | `{{ object.status.label }}`                   |
+| `{{ object.get_config_context() }}`     | `{{ object.config_context }}`                 |
+| `{% if request.GET.tab %}`              | `{% if request.GET.get('tab') %}`             |
+
+Custom links do not support overriding the [undefined-value behavior](../configuration/system.md#template_rendering). Use `.get()` to safely check an optional dictionary key (e.g. `{% if object.custom_fields.get('foo') %}`).
+
+Some IPAM methods, such as `object.get_utilization()`, have [no equivalent](../configuration/system.md#template_rendering) in restricted mode.
 
 ## Conditional Rendering
 

@@ -171,7 +171,7 @@ above and the addition of three new keys.
 * `SENTINELS`: List of tuples or tuple of tuples with each inner tuple containing the name or IP address 
 of the Redis server and port for each sentinel instance to connect to
 * `SENTINEL_SERVICE`: Name of the master / service to connect to
-* `SENTINEL_TIMEOUT`: Connection timeout, in seconds
+* `SENTINEL_TIMEOUT`: Connection timeout, in seconds. For shared Sentinel task connections, this value also limits socket reads and writes.
 
 Example:
 

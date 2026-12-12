@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
@@ -8,10 +9,10 @@ from django.core.paginator import EmptyPage
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.utils.http import content_disposition_header
+from django.utils.http import content_disposition_header, urlencode
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
@@ -21,7 +22,7 @@ from core.choices import ManagedFileRootPathChoices
 from core.models import Job
 from core.object_actions import BulkSync
 from dcim.models import Device, DeviceRole, Platform
-from extras.choices import LogLevelChoices
+from extras.choices import CustomFieldFilterLogicChoices, CustomFieldTypeChoices, LogLevelChoices
 from extras.dashboard.forms import DashboardWidgetAddForm, DashboardWidgetForm
 from extras.dashboard.utils import get_widget_class
 from extras.scripts import prepare_script_form
@@ -41,10 +42,12 @@ from netbox.views.generic.mixins import TableMixin
 from utilities.forms import ConfirmationForm, get_field_value
 from utilities.htmx import htmx_maybe_redirect_current_page, htmx_partial
 from utilities.paginator import EnhancedPaginator, get_paginate_count
+from utilities.permissions import get_permission_for_model
 from utilities.query import count_related
 from utilities.querydict import normalize_querydict
 from utilities.request import copy_safe_request
 from utilities.rqworker import any_workers_for_queue
+from utilities.template_objects import get_template_context_data
 from utilities.templatetags.builtins.filters import render_markdown
 from utilities.views import ContentTypePermissionRequiredMixin, get_action_url, register_model_view
 from virtualization.models import VirtualMachine
@@ -85,15 +88,36 @@ class CustomFieldView(generic.ObjectView):
     )
 
     def get_extra_context(self, request, instance):
-        related_models = ()
+        related_models = []
+        # Every filterable custom field has an __empty lookup, so link to the list view of each model
+        # filtered on it, unless filtering is disabled or the field type doesn't support filtering
+        filterable = (
+            instance.filter_logic != CustomFieldFilterLogicChoices.FILTER_DISABLED and
+            instance.type != CustomFieldTypeChoices.TYPE_JSON
+        )
+        query_string = urlencode({f'cf_{instance.name}__empty': 'false'})
 
         for object_type in instance.object_types.all():
-            related_models += (
-                object_type.model_class().objects.restrict(request.user, 'view').exclude(
-                    Q(**{f'custom_field_data__{instance.name}': ''}) |
-                    Q(**{f'custom_field_data__{instance.name}': None})
-                ),
+            model = object_type.model_class()
+            if model is None:
+                # The model's plugin has been uninstalled
+                continue
+            queryset = model.objects.restrict(request.user, 'view').exclude(
+                Q(**{f'custom_field_data__{instance.name}': ''}) |
+                Q(**{f'custom_field_data__{instance.name}': None})
             )
+
+            url = None
+            if filterable and request.user.has_perm(get_permission_for_model(model, 'view')):
+                try:
+                    url = f'{get_action_url(model, "list")}?{query_string}'
+                except NoReverseMatch:
+                    pass
+
+            related_models.append({
+                'queryset': queryset,
+                'url': url,
+            })
 
         return {
             'related_models': related_models
@@ -1310,10 +1334,16 @@ class ObjectRenderConfigView(generic.ObjectView):
         # Render the config template
         rendered_config = None
         if config_template:
+            # Show the restricted context as the template receives it, and none if it can't be built
+            display_context = {} if config_template.uses_restricted_rendering() else context_data
             try:
-                rendered_config = config_template.render(context=context_data)
+                render_context, state = config_template.prepare_render(context=context_data, user=request.user)
+                if state is not None:
+                    display_context = get_template_context_data(render_context)
+                rendered_config = config_template.render_prepared(render_context, state)
             except Exception as e:
                 error_message = config_template.format_render_error(e)
+            context_data = display_context
 
         return {
             'base_template': self.base_template,
@@ -1631,11 +1661,33 @@ class DashboardWidgetDeleteView(LoginRequiredMixin, View):
 # Scripts
 #
 
+class ScriptsEnabledMixin:
+    """
+    Return a 404 response for all requests while custom scripts are disabled.
+    """
+    def dispatch(self, request, *args, **kwargs):
+        if not settings.SCRIPTS_ENABLED:
+            raise Http404(_("Custom scripts are disabled."))
+        return super().dispatch(request, *args, **kwargs)
+
+
 @register_model_view(ScriptModule, 'edit')
-class ScriptModuleCreateView(generic.ObjectEditView):
+class ScriptModuleCreateView(ScriptsEnabledMixin, generic.ObjectEditView):
     queryset = ScriptModule.objects.all()
     form = forms.ScriptFileForm
     default_return_url = 'extras:script_list'
+
+    @property
+    def additional_permissions(self):
+        # The inherited check resolves the proxy model to core.ManagedFile
+        return [f'extras.{self._permission_action}_scriptmodule']
+
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        # The restricted queryset applies only the core.ManagedFile constraints
+        if obj.pk and not self.request.user.has_perm('extras.change_scriptmodule', obj=obj):
+            raise Http404
+        return obj
 
     def alter_object(self, obj, *args, **kwargs):
         obj.file_root = ManagedFileRootPathChoices.SCRIPTS
@@ -1643,12 +1695,29 @@ class ScriptModuleCreateView(generic.ObjectEditView):
 
 
 @register_model_view(ScriptModule, 'delete')
-class ScriptModuleDeleteView(generic.ObjectDeleteView):
+class ScriptModuleDeleteView(ScriptsEnabledMixin, generic.ObjectDeleteView):
     queryset = ScriptModule.objects.all()
+    # The inherited check resolves the proxy model to core.ManagedFile
+    additional_permissions = ['extras.delete_scriptmodule']
     default_return_url = 'extras:script_list'
 
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        # The restricted queryset applies only the core.ManagedFile constraints
+        if not self.request.user.has_perm('extras.delete_scriptmodule', obj=obj):
+            raise Http404
+        return obj
 
-class ScriptListView(ContentTypePermissionRequiredMixin, View):
+
+class ScriptModuleJobsView(ScriptsEnabledMixin, generic.ObjectJobsView):
+    pass
+
+
+class ScriptModuleSyncDataView(ScriptsEnabledMixin, generic.ObjectSyncDataView):
+    pass
+
+
+class ScriptListView(ScriptsEnabledMixin, ContentTypePermissionRequiredMixin, View):
 
     def get_required_permission(self):
         return 'extras.view_script'
@@ -1682,7 +1751,7 @@ class ScriptListView(ContentTypePermissionRequiredMixin, View):
         return render(request, template_name, context)
 
 
-class BaseScriptView(generic.ObjectView):
+class BaseScriptView(ScriptsEnabledMixin, generic.ObjectView):
     queryset = Script.objects.all()
 
     def get_object(self, **kwargs):
@@ -1813,7 +1882,7 @@ class ScriptJobsView(BaseScriptView):
         })
 
 
-class ScriptResultView(TableMixin, generic.ObjectView):
+class ScriptResultView(ScriptsEnabledMixin, TableMixin, generic.ObjectView):
     queryset = Job.objects.all()
 
     def get_required_permission(self):

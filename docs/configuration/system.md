@@ -210,6 +210,9 @@ For example, given `JINJA_ENVIRONMENT_PARAMS = ['WEBHOOK_TOKEN_*']`, a Jinja tem
 Authorization: Bearer {{ 'WEBHOOK_TOKEN_3' | env }}
 ```
 
+!!! note "Restricted rendering"
+    In [restricted mode](#template_rendering), filters receive the same values as the template: an object is a read-only, dictionary-like representation of its REST API data rather than a model instance. A filter's return value is subject to the same restrictions, so return plain data. See [restricted rendering](../plugins/development/config-templates.md#restricted-rendering) for an example which works in both modes.
+
 !!! tip "Plugin-provided filters"
     Plugins can also register Jinja filters without requiring instance configuration. See [Jinja Config Templates](../plugins/development/config-templates.md) in the plugin development documentation. Instance-level `JINJA_FILTERS` always takes precedence over plugin-registered filters of the same name.
 
@@ -424,7 +427,7 @@ Default: `'legacy'`
 Selects how each feature that renders user-authored Jinja templates builds its rendering context. Two modes are available:
 
 * `legacy`: Templates have access to live objects and, in some cases, model classes. Permission to author these templates should be granted only to fully trusted users.
-* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`). Any other object renders as its string value, and accessing its attributes or methods raises an error. An undefined variable or attribute (e.g. a misspelled field name) raises an error rather than rendering an empty string, unless a template's `undefined` environment parameter is set. An attribute of `None` (e.g. `object.tenant.name` where no tenant is assigned) and Jinja's placeholders for missing results (e.g. `loop.nextitem` in the last iteration) render empty, as in legacy mode. Test for an optional key or list item with `.get()` or `is defined` (e.g. `request.GET.get('tab')`). Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
+* `restricted`: Templates receive only static data. They are rendered in a stricter sandbox that permits attribute access and method calls only on basic data types (dicts, lists, strings, numbers, booleans, and `None`), IP addresses and prefixes (netaddr objects), and dates and times. These keep the same attributes and methods as in legacy mode, such as `.netmask` or `.strftime()`. Any other object renders as its string value, and accessing its attributes or methods raises an error. An undefined variable or attribute (e.g. a misspelled field name) raises an error rather than rendering an empty string, unless a template's `undefined` environment parameter is set. An attribute of `None` (e.g. `object.tenant.name` where no tenant is assigned) and Jinja's placeholders for missing results (e.g. `loop.nextitem` in the last iteration) render empty, as in legacy mode. Test for an optional key or list item with `.get()`, `first()`, or `is defined` (e.g. `request.GET.get('tab')`). Filters remain available, including those defined in [`JINJA_FILTERS`](#jinja_filters) and by plugins.
 
 Set a single mode for all features, or a mode per feature. A feature omitted from the dictionary uses the default mode.
 
@@ -440,15 +443,46 @@ TEMPLATE_RENDERING = {
 
 | Feature | Key | Supports `restricted` |
 |---|---|---|
-| Config templates | `config_templates` | No |
-| Custom links | `custom_links` | No |
-| Export templates | `export_templates` | No |
-| Webhooks | `webhooks` | No |
+| Config templates | `config_templates` | Yes |
+| Custom links | `custom_links` | Yes |
+| Export templates | `export_templates` | Yes |
+| Webhooks | `webhooks` | Yes |
+
+Where a feature uses `legacy` mode, individual objects can opt into restricted mode by enabling their restricted rendering field. This allows templates to be converted and checked one at a time, before the whole feature is switched to `restricted` mode. The field has no effect on a feature which uses `restricted` mode: all of its objects are rendered in restricted mode. A template included by another (e.g. with `{% include %}`) is rendered in the mode of the template which includes it.
+
+Restricted templates can't call model methods or read model properties, and most have an equivalent field or can be replaced by [`query()`](#fetching-objects-with-query). The following IPAM methods and properties, which compute availability and utilization, have no equivalent in restricted mode. Templates which depend on them can't yet be converted.
+
+| Model       | Methods and properties |
+|-------------|------------------------|
+| Aggregate   | `get_utilization()`, `get_available_prefixes()`, `get_first_available_prefix()` |
+| Prefix      | `get_utilization()`, `get_available_prefixes()`, `get_first_available_prefix()`, `get_available_ips()`, `get_available_ip_count()`, `get_first_available_ip()` |
+| IP range    | `utilization`, `first_available_ip`, `get_available_ips()`, `get_available_ip_count()`, `get_first_available_ip()` |
+| IP address  | `get_next_available_ip()` |
+| ASN range   | `get_available_asns()` |
+| VLAN group  | `get_available_vids()`, `get_next_available_vid()` |
 
 NetBox will fail to start if this parameter names an unknown feature or mode, or selects `restricted` for a feature that doesn't support it.
 
 !!! warning "Default changes in NetBox v5.0"
     The default mode will change to `restricted` in NetBox v5.0.
+
+### Fetching Objects with query()
+
+In restricted mode, a template rendered on behalf of a user can call `query()` to fetch objects. It takes a model's label, followed by any of the filters accepted by the model's REST API endpoint, and returns the matching objects which the user is permitted to view:
+
+```jinja2
+{% for ip in query('ipam.ipaddress', parent='192.0.2.0/24', status='active', ordering='address') %}
+{{ ip.address }} {{ ip.dns_name }}
+{% endfor %}
+```
+
+* Filter values may be strings, numbers, booleans, `None` (which matches an empty value where the filter supports it, as `null` does in the REST API), and IP addresses, dates, times and choice values (e.g. `status=device.status`). Pass several values for a filter as a list or as the result of a filter such as `map()` (e.g. `id=devices | map(attribute='id')`). An empty list matches nothing. Saved filters are applied with `filter` (by slug) or `filter_id`.
+* `ordering` takes the same values as the REST API's `ordering` parameter, as a comma-separated string or a list (e.g. `'-name'`).
+* `limit` truncates the results to the given number of objects.
+* The results are loaded in chunks as they're iterated, so long lists aren't held in memory. They provide `first()` and `count()`, and can be indexed and sliced. `count()` returns the number of matching objects, without applying `limit`.
+* A feature may cap the number of objects a query can load. Loading more than that raises an error, unless a `limit` no greater than the cap is passed. Counting the results, `first()`, and indexes and slices within the cap aren't affected.
+
+An unknown model, filter or ordering, or an invalid filter value, raises an error.
 
 ---
 

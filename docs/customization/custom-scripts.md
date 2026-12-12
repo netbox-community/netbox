@@ -25,6 +25,8 @@ Custom scripts are Python code which exists outside the NetBox code base, so the
 !!! danger "Only install trusted scripts"
     Custom scripts have unrestricted access to change anything in the database and are inherently unsafe and should only be installed and run from trusted sources.  You should also review and set permissions for who can run scripts if the script can modify any data.
 
+Administrators can disable built-in custom scripts by setting [`SCRIPTS_ENABLED`](../configuration/security.md#scripts_enabled) to `False`.
+
 
 ## Writing Custom Scripts
 
@@ -443,6 +445,10 @@ A calendar date. Returns a `datetime.date` object.
 ### DateTimeVar
 
 A complete date & time. Returns a `datetime.datetime` object.
+
+## Managing Script Modules
+
+Script modules can be uploaded, edited and deleted in the web UI. Each of these actions requires the corresponding permission for both script modules and managed files. For example, uploading a module requires the `extras.add_scriptmodule` and `core.add_managedfile` permissions, and deleting one requires `extras.delete_scriptmodule` and `core.delete_managedfile`.
 
 ## Uploading Scripts via the API
 

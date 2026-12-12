@@ -1,3 +1,4 @@
+import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -6,7 +7,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
-from core.data_backends import S3Backend, url_has_embedded_credentials
+from core.data_backends import GitBackend, LocalBackend, S3Backend, url_has_embedded_credentials
 from core.exceptions import SyncError
 from netbox.data_backends import data_backend_is_allowed, get_allowed_data_backend_choices, get_data_backend_choices
 
@@ -181,6 +182,127 @@ class GitBackendRevisionTestCase(TestCase):
             'author': 'Jane Doe <jane@example.com>',
             'time': datetime(2020, 9, 13, 12, 26, 40, tzinfo=UTC),
         })
+
+
+class GetLocalPathTestCase(TestCase):
+
+    def test_local_backend(self):
+        for url in ('file:///srv/data', '/srv/data'):
+            with self.subTest(url=url):
+                self.assertEqual(LocalBackend.get_local_path(url), '/srv/data')
+
+    def test_git_backend_local_urls(self):
+        for url in ('file:///srv/repo', '/srv/repo'):
+            with self.subTest(url=url):
+                self.assertEqual(GitBackend.get_local_path(url), '/srv/repo')
+
+    def test_git_backend_remote_urls(self):
+        urls = (
+            'https://github.com/owner/repo.git',
+            'ssh://git@github.com/owner/repo.git',
+            'git@github.com:owner/repo.git',
+            'example.com:owner/repo.git',
+            'git://example.com/repo.git',
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertIsNone(GitBackend.get_local_path(url))
+
+
+@skipIf(not DULWICH_AVAILABLE, "dulwich is not installed")
+class GitBackendLocalRepoTestCase(TestCase):
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        base = Path(temp_dir.name)
+        self.permitted = base / 'permitted'
+        self.permitted.mkdir()
+        self.outside = base / 'outside'
+        self.outside.mkdir()
+
+    def assert_repo_prohibited(self, repo_path):
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertRaisesMessage(SyncError, 'not within a permitted directory'):
+                with GitBackend(str(repo_path)).fetch():
+                    pass
+
+    def test_permitted_repo(self):
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted / 'repo'))._check_local_repo_paths(str(self.permitted / 'repo'))
+
+    def test_gitfile_outside_permitted_paths(self):
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        (self.permitted / 'repo').mkdir()
+        (self.permitted / 'repo' / '.git').write_text(f'gitdir: {self.outside / "private.git"}\n')
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_alternates_outside_permitted_paths(self):
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        alternates = self.permitted / 'repo' / '.git' / 'objects' / 'info' / 'alternates'
+        alternates.parent.mkdir(exist_ok=True)
+        alternates.write_text(f'{self.outside / "private.git" / "objects"}\n')
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_symlinked_object_directory_outside_permitted_paths(self):
+        import shutil
+
+        from dulwich.repo import Repo
+
+        Repo.init_bare(str(self.outside / 'private.git'), mkdir=True).close()
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        pack_dir = self.permitted / 'repo' / '.git' / 'objects' / 'pack'
+        shutil.rmtree(pack_dir, ignore_errors=True)
+        pack_dir.symlink_to(self.outside / 'private.git' / 'objects' / 'pack', target_is_directory=True)
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    def test_symlinked_directory_within_permitted_paths(self):
+        """A symlinked directory within the permitted paths is followed and checked in turn."""
+        import shutil
+
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        shared = self.permitted / 'shared-pack'
+        shared.mkdir()
+        pack_dir = self.permitted / 'repo' / '.git' / 'objects' / 'pack'
+        shutil.rmtree(pack_dir, ignore_errors=True)
+        pack_dir.symlink_to(shared, target_is_directory=True)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted / 'repo'))._check_local_repo_paths(str(self.permitted / 'repo'))
+
+        # A symlink out of the linked directory is caught
+        (shared / 'escape').symlink_to(self.outside, target_is_directory=True)
+        self.assert_repo_prohibited(self.permitted / 'repo')
+
+    @skipIf(os.geteuid() == 0, "directory permissions don't apply to root")
+    def test_unlistable_directory(self):
+        """A directory which can't be listed fails the check, as git can still open objects within it by name."""
+        from dulwich.repo import Repo
+
+        Repo.init(str(self.permitted / 'repo'), mkdir=True).close()
+        object_dir = self.permitted / 'repo' / '.git' / 'objects' / 'ab'
+        object_dir.mkdir()
+        (object_dir / 'cdef').symlink_to(self.outside)
+        object_dir.chmod(0o300)
+        self.addCleanup(object_dir.chmod, 0o700)
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            with self.assertRaisesMessage(SyncError, 'Unable to check repository data'):
+                with GitBackend(str(self.permitted / 'repo')).fetch():
+                    pass
+
+    def test_not_a_repository(self):
+        """Paths which aren't repositories are left to the clone."""
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[str(self.permitted)]):
+            GitBackend(str(self.permitted))._check_local_repo_paths(str(self.permitted / 'missing'))
 
 
 class S3BackendKeyResolutionTestCase(TestCase):

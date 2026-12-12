@@ -3,7 +3,7 @@ from itertools import batched
 from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
@@ -11,6 +11,7 @@ from circuits.choices import *
 from dcim.models import CabledObjectModel
 from dcim.utils import rebuild_paths
 from netbox.models import ChangeLoggedModel, OrganizationalModel, PrimaryModel
+from netbox.models.deletion import release_update_fields
 from netbox.models.features import (
     ContactsMixin,
     CustomFieldsMixin,
@@ -248,17 +249,11 @@ def _set_circuit_terminations(circuit, fields, using):
     """
     Set or clear a Circuit's cached `termination_a`/`termination_z` fields, recording the change.
     """
-    from extras.models import CustomField
-
     circuit.snapshot()
     for field_name, value in fields.items():
         setattr(circuit, field_name, value)
 
-    # Write custom_field_data only if save() will populate a default, which the change log serializes
-    update_fields = [*fields, 'last_updated']
-    if CustomField.objects.get_defaults_for_model(circuit).keys() - circuit.custom_field_data.keys():
-        update_fields.append('custom_field_data')
-    circuit.save(using=using, update_fields=update_fields)
+    circuit.save(using=using, update_fields=release_update_fields(circuit, fields))
 
 
 class CircuitTermination(
@@ -444,11 +439,10 @@ class CircuitTermination(
     @classmethod
     def clear_cached_references(cls, instances, collector):
         # Called by CustomCollector ahead of the DELETE, for explicit and cascaded deletions alike
-        doomed_circuits = {circuit.pk for circuit in collector.data.get(Circuit, ())}
-
-        # A circuit only points at its own terminations, so any deleted along with it need no clear
-        pks = {instance.pk for instance in instances if instance.circuit_id not in doomed_circuits}
-        circuit_ids = {instance.circuit_id for instance in instances if instance.pk in pks}
+        # A circuit deleted along with its terminations is cleared too: restoring it (when the deletion is
+        # replayed in reverse) precedes restoring them, so it can't be restored still pointing at them
+        pks = {instance.pk for instance in instances}
+        circuit_ids = {instance.circuit_id for instance in instances}
 
         for batch in batched(circuit_ids, 1000):
             # Read and write on the deletion's alias, inside its transaction
@@ -460,7 +454,13 @@ class CircuitTermination(
                     if getattr(circuit, f'{name}_id') in pks
                 }
                 if fields:
-                    _set_circuit_terminations(circuit, fields, using=collector.using)
+                    # Prevent recreation of a concurrently deleted circuit without aborting the deletion transaction
+                    try:
+                        with transaction.atomic(using=collector.using):
+                            _set_circuit_terminations(circuit, fields, using=collector.using)
+                    except Circuit.NotUpdated:
+                        continue
+                    collector.update_collected(circuit, fields)
 
     def cache_related_objects(self):
         self._provider_network = self._region = self._site_group = self._site = self._location = None

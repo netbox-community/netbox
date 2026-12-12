@@ -58,6 +58,8 @@ class DataSourceViewSet(NetBoxModelViewSet):
             raise PermissionDenied(_("This user does not have permission to synchronize this data source."))
         if not datasource.backend_allowed:
             raise ValidationError(_("The {type} backend is not enabled.").format(type=datasource.type))
+        if not datasource.local_path_allowed:
+            raise ValidationError(_("The local path of this data source is not within a permitted directory."))
 
         # Enqueue the sync job
         SyncDataSourceJob.enqueue(instance=datasource, user=request.user)
@@ -83,6 +85,9 @@ class JobViewSet(NetBoxReadOnlyModelViewSet):
     queryset = Job.objects.all()
     serializer_class = serializers.JobSerializer
     filterset_class = filtersets.JobFilterSet
+
+    def get_queryset(self):
+        return super().get_queryset().annotate_parent_visibility(self.request.user)
 
 
 class ObjectChangeViewSet(NetBoxReadOnlyModelViewSet):

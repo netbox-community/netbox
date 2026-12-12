@@ -716,7 +716,7 @@ class L2VPNTerminationTestCase(APIViewTestCases.APIViewTestCase):
 
     def test_graphql_ip_address_l2vpn_terminations_filter(self):
         """IP addresses can be filtered over GraphQL by the L2VPNs they terminate."""
-        self.add_permissions('ipam.view_ipaddress')
+        self.add_permissions('ipam.view_ipaddress', 'vpn.view_l2vpntermination')
         IPAddress.objects.create(address='192.0.2.2/32')
         l2vpn = L2VPN.objects.get(name='L2VPN 2')
         query = (

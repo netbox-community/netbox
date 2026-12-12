@@ -1,5 +1,5 @@
 import django_tables2 as tables
-from django.utils.html import conditional_escape
+from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
@@ -18,6 +18,12 @@ class JobTable(NetBoxTable):
     name = tables.Column(
         verbose_name=_('Name'),
         linkify=True
+    )
+    source = tables.Column(
+        verbose_name=_('Source'),
+    )
+    is_system = columns.BooleanColumn(
+        verbose_name=_('System Job'),
     )
     object_type = columns.ContentTypeColumn(
         verbose_name=_('Type')
@@ -62,7 +68,6 @@ class JobTable(NetBoxTable):
     )
     parent = tables.Column(
         verbose_name=_('Parent'),
-        linkify=True
     )
     log_entries = tables.Column(
         verbose_name=_('Log Entries'),
@@ -74,14 +79,26 @@ class JobTable(NetBoxTable):
     class Meta(NetBoxTable.Meta):
         model = Job
         fields = (
-            'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'scheduled', 'interval', 'started',
-            'completed', 'execution_time', 'user', 'queue_name', 'access', 'lifetime', 'expires', 'log_entries',
-            'error', 'job_id', 'parent',
+            'pk', 'id', 'object_type', 'object', 'name', 'source', 'is_system', 'status', 'created', 'scheduled',
+            'interval', 'started', 'completed', 'execution_time', 'user', 'queue_name', 'access', 'lifetime',
+            'expires', 'log_entries', 'error', 'job_id', 'parent',
         )
         default_columns = (
             'pk', 'id', 'object_type', 'object', 'name', 'status', 'created', 'started', 'completed', 'execution_time',
             'user',
         )
+
+    def _parent_visible(self, record):
+        request = getattr(self, 'request', None)
+        return request is None or record.can_view_parent(request.user)
+
+    def render_parent(self, record, value):
+        if not self._parent_visible(record):
+            return self.default
+        return format_html('<a href="{}">{}</a>', value.get_absolute_url(), value)
+
+    def value_parent(self, record, value):
+        return str(value) if self._parent_visible(record) else ''
 
     def render_log_entries(self, value):
         return len(value)

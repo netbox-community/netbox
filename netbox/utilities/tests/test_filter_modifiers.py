@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from django import forms
 from django.conf import settings
 from django.db import models
@@ -148,6 +150,54 @@ class FilterModifierWidgetTestCase(TestCase):
         # Verify both the real object and the null option are present in the output
         self.assertIn(f'value="{tenant.pk}"', html)
         self.assertIn(f'value="{null_value}"', html)
+
+    def test_get_context_handles_object_selection(self):
+        """Widget should preserve a selected object in a field without a null choice."""
+        manufacturer = Manufacturer.objects.create(name='Manufacturer A', slug='manufacturer-a')
+        form = DeviceFilterForm(QueryDict(f'manufacturer_id={manufacturer.pk}'))
+
+        html = form['manufacturer_id'].as_widget()
+
+        self.assertIn(f'value="{manufacturer.pk}"', html)
+
+    def test_choices_assigned_after_wrapping(self):
+        """Choices assigned to a wrapped field should be used for validation and rendering."""
+        for field, value in ((forms.ChoiceField(), 'b'), (forms.MultipleChoiceField(), ['b'])):
+            field.choices = [('a', 'A')]
+            field.widget = FilterModifierWidget(widget=field.widget, lookups=[('exact', 'Is'), ('n', 'Is Not')])
+            field.choices = [('b', 'B')]
+
+            self.assertEqual(field.clean(value), value)
+            html = field.widget.render('letter', value)
+            self.assertInHTML('<option value="b" selected>B</option>', html)
+            self.assertNotIn('value="a"', html)
+
+    def test_deepcopy_isolates_wrapped_widget(self):
+        """Choices assigned to a copy of a wrapped field should not change the original field."""
+        field = forms.ChoiceField(choices=[('a', 'A')])
+        field.widget = FilterModifierWidget(widget=field.widget, lookups=[('exact', 'Is'), ('n', 'Is Not')])
+
+        field_copy = deepcopy(field)
+        field_copy.choices = [('b', 'B')]
+
+        self.assertIn('value="a"', field.widget.render('letter', None))
+        self.assertIn('value="b"', field_copy.widget.render('letter', None))
+
+    def test_callable_choices_remain_lazy(self):
+        """Callable choices assigned to a wrapped field should be evaluated only when used."""
+        calls = []
+
+        def get_choices():
+            calls.append(None)
+            return [('a', 'A')]
+
+        field = forms.ChoiceField()
+        field.widget = FilterModifierWidget(widget=field.widget, lookups=[('exact', 'Is'), ('n', 'Is Not')])
+        field.choices = get_choices
+
+        self.assertEqual(calls, [])
+        self.assertIn('value="a"', field.widget.render('letter', None))
+        self.assertNotEqual(calls, [])
 
     def test_widget_renders_modifier_dropdown_and_input(self):
         """Widget should render modifier dropdown alongside original input."""

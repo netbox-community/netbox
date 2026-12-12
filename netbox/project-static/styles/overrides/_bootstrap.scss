@@ -5,6 +5,11 @@
   .btn-group-vertical {
     position: static;
   }
+
+  // Tabler 1.8.2 positions the scroller, which would clip the menus again
+  &:has(.dropdown-menu) {
+    position: static;
+  }
 }
 
 // Enforce a minimum width for progress bars

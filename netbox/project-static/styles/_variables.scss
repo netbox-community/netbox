@@ -21,10 +21,12 @@ $table-cell-padding-y: 0.5rem;
 // Ensure active nav-pill has a background color in dark mode
 $nav-pills-link-active-bg: rgba(var(--tblr-secondary-rgb), 0.15);
 
-// Tabler borders unchecked form controls with the translucent token, which drops to
-// 1.1:1 against the dark-mode control fill. Restate it as a solid grey in dark mode.
+// Tabler's translucent border leaves unchecked checks and radios too faint
 $form-check-input-border: var(--tblr-border-width) var(--tblr-border-style)
-  light-dark(var(--tblr-border-color-translucent), var(--tblr-gray-600));
+  light-dark(
+    color-mix(in oklab, var(--tblr-gray-400) 70%, var(--tblr-gray-500)),
+    var(--tblr-gray-500)
+  );
 
 // Brand colors
 $rich-black: #001423;

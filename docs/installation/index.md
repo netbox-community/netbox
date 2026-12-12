@@ -19,7 +19,7 @@ The following sections detail how to set up a new instance of NetBox:
 1. [PostgreSQL database](1-postgresql.md)
 2. [Redis](2-redis.md)
 3. [NetBox](3-netbox.md) (Python package)
-4. [Gunicorn](4a-gunicorn.md) or [uWSGI](4b-uwsgi.md)
+4. [uWSGI](4-uwsgi.md)
 5. [HTTP server](5-http-server.md)
 6. [LDAP authentication](6-ldap.md) (optional)
 
@@ -34,12 +34,15 @@ The following sections detail how to set up a new instance of NetBox:
 !!! warning "Python 3.12 and 3.13 are deprecated"
     Support for Python 3.12 and 3.13 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require Python 3.14 or later. New deployments should use Python 3.14.
 
+!!! warning "PostgreSQL 15 is deprecated"
+    Support for PostgreSQL 15 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require PostgreSQL 16 or later. New deployments should use PostgreSQL 16 or later.
+
 Below is a simplified overview of the NetBox application stack for reference:
 
 ```mermaid
 flowchart TB
     nginx["<span style='color:#fff'><b>nginx / Apache</b><br/>HTTP reverse proxy</span>"]:::red
-    gunicorn["<span style='color:#fff'><b>gunicorn</b><br/>WSGI HTTP server</span>"]:::orange
+    uwsgi["<span style='color:#fff'><b>uWSGI</b><br/>WSGI application server</span>"]:::orange
     rqworker["<span style='color:#fff'><b>rqworker</b><br/>Background worker</span>"]:::pink
     netbox["<span style='color:#fff'><b>NetBox</b><br/>Django application</span>"]:::blue
     django["<span style='color:#fff'><b>Django</b><br/>Python application framework</span>"]:::green
@@ -47,9 +50,9 @@ flowchart TB
     postgres["<span style='color:#fff'><b>PostgreSQL</b><br/>Relational database</span>"]:::teal
     redis["<span style='color:#fff'><b>Redis</b><br/>In-memory store</span>"]:::purple
 
-    nginx --> gunicorn
+    nginx --> uwsgi
     nginx --> storage
-    gunicorn --> netbox
+    uwsgi --> netbox
     rqworker --> netbox
     netbox --> django
     django --> postgres
@@ -64,6 +67,19 @@ flowchart TB
     classDef teal fill:#0f766e,stroke:#134e4a,color:#fff
     classDef purple fill:#6d28d9,stroke:#4c1d95,color:#fff
 ```
+
+### Web Browsers
+
+The NetBox web UI supports the following browsers. These are the minimum browser versions that [Tabler](https://docs.tabler.io/ui/getting-started/browser-support), the UI framework NetBox is built on, supports.
+
+| Browser | Minimum Version |
+|---------|-----------------|
+| Chrome  | 123             |
+| Edge    | 123             |
+| Firefox | 128             |
+| Safari  | 17.5            |
+
+This covers Safari on iOS 17.5 and later, and other browsers built on Chromium 123 or later, such as Opera 109 and Samsung Internet 27.
 
 ## Upgrading
 

@@ -6,7 +6,7 @@ from django.utils.translation import gettext as _
 from netbox.data_backends import get_data_backend_choices
 from netbox.filtersets import BaseFilterSet, ChangeLoggedModelFilterSet, PrimaryModelFilterSet
 from users.models import User
-from utilities.filters import MultiValueContentTypeFilter
+from utilities.filters import MultiValueCharFilter, MultiValueContentTypeFilter
 from utilities.filtersets import register_filterset
 
 from .choices import *
@@ -98,6 +98,13 @@ class JobFilterSet(BaseFilterSet):
         field_name='object_type_id',
     )
     object_type = MultiValueContentTypeFilter()
+    source = MultiValueCharFilter(
+        distinct=False,
+    )
+    is_system = django_filters.BooleanFilter(
+        method='filter_is_system',
+        label=_('System job'),
+    )
     created = django_filters.DateTimeFilter()
     created__before = django_filters.DateTimeFilter(
         field_name='created',
@@ -200,8 +207,8 @@ class JobFilterSet(BaseFilterSet):
     class Meta:
         model = Job
         fields = (
-            'id', 'object_type', 'object_type_id', 'object_id', 'name', 'interval', 'status', 'user', 'job_id',
-            'queue_name', 'execution_time', 'lifetime',
+            'id', 'object_type', 'object_type_id', 'object_id', 'name', 'source', 'is_system', 'interval', 'status',
+            'user', 'job_id', 'queue_name', 'execution_time', 'lifetime',
         )
 
     def search(self, queryset, name, value):
@@ -211,6 +218,12 @@ class JobFilterSet(BaseFilterSet):
             Q(user__username__icontains=value) |
             Q(name__icontains=value)
         )
+
+    def filter_is_system(self, queryset, name, value):
+        if value:
+            return queryset.filter(is_system=True)
+        # Retain unclassified jobs when excluding system jobs.
+        return queryset.exclude(is_system=True)
 
 
 @register_filterset

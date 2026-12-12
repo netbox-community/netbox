@@ -1,5 +1,6 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from rest_framework.fields import CreateOnlyDefault
+from rest_framework.fields import CreateOnlyDefault, get_error_detail
 
 from extras.api.customfields import CustomFieldDefaultValues, CustomFieldListSerializer, CustomFieldsDataField
 
@@ -57,14 +58,31 @@ class TaggableModelSerializer(serializers.Serializer):
     remove_tags = NestedTagSerializer(many=True, required=False, write_only=True)
 
     def to_internal_value(self, data):
-        ret = super().to_internal_value(data)
+        # Report errors in other fields together with add_tags and remove_tags errors
+        errors = {}
+        try:
+            ret = super().to_internal_value(data)
+        except serializers.ValidationError as e:
+            if not isinstance(e.detail, dict):
+                raise
+            ret = {}
+            errors.update(e.detail)
 
-        # Workaround to bypass requirement to include add_tags/remove_tags in Meta.fields on every serializer
+        # Workaround to bypass requirement to include add_tags/remove_tags in Meta.fields on every serializer. Pass
+        # the context so that attribute lookups apply the requesting user's view permissions.
         if type(data) is dict:
-            tag_serializer = NestedTagSerializer(many=True)
+            tag_serializer = NestedTagSerializer(many=True, context=self.context)
             for field_name in ('add_tags', 'remove_tags'):
                 if field_name in data:
-                    ret[field_name] = tag_serializer.to_internal_value(data[field_name])
+                    # Report lookup errors against the field, as for declared fields
+                    try:
+                        ret[field_name] = tag_serializer.to_internal_value(data[field_name])
+                    except serializers.ValidationError as e:
+                        errors[field_name] = e.detail
+                    except DjangoValidationError as e:
+                        errors[field_name] = get_error_detail(e)
+        if errors:
+            raise serializers.ValidationError(errors)
 
         return ret
 

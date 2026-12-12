@@ -1,9 +1,11 @@
+import datetime
 import uuid
 
 from django.test import RequestFactory, override_settings
 from django.urls import reverse
+from rest_framework import status
 
-from core.exceptions import JobFailed
+from core.choices import JobStatusChoices
 from core.models import Job, ObjectType
 from netbox.jobs import AsyncAPIJob
 from users.constants import TOKEN_DEFAULT_LENGTH
@@ -256,6 +258,18 @@ class TokenTestCase(
         cls.update_data = {
             'description': 'Token 1',
         }
+
+    @override_settings(TIME_ZONE='Asia/Kolkata')
+    def test_get_object_expiry_out_of_range(self):
+        """
+        An expiry which can't be represented in the configured time zone returns a validation error.
+        """
+        token = Token.objects.first()
+        expires = datetime.datetime(9999, 12, 31, 23, 59, 59, tzinfo=datetime.UTC)
+        Token.objects.filter(pk=token.pk).update(expires=expires)
+        self.add_permissions('users.view_token')
+        response = self.client.get(self._get_detail_url(token), **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
 
     def test_provision_token_valid(self):
         """
@@ -595,17 +609,18 @@ class TokenTestCase(
                 job = Job.objects.create(
                     name='Bulk create tokens', user=self.user, job_id=uuid.uuid4()
                 )
-                with self.assertRaises(JobFailed):
-                    AsyncAPIJob(job).run(
-                        viewset_class='users.api.views.TokenViewSet',
-                        action=action,
-                        payload=[{'user': user.pk}],
-                        user_pk=self.user.pk,
-                        request=request_copy,
-                        scheme='http',
-                    )
+                AsyncAPIJob.handle(
+                    job=job,
+                    viewset_class='users.api.views.TokenViewSet',
+                    action=action,
+                    payload=[{'user': user.pk}],
+                    user_pk=self.user.pk,
+                    request=request_copy,
+                    scheme='http',
+                )
 
                 job.refresh_from_db()
+                self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
                 self.assertEqual(job.data['status_code'], 400)
                 self.assertEqual(
                     job.error, 'Background processing is not supported for this endpoint.'

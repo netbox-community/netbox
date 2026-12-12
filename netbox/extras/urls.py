@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from extras import views
+from extras.models import ScriptModule
 from utilities.urls import get_model_urls
 
 app_name = 'extras'
@@ -85,6 +86,19 @@ urlpatterns = [
     path('scripts/<str:module>.<str:name>/source/', views.ScriptSourceView.as_view(), name='script_source'),
     path('scripts/<int:pk>/jobs/', views.ScriptJobsView.as_view(), name='script_jobs'),
     path('scripts/<str:module>.<str:name>/jobs/', views.ScriptJobsView.as_view(), name='script_jobs'),
+    # Override the generic jobs and sync views so they honor SCRIPTS_ENABLED
+    path(
+        'script-modules/<int:pk>/jobs/',
+        views.ScriptModuleJobsView.as_view(),
+        name='scriptmodule_jobs',
+        kwargs={'model': ScriptModule},
+    ),
+    path(
+        'script-modules/<int:pk>/sync/',
+        views.ScriptModuleSyncDataView.as_view(),
+        name='scriptmodule_sync',
+        kwargs={'model': ScriptModule},
+    ),
     path('script-modules/<int:pk>/', include(get_model_urls('extras', 'scriptmodule'))),
 
     # Markdown

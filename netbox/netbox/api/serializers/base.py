@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
-from rest_framework.fields import empty
+from rest_framework.fields import DateField, DateTimeField, TimeField, empty
 
 from netbox.api.fields import RelatedObjectCountField, merge_field_trees
 from utilities.api import get_related_object_by_attrs, parse_field_paths
@@ -94,15 +94,26 @@ class BaseModelSerializer(serializers.ModelSerializer):
     def get_field_names(self, declared_fields, info):
         """
         Add any requested fields from Meta.optional_fields, which DRF would otherwise require to be listed in
-        Meta.fields.
+        Meta.fields. Writable optional fields are always added, so that they accept input (see fields).
         """
         if not (optional_fields := getattr(self.Meta, 'optional_fields', ())):
             return super().get_field_names(declared_fields, info)
 
-        requested = {*self._include_tree, *(self._include_fields or ())}
+        requested = self._requested_fields
+        writable = {
+            name for name in optional_fields
+            if (field := declared_fields.get(name)) is not None and not field.read_only
+        }
         declared_fields = {name: field for name, field in declared_fields.items() if name not in optional_fields}
         field_names = super().get_field_names(declared_fields, info)
-        return [*field_names, *(name for name in optional_fields if name in requested and name not in field_names)]
+        return [
+            *field_names,
+            *(name for name in optional_fields if (name in requested or name in writable) and name not in field_names),
+        ]
+
+    @property
+    def _requested_fields(self):
+        return {*self._include_tree, *(self._include_fields or ())}
 
     @cached_property
     def fields(self):
@@ -119,6 +130,11 @@ class BaseModelSerializer(serializers.ModelSerializer):
         # Remove omitted fields
         for field_name in set(self._omit_fields):
             fields.pop(field_name, None)
+
+        # Render writable optional fields only on request
+        for field_name in set(getattr(self.Meta, 'optional_fields', ())) - self._requested_fields:
+            if field := fields.get(field_name):
+                field.write_only = True
 
         # Related object counts are populated by annotations applied to the viewset's queryset, but these
         # annotations are not applied when the object is represented as a nested (brief) related object. Omit
@@ -141,6 +157,12 @@ class BaseModelSerializer(serializers.ModelSerializer):
                         _("Cannot select fields beneath {name}.").format(name=field_name)
                     )
                 field.select_fields(include=include, omit=omit)
+
+        # Return dates and times as native objects where requested, unless a field sets its own format
+        if self.context.get('native_values'):
+            for field in fields.values():
+                if isinstance(field, (DateField, DateTimeField, TimeField)) and not hasattr(field, 'format'):
+                    field.format = None
 
         return fields
 

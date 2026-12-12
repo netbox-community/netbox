@@ -320,6 +320,79 @@ class TokenEditOwnerTestCase(TestCase):
         self.assertNotContains(response, owner.username)
 
 
+class TokenImportOwnerTestCase(TestCase):
+    user_permissions = ('users.add_token', 'users.change_token', 'users.view_token')
+
+    def _import(self, data, data_format=ImportFormatChoices.CSV):
+        return self.client.post(reverse('users:token_bulk_import'), {
+            'data': data,
+            'format': data_format,
+            'csv_delimiter': CSVDelimiterChoices.AUTO,
+        })
+
+    def _allow_view_self_only(self):
+        self.add_permissions('users.view_user')
+        permission = ObjectPermission.objects.get(name='users.view_user')
+        permission.constraints = {'pk': self.user.pk}
+        permission.save()
+
+    def test_update_ignores_user_column_without_view_user(self):
+        owner = create_test_user('token_owner')
+        token = Token.objects.create(user=owner)
+
+        response = self._import(f'id,user,description\n{token.pk},{owner.pk},updated')
+        self.assertHttpStatus(response, 302)
+        token.refresh_from_db()
+        self.assertEqual(token.user, owner)
+        self.assertEqual(token.description, 'updated')
+
+    def test_update_cannot_reassign_owner(self):
+        owner = create_test_user('token_owner')
+        token = Token.objects.create(user=owner)
+        self._allow_view_self_only()
+
+        response = self._import(f'id,user,description\n{token.pk},{self.user.pk},updated')
+        self.assertHttpStatus(response, 302)
+        token.refresh_from_db()
+        self.assertEqual(token.user, owner)
+        self.assertEqual(token.description, 'updated')
+
+    def test_import_mixed_create_and_update(self):
+        owner = create_test_user('token_owner')
+        token = Token.objects.create(user=owner)
+        self._allow_view_self_only()
+
+        # The create row after the update row must still look up its owner by username
+        csv_data = (
+            'id,user.username,description',
+            f',{self.user.username},new 1',
+            f'{token.pk},{owner.username},updated',
+            f',{self.user.username},new 2',
+        )
+        response = self._import('\n'.join(csv_data))
+        self.assertHttpStatus(response, 302)
+        token.refresh_from_db()
+        self.assertEqual(token.user, owner)
+        self.assertEqual(token.description, 'updated')
+        self.assertEqual(
+            sorted(Token.objects.filter(user=self.user).values_list('description', flat=True)),
+            ['new 1', 'new 2'],
+        )
+
+    def test_json_update_ignores_user(self):
+        owner = create_test_user('token_owner')
+        token = Token.objects.create(user=owner)
+
+        response = self._import(
+            f'[{{"id": {token.pk}, "user": {owner.pk}, "description": "updated"}}]',
+            data_format=ImportFormatChoices.JSON,
+        )
+        self.assertHttpStatus(response, 302)
+        token.refresh_from_db()
+        self.assertEqual(token.user, owner)
+        self.assertEqual(token.description, 'updated')
+
+
 class TokenOneTimeAuthStringTestCase(TestCase):
     """
     Verify that the plaintext value of a newly-created Token is surfaced exactly once via the detail view, and

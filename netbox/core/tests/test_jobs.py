@@ -165,6 +165,23 @@ class SyncDataSourceJobTestCase(TestCase):
         self.datasource.refresh_from_db()
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
 
+    def test_prohibited_local_path_skips_sync(self):
+        """A sync job for a data source whose local path isn't permitted neither syncs nor changes its status."""
+        job = MagicMock()
+        job.object = self.datasource
+        with override_settings(DATA_SOURCE_LOCAL_PATHS=[]):
+            with patch('core.models.Job.enqueue', return_value=job):
+                SyncDataSourceJob.enqueue(instance=self.datasource)
+            self.datasource.refresh_from_db()
+            self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
+
+            runner = _make_runner(SyncDataSourceJob, object_id=self.datasource.pk)
+            with patch('core.models.DataSource.sync') as sync:
+                runner.run()
+        sync.assert_not_called()
+        self.datasource.refresh_from_db()
+        self.assertEqual(self.datasource.status, DataSourceStatusChoices.NEW)
+
     def test_skipped_sync_clears_queued_status(self):
         """Skipping a sync queued before its backend was disallowed leaves the data source ready to sync again."""
         job = MagicMock()

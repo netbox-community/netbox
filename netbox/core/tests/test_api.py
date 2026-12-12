@@ -13,6 +13,7 @@ from rq.job import JobStatus
 from rq.registry import FailedJobRegistry, StartedJobRegistry
 
 from core.api.serializers import DataSourceSerializer, JobSerializer
+from core.choices import JobAccessChoices
 from dcim.choices import PortTypeChoices
 from dcim.models import FrontPort, PortMapping, RearPort, Site
 from users.constants import TOKEN_PREFIX
@@ -150,6 +151,26 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
         with patch('core.api.views.SyncDataSourceJob') as sync_job:
             response = self.client.post(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        sync_job.enqueue.assert_not_called()
+
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_prohibited_local_path(self):
+        """A data source whose local path isn't permitted can't be synced or enabled, but can be disabled."""
+        self.add_permissions('core.change_datasource', 'core.sync_datasource')
+        data_source = DataSource.objects.first()
+        url = reverse('core-api:datasource-detail', kwargs={'pk': data_source.pk})
+
+        response = self.client.patch(url, {'description': 'Changed'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('source_url', response.data)
+
+        response = self.client.patch(url, {'enabled': False}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+
+        sync_url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
+        with patch('core.api.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(sync_url, **self.header)
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
         sync_job.enqueue.assert_not_called()
 
@@ -331,6 +352,8 @@ class JobTestCase(
             [
                 Job(
                     name='Job 1',
+                    source='removed_plugin',
+                    is_system=False,
                     object_type=ct,
                     object_id=datasource.pk,
                     status='pending',
@@ -339,6 +362,8 @@ class JobTestCase(
                 ),
                 Job(
                     name='Job 2',
+                    source='netbox',
+                    is_system=True,
                     object_type=ct,
                     object_id=datasource.pk,
                     status='running',
@@ -424,6 +449,60 @@ class JobTestCase(
         # Serialized without the viewset's annotation (e.g. as a script's result), the count is queried
         data = JobSerializer(parent, context={'request': response.wsgi_request}).data
         self.assertEqual(data['child_count'], 2)
+
+    def test_unviewable_parent_omitted(self):
+        """A parent job which the user isn't permitted to view is omitted."""
+        parent = Job.objects.get(name='Job 1')
+        child = Job.objects.get(name='Job 2')
+        Job.objects.filter(pk=child.pk).update(parent=parent)
+
+        # The parent has no requester, its data source isn't viewable, or a constraint excludes it
+        cases = (
+            ('requester', JobAccessChoices.ACCESS_REQUESTER, None),
+            ('object', JobAccessChoices.ACCESS_OBJECT, None),
+            ('constraint', JobAccessChoices.ACCESS_SHARED, {'name__in': ['Job 2', 'Job 3']}),
+        )
+        for case, access, constraints in cases:
+            with self.cleanupSubTest(case=case):
+                Job.objects.filter(pk=parent.pk).update(access=access)
+                obj_perm = ObjectPermission.objects.create(name='Job', actions=['view'], constraints=constraints)
+                obj_perm.users.add(self.user)
+                obj_perm.object_types.add(ObjectType.objects.get_for_model(Job))
+
+                response = self.client.get(reverse('core-api:job-list'), **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                jobs = {job['name']: job for job in response.data['results']}
+                self.assertNotIn('Job 1', jobs)
+                self.assertIsNone(jobs['Job 2']['parent'])
+
+                response = self.client.get(reverse('core-api:job-detail', args=[child.pk]), **self.header)
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                self.assertIsNone(response.data['parent'])
+
+                # Serialized without the viewset's annotation, the parent's visibility is queried
+                child = Job.objects.get(pk=child.pk)
+                self.assertIsNone(JobSerializer(child, context={'request': response.wsgi_request}).data['parent'])
+
+    def test_source_and_is_system(self):
+        """Jobs expose their source and system classification, and can be filtered by both."""
+        self.add_permissions('core.view_job')
+        url = reverse('core-api:job-list')
+
+        response = self.client.get(url, **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        jobs = {job['name']: (job['source'], job['is_system']) for job in response.data['results']}
+        self.assertEqual(jobs, {
+            'Job 1': ('removed_plugin', False),
+            'Job 2': ('netbox', True),
+            'Job 3': ('', None),
+        })
+
+        response = self.client.get(f'{url}?source=netbox&source=removed_plugin', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1', 'Job 2'})
+        response = self.client.get(f'{url}?is_system=false', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1', 'Job 3'})
+        response = self.client.get(f'{url}?source=removed_plugin&is_system=false', **self.header)
+        self.assertEqual({job['name'] for job in response.data['results']}, {'Job 1'})
 
     def test_list_objects_reuse_object_serializer(self):
         """Jobs share one nested serializer per object type per request."""

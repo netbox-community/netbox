@@ -13,7 +13,8 @@ window.Tooltip = Tooltip;
 
 function initTooltips() {
   for (const tooltip of getElements('[data-bs-toggle="tooltip"]')) {
-    new Tooltip(tooltip, { container: 'body' });
+    // HTMX swaps run this again, so reuse the instance of an element that stayed on the page
+    Tooltip.getOrCreateInstance(tooltip, { container: 'body' });
   }
 }
 

@@ -27,9 +27,24 @@ __all__ = (
     'resolve_install_paths',
     'secret_key_hint',
     'social_auth_old_id_keys',
+    'validate_absolute_paths',
     'validate_permissions_policy',
     'validate_template_rendering',
     'validate_webhook_default_timeout',
+)
+
+# The module name starts with a digit, so it can't be imported with an import statement. An older
+# social-auth-app-django has no backfill migration, which leaves nothing to derive.
+try:
+    SOCIAL_AUTH_BACKFILL_MIGRATION = importlib.import_module('social_django.migrations.0020_backfill_id_keys')
+except ModuleNotFoundError:
+    SOCIAL_AUTH_BACKFILL_MIGRATION = None
+
+# social-auth-core 5.2.0 backend flags which switched the uid claim when ID_KEY was not set. Bitbucket's
+# USERNAME_AS_ID is left out: 7.x still looks those rows up under its default ID key.
+SOCIAL_AUTH_UID_FLAGS = (
+    (('google-oauth2', 'google-onetap', 'google-openidconnect'), 'USE_UNIQUE_USER_ID', 'sub'),
+    (('qiita',), 'IDENTIFIED_BY_PERMANENT_ID', 'permanent_id'),
 )
 
 
@@ -113,10 +128,10 @@ def parse_job_timeout(value):
 def social_auth_old_id_keys(configuration):
     """Return the SOCIAL_AUTH_OLD_ID_KEYS value for social-auth-app-django's id_key backfill migration.
 
-    Under social-auth-core 5.2.0, the Google backends stored `sub` as each user's uid when USE_UNIQUE_USER_ID was
-    set and ID_KEY was not, but the migration assumes email. Each setting is resolved as social-auth-core does: the
-    backend's own setting, else the global one. Configured entries take precedence. A configured value which is not
-    a dict is returned untouched, for the migration to reject.
+    The migration tags existing associations with each provider's default ID key, but under social-auth-core 5.2.0 a
+    configured ID_KEY, or one of a few backend flags when ID_KEY was not set, changed which claim was stored as the
+    uid. Each setting is resolved as social-auth-core does: the backend's own setting, else the global one. Configured
+    entries take precedence. A configured value which is not a dict is returned untouched, for the migration to reject.
     """
     configured = getattr(configuration, 'SOCIAL_AUTH_OLD_ID_KEYS', {})
     if not isinstance(configured, dict):
@@ -127,9 +142,13 @@ def social_auth_old_id_keys(configuration):
         return getattr(configuration, f"SOCIAL_AUTH_{backend.upper().replace('-', '_')}_{name}", default)
 
     derived = {}
-    for backend in ('google-oauth2', 'google-onetap', 'google-openidconnect'):
-        if backend_setting(backend, 'USE_UNIQUE_USER_ID') and not backend_setting(backend, 'ID_KEY'):
-            derived[backend] = 'sub'
+    for backend in getattr(SOCIAL_AUTH_BACKFILL_MIGRATION, 'OLD_ID_KEYS', {}):
+        if id_key := backend_setting(backend, 'ID_KEY'):
+            derived[backend] = id_key
+    for backends, flag, id_key in SOCIAL_AUTH_UID_FLAGS:
+        for backend in backends:
+            if backend_setting(backend, flag) and not backend_setting(backend, 'ID_KEY'):
+                derived[backend] = id_key
     return {**derived, **configured}
 
 
@@ -149,6 +168,16 @@ def validate_webhook_default_timeout(timeout, job_timeout):
             f"WEBHOOK_DEFAULT_TIMEOUT ({timeout}) must be less than RQ_DEFAULT_TIMEOUT ({job_timeout} seconds), "
             f"which caps the total runtime of the background job."
         )
+
+
+def validate_absolute_paths(name, value):
+    """Validate that every entry in a list of filesystem paths is an absolute path (a string or path-like object)."""
+    for path in value:
+        fspath = os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
+        if not isinstance(fspath, str):
+            raise ImproperlyConfigured(f"{name} must contain only strings or path-like objects (found {path!r})")
+        if not os.path.isabs(fspath):
+            raise ImproperlyConfigured(f"{name} must contain only absolute paths (found {path!r})")
 
 
 def validate_template_rendering(name, value):
@@ -352,6 +381,14 @@ def load_configuration(*, install_mode, install_root, environ):
 _MISSING = object()
 
 
+def _warn_legacy_value(name, problem):
+    warnings.warn(
+        f"Configuration parameter {name} {problem}. This will raise an error in NetBox v5.0.",
+        FutureWarning,
+        stacklevel=3,
+    )
+
+
 def get_param(configuration, name, default=_MISSING, *, types=None, choices=None, min_value=None,
               max_value=None, min_length=None, allow_none=False, validators=()):
     """
@@ -368,10 +405,21 @@ def get_param(configuration, name, default=_MISSING, *, types=None, choices=None
     if value is None:
         if allow_none:
             return value
+        # TODO: Raise ImproperlyConfigured in v5.0
+        if default is not _MISSING:
+            _warn_legacy_value(name, "must not be None; using the default value")
+            return default
         raise ImproperlyConfigured(f"{name} must not be None.")
 
     if types is not None:
         types = types if isinstance(types, tuple) else (types,)
+        # TODO: Remove these conversions in v5.0
+        if bool in types and int not in types and type(value) is int:
+            _warn_legacy_value(name, f"must be True or False (found {value!r})")
+            value = bool(value)
+        elif list in types and isinstance(value, (set, frozenset)) and not isinstance(value, types):
+            _warn_legacy_value(name, f"must be a list or tuple (found {type(value).__name__})")
+            value = list(value)
         # bool is a subclass of int; reject True/False unless bool is explicitly permitted
         if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
             expected = ' or '.join(t.__name__ for t in types)

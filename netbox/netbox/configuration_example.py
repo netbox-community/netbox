@@ -120,6 +120,9 @@ CORS_ORIGIN_REGEX_WHITELIST = [
 # The name to use for the CSRF token cookie.
 CSRF_COOKIE_NAME = 'csrftoken'
 
+# Restrict the local filesystem paths which data sources may read to those under the listed directories
+# DATA_SOURCE_LOCAL_PATHS = ['/opt/netbox-data']
+
 # Set to True to enable server debugging. WARNING: Debugging introduces a substantial performance penalty and may reveal
 # sensitive information about your installation. Only enable debugging while performing testing. Never enable debugging
 # on a production system.
@@ -218,6 +221,9 @@ RELEASE_CHECK_URL = None
 
 # Maximum execution time for background tasks, in seconds.
 RQ_DEFAULT_TIMEOUT = 300
+
+# Set to False to disable custom scripts.
+SCRIPTS_ENABLED = True
 
 # The file path where custom scripts will be stored. A trailing slash is not needed. Note that the default value of
 # this setting is derived from the installed location.

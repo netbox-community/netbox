@@ -203,7 +203,7 @@ class ObjectJobsView(View):
         obj = self.get_object(request, **kwargs)
 
         # Gather all Jobs for this object which the user is permitted to view
-        jobs = self.get_jobs(obj).restrict(request.user, 'view')
+        jobs = self.get_jobs(obj).restrict(request.user, 'view').annotate_parent_visibility(request.user)
         jobs_table = JobTable(data=jobs, orderable=False)
         jobs_table.configure(request)
 

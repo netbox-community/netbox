@@ -11,12 +11,12 @@
 {% block controls %}
   <div class="btn-list">
     {% if can_import %}
-      <form action="{% url 'ndx:catalog_import' %}" method="post" class="d-inline">
+      <form action="{% url 'ndx:catalog_import' %}" method="post">
         {% csrf_token %}
         <input type="hidden" name="pk" value="{{ entry.ndx_id }}" />
         <input type="hidden" name="return_url" value="{{ request.path }}" />
         {% if entry.import_record %}
-          <button type="submit" class="btn btn-warning">
+          <button type="submit" class="btn btn-yellow">
             <i class="mdi mdi-refresh" aria-hidden="true"></i> {% trans "Re-import" %}
           </button>
         {% else %}

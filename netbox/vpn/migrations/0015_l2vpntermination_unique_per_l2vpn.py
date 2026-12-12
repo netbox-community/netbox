@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ('contenttypes', '0002_remove_content_type_name'),
         ('extras', '0145_taggeditem_object_id_bigint'),
-        ('vpn', '0013_consolidate_unique_constraints'),
+        ('vpn', '0014_default_ordering_tiebreakers'),
     ]
 
     operations = [

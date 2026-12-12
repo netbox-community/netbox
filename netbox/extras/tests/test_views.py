@@ -3,24 +3,27 @@ import hashlib
 import io
 import logging
 import uuid
-from unittest.mock import PropertyMock, patch
+from contextlib import contextmanager
+from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
-from django.test import tag
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings, tag
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.timezone import now
 
 from core.choices import JobStatusChoices, ManagedFileRootPathChoices
 from core.events import *
-from core.models import DataFile, DataSource, Job, ObjectType
+from core.models import DataFile, DataSource, Job, ManagedFile, ObjectType
 from dcim.models import DeviceType, Manufacturer, Site
 from extras.choices import *
 from extras.models import *
 from extras.scripts import BooleanVar, IntegerVar, MultiChoiceVar, StringVar
 from extras.scripts import Script as PythonClass
 from netbox.choices import CSVDelimiterChoices, ImportFormatChoices
+from netbox.navigation.menu import get_customization_menu_groups
 from users.models import Group, ObjectPermission, User
 from utilities.testing import TestCase, ViewTestCases
 from utilities.views import get_action_url
@@ -84,6 +87,57 @@ class CustomFieldTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'required': True,
             'weight': 200,
         }
+
+    def test_related_objects_links(self):
+        """
+        Check that each related object type links to its list view filtered on the custom field.
+        """
+        site_type = ObjectType.objects.get_for_model(Site)
+        cf_exact = CustomField.objects.create(
+            name='cf_exact', type=CustomFieldTypeChoices.TYPE_TEXT,
+            filter_logic=CustomFieldFilterLogicChoices.FILTER_EXACT
+        )
+        cf_loose = CustomField.objects.create(
+            name='cf_loose', type=CustomFieldTypeChoices.TYPE_TEXT,
+            filter_logic=CustomFieldFilterLogicChoices.FILTER_LOOSE
+        )
+        cf_disabled = CustomField.objects.create(
+            name='cf_disabled', type=CustomFieldTypeChoices.TYPE_TEXT,
+            filter_logic=CustomFieldFilterLogicChoices.FILTER_DISABLED
+        )
+        for cf in (cf_exact, cf_loose, cf_disabled):
+            cf.object_types.add(site_type)
+        Site.objects.create(
+            name='Site 1', slug='site-1',
+            custom_field_data={'cf_exact': 'foo', 'cf_loose': 'foo', 'cf_disabled': 'bar'}
+        )
+        self.add_permissions('extras.view_customfield', 'dcim.view_site')
+        list_url = reverse('dcim:site_list')
+
+        for cf in (cf_exact, cf_loose):
+            response = self.client.get(cf.get_absolute_url())
+            self.assertHttpStatus(response, 200)
+            self.assertContains(response, f'href="{list_url}?cf_{cf.name}__empty=false"')
+
+        # No link is rendered when filtering is disabled for the custom field
+        response = self.client.get(cf_disabled.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, f'href="{list_url}?cf_cf_disabled__empty')
+
+    def test_related_objects_links_without_view_permission(self):
+        """
+        Check that no link is rendered for a related object type the user cannot view.
+        """
+        cf = CustomField.objects.create(
+            name='cf_exact', type=CustomFieldTypeChoices.TYPE_TEXT,
+            filter_logic=CustomFieldFilterLogicChoices.FILTER_EXACT
+        )
+        cf.object_types.add(ObjectType.objects.get_for_model(Site))
+        self.add_permissions('extras.view_customfield')
+
+        response = self.client.get(cf.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, f'href="{reverse("dcim:site_list")}?cf_cf_exact__empty')
 
 
 class CustomFieldChoiceSetTestCase(ViewTestCases.PrimaryObjectViewTestCase):
@@ -167,14 +221,15 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'weight': 100,
             'button_class': CustomLinkButtonClassChoices.DEFAULT,
             'link_text': 'Link X',
-            'link_url': 'http://example.com/?x'
+            'link_url': 'http://example.com/?x',
+            'restricted': True,
         }
 
         cls.csv_data = (
-            "name,object_types,enabled,weight,button_class,link_text,link_url",
-            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4",
-            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5",
-            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6",
+            "name,object_types,enabled,weight,button_class,link_text,link_url,restricted",
+            "Custom Link 4,dcim.site,True,100,blue,Link 4,http://exmaple.com/?4,True",
+            "Custom Link 5,dcim.site,True,100,blue,Link 5,http://exmaple.com/?5,False",
+            "Custom Link 6,dcim.site,False,100,blue,Link 6,http://exmaple.com/?6,",
         )
 
         cls.csv_update_data = (
@@ -188,6 +243,7 @@ class CustomLinkTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'button_class': CustomLinkButtonClassChoices.CYAN,
             'enabled': False,
             'weight': 200,
+            'restricted': True,
         }
 
 
@@ -661,14 +717,15 @@ class ExportTemplateTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'template_code': TEMPLATE_CODE,
             'environment_params': ENVIRONMENT_PARAMS,
             'file_name': 'template_x',
+            'restricted': True,
         }
 
         cls.csv_data = {
             'default': (
-                "name,object_types,template_code,file_name",
-                f"Export Template 4,dcim.site,{TEMPLATE_CODE},",
-                f"Export Template 5,dcim.site,{TEMPLATE_CODE},template_5",
-                f"Export Template 6,dcim.site,{TEMPLATE_CODE},",
+                "name,object_types,template_code,file_name,restricted",
+                f"Export Template 4,dcim.site,{TEMPLATE_CODE},,True",
+                f"Export Template 5,dcim.site,{TEMPLATE_CODE},template_5,False",
+                f"Export Template 6,dcim.site,{TEMPLATE_CODE},,",
             ),
             'with_data_file': (
                 "name,object_types,data_file,auto_sync_enabled",
@@ -691,6 +748,7 @@ class ExportTemplateTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'mime_type': 'text/html',
             'file_extension': 'html',
             'as_attachment': True,
+            'restricted': True,
         }
 
     def test_bulk_import_objects_with_permission(self):
@@ -843,6 +901,32 @@ class ExportTemplateExportFlowTestCase(TestCase):
         rendered_names = set(filter(None, response.content.decode().split('\n')))
         self.assertEqual(rendered_names, {'Site A', 'Site B'})
 
+    @override_settings(TEMPLATE_RENDERING={'export_templates': 'restricted'})
+    def test_restricted_export_template_invocation(self):
+        self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')
+        ExportTemplate.objects.filter(name='Sites Export').update(
+            template_code='{% for obj in objects %}{{ obj.name }}\n{% endfor %}{{ user.username }}'
+        )
+        for url in (reverse('dcim:site_list'), reverse('dcim-api:site-list')):
+            with self.subTest(url=url):
+                response = self.client.get(f'{url}?export=Sites Export')
+                self.assertEqual(response.status_code, 200)
+                lines = response.content.decode().split('\n')
+                self.assertEqual(set(lines[:-1]), {'Site A', 'Site B'})
+                self.assertEqual(lines[-1], self.user.username)
+
+        # A rendering error is reported by the REST API
+        ExportTemplate.objects.filter(name='Sites Export').update(template_code='{{ objects.first().nmae }}')
+        response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("has no field 'nmae'", response.json()['detail'])
+        # As is any other error, though only its message is logged, since it may expose internal details
+        with patch.object(ExportTemplate, 'render_to_response', side_effect=ValueError('Internal detail')):
+            response = self.client.get(f"{reverse('dcim-api:site-list')}?export=Sites Export")
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('Sites Export', response.json()['detail'])
+        self.assertNotIn('Internal detail', response.json()['detail'])
+
     def test_export_template_render_error_redirects(self):
         self.add_permissions('dcim.view_site', 'extras.view_exporttemplate')
         url = reverse('dcim:site_list')
@@ -875,14 +959,15 @@ class WebhookTestCase(ViewTestCases.PrimaryObjectViewTestCase):
             'http_method': 'GET',
             'http_content_type': 'application/foo',
             'timeout': 45,
+            'restricted': True,
             'description': 'My webhook',
         }
 
         cls.csv_data = (
-            "name,payload_url,http_method,http_content_type,timeout,description",
-            "Webhook 4,http://example.com/?4,GET,application/json,15,Foo",
-            "Webhook 5,http://example.com/?5,GET,application/json,,Bar",
-            "Webhook 6,http://example.com/?6,GET,application/json,,Baz",
+            "name,payload_url,http_method,http_content_type,timeout,restricted,description",
+            "Webhook 4,http://example.com/?4,GET,application/json,15,True,Foo",
+            "Webhook 5,http://example.com/?5,GET,application/json,,False,Bar",
+            "Webhook 6,http://example.com/?6,GET,application/json,,,Baz",
         )
 
         cls.csv_update_data = (
@@ -895,6 +980,7 @@ class WebhookTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         cls.bulk_edit_data = {
             'http_method': 'GET',
             'timeout': 60,
+            'restricted': True,
         }
 
 
@@ -1199,6 +1285,7 @@ class ConfigTemplateTestCase(
             'template_code': TEMPLATE_CODE,
             'environment_params': ENVIRONMENT_PARAMS,
             'file_name': 'config_x',
+            'restricted': True,
         }
 
         cls.csv_update_data = (
@@ -1214,6 +1301,7 @@ class ConfigTemplateTestCase(
             'file_name': 'output',
             'file_extension': 'html',
             'as_attachment': True,
+            'restricted': True,
         }
 
     def test_content_is_not_cacheable(self):
@@ -1270,6 +1358,25 @@ class JournalEntryTestCase(
             'kind': 'success',
             'comments': 'Overwritten',
         }
+
+
+class JournalEntryImportCreatedByTestCase(TestCase):
+    user_permissions = ('extras.add_journalentry', 'extras.change_journalentry', 'extras.view_journalentry')
+
+    def test_update_ignores_created_by_column_without_view_user(self):
+        author = User.objects.create(username='author')
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        entry = JournalEntry.objects.create(assigned_object=site, created_by=author, comments='original')
+
+        response = self.client.post(reverse('extras:journalentry_bulk_import'), {
+            'data': f'id,created_by,comments\n{entry.pk},{author.pk},updated',
+            'format': ImportFormatChoices.CSV,
+            'csv_delimiter': CSVDelimiterChoices.AUTO,
+        })
+        self.assertHttpStatus(response, 302)
+        entry.refresh_from_db()
+        self.assertEqual(entry.created_by, author)
+        self.assertEqual(entry.comments, 'updated')
 
 
 class SubscriptionTestCase(
@@ -1459,8 +1566,41 @@ class ScriptListViewTestCase(TestCase):
         self.assertTemplateUsed(response, 'extras/inc/script_list_content.html')
 
 
-class ScriptModuleCreateViewTestCase(TestCase):
+class ScriptModuleViewTestCase(TestCase):
     user_permissions = ['core.add_managedfile', 'extras.add_scriptmodule']
+
+    @classmethod
+    def setUpTestData(cls):
+        with patch.object(ScriptModule, 'sync_classes'):
+            cls.module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='test_script.py',
+            )
+
+    @contextmanager
+    def _patched_script_storage(self):
+        """Mock script storage and skip script class synchronization."""
+        storage = MagicMock()
+        with (
+            patch('extras.forms.scripts.storages') as form_storages,
+            patch('core.models.files.storages') as file_storages,
+            patch.object(ScriptModule, 'sync_classes'),
+        ):
+            form_storages.create_storage.return_value = storage
+            file_storages.create_storage.return_value = storage
+            yield storage
+
+    def _grant_constrained_permission(self, model, action, file_path):
+        """Grant the action on the model, constrained to a single file path."""
+        obj_perm = ObjectPermission(
+            name=f'{action} {model._meta.model_name}',
+            constraints={'file_path': file_path},
+            actions=[action],
+        )
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(model, for_concrete_model=False))
+        return obj_perm
 
     @tag('regression')
     def test_default_return_url(self):
@@ -1471,6 +1611,122 @@ class ScriptModuleCreateViewTestCase(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['return_url'], reverse('extras:script_list'))
+
+    @tag('regression')  # Ref: #23828
+    def test_add_script_module_with_partial_permissions(self):
+        """
+        Require both add permissions to create a script module.
+        """
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        for permission in ('extras.add_scriptmodule', 'core.add_managedfile'):
+            with self.cleanupSubTest(permission=permission):
+                self.remove_permissions(permission)
+                with (
+                    self._patched_script_storage() as storage,
+                    patch('extras.forms.scripts.validate_script_content') as validate_script_content,
+                ):
+                    response = self.client.post(reverse('extras:scriptmodule_add'), {
+                        'upload_file': SimpleUploadedFile('zz_partial.py', script_content, content_type='text/plain'),
+                    })
+                self.assertHttpStatus(response, 403)
+                validate_script_content.assert_not_called()
+                storage.save.assert_not_called()
+
+    @tag('regression')  # Ref: #23828
+    def test_edit_script_module_with_partial_permissions(self):
+        """
+        Require both change permissions to edit a script module.
+        """
+        url = reverse('extras:scriptmodule_edit', kwargs={'pk': self.module.pk})
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        for permission in ('extras.change_scriptmodule', 'core.change_managedfile'):
+            with self.cleanupSubTest(permission=permission):
+                self.add_permissions(permission)
+                with (
+                    self._patched_script_storage() as storage,
+                    patch('extras.forms.scripts.validate_script_content') as validate_script_content,
+                ):
+                    response = self.client.post(url, {
+                        'upload_file': SimpleUploadedFile('test_script.py', script_content, content_type='text/plain'),
+                    })
+                self.assertHttpStatus(response, 403)
+                validate_script_content.assert_not_called()
+                storage.save.assert_not_called()
+
+        self.add_permissions('extras.change_scriptmodule', 'core.change_managedfile')
+        self.assertHttpStatus(self.client.get(url), 200)
+
+    @tag('regression')  # Ref: #23828
+    def test_edit_script_module_with_constrained_permission(self):
+        """
+        Enforce both models' change permission constraints.
+        """
+        url = reverse('extras:scriptmodule_edit', kwargs={'pk': self.module.pk})
+        script_content = b"from extras.scripts import Script\nclass TestScript(Script):\n    pass\n"
+        for model, other_permission in (
+            (ScriptModule, 'core.change_managedfile'),
+            (ManagedFile, 'extras.change_scriptmodule'),
+        ):
+            with self.cleanupSubTest(model=model._meta.model_name):
+                self.add_permissions(other_permission)
+                obj_perm = self._grant_constrained_permission(model, 'change', 'other.py')
+                self.assertHttpStatus(self.client.get(url), 404)
+                with (
+                    self._patched_script_storage() as storage,
+                    patch('extras.forms.scripts.validate_script_content') as validate_script_content,
+                ):
+                    response = self.client.post(url, {
+                        'upload_file': SimpleUploadedFile('test_script.py', script_content, content_type='text/plain'),
+                    })
+                self.assertHttpStatus(response, 404)
+                validate_script_content.assert_not_called()
+                storage.save.assert_not_called()
+
+                obj_perm.constraints = {'file_path': self.module.file_path}
+                obj_perm.save()
+                self.assertHttpStatus(self.client.get(url), 200)
+
+    @tag('regression')  # Ref: #23828
+    def test_delete_script_module_with_partial_permissions(self):
+        """
+        Require both delete permissions to delete a script module.
+        """
+        url = reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk})
+        for permission in ('extras.delete_scriptmodule', 'core.delete_managedfile'):
+            with self.cleanupSubTest(permission=permission):
+                self.add_permissions(permission)
+                with self._patched_script_storage() as storage:
+                    response = self.client.post(url, {'confirm': True})
+                self.assertHttpStatus(response, 403)
+                storage.delete.assert_not_called()
+                self.assertTrue(ScriptModule.objects.filter(pk=self.module.pk).exists())
+
+        self.add_permissions('extras.delete_scriptmodule', 'core.delete_managedfile')
+        self.assertHttpStatus(self.client.get(url), 200)
+
+    @tag('regression')  # Ref: #23828
+    def test_delete_script_module_with_constrained_permission(self):
+        """
+        Enforce both models' delete permission constraints.
+        """
+        url = reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk})
+        for model, other_permission in (
+            (ScriptModule, 'core.delete_managedfile'),
+            (ManagedFile, 'extras.delete_scriptmodule'),
+        ):
+            with self.cleanupSubTest(model=model._meta.model_name):
+                self.add_permissions(other_permission)
+                obj_perm = self._grant_constrained_permission(model, 'delete', 'other.py')
+                self.assertHttpStatus(self.client.get(url), 404)
+                with self._patched_script_storage() as storage:
+                    response = self.client.post(url, {'confirm': True})
+                self.assertHttpStatus(response, 404)
+                storage.delete.assert_not_called()
+                self.assertTrue(ScriptModule.objects.filter(pk=self.module.pk).exists())
+
+                obj_perm.constraints = {'file_path': self.module.file_path}
+                obj_perm.save()
+                self.assertHttpStatus(self.client.get(url), 200)
 
 
 class ScriptDefaultBackfillTestCase(TestCase):
@@ -1956,3 +2212,100 @@ class ScriptSourceViewTestCase(TestCase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, self.module.full_path)
         self.assertContains(response, 'class TestScript(Script):')
+
+
+class ScriptsDisabledViewTestCase(TestCase):
+    user_permissions = [
+        'core.add_managedfile', 'core.change_managedfile', 'core.delete_managedfile', 'core.view_job',
+        'extras.add_scriptmodule', 'extras.change_scriptmodule', 'extras.delete_scriptmodule',
+        'extras.run_script', 'extras.view_script',
+    ]
+
+    @classmethod
+    def setUpTestData(cls):
+        with patch.object(ScriptModule, 'sync_classes'):
+            cls.module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='test_script.py',
+            )
+        cls.script = Script.objects.create(module=cls.module, name='TestScript', is_executable=True)
+        cls.job = Job.objects.create(
+            object_type=ObjectType.objects.get_for_model(Script),
+            object_id=cls.script.pk,
+            name='TestScript',
+            job_id=uuid.uuid4(),
+            status=JobStatusChoices.STATUS_COMPLETED,
+        )
+
+    def test_views_return_404(self):
+        urls = (
+            reverse('extras:script_list'),
+            reverse('extras:scriptmodule_add'),
+            reverse('extras:scriptmodule_edit', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_jobs', kwargs={'pk': self.module.pk}),
+            reverse('extras:scriptmodule_sync', kwargs={'pk': self.module.pk}),
+            reverse('extras:script', kwargs={'pk': self.script.pk}),
+            reverse('extras:script', kwargs={'module': 'test_script', 'name': 'TestScript'}),
+            reverse('extras:script_source', kwargs={'pk': self.script.pk}),
+            reverse('extras:script_jobs', kwargs={'pk': self.script.pk}),
+            reverse('extras:script_result', kwargs={'job_pk': self.job.pk}),
+        )
+        # Confirm that the user can otherwise access the views
+        self.assertHttpStatus(self.client.get(reverse('extras:scriptmodule_add')), 200)
+
+        with override_settings(SCRIPTS_ENABLED=False):
+            for url in urls:
+                with self.subTest(url=url):
+                    self.assertHttpStatus(self.client.get(url), 404)
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_sync_script_module_returns_404(self):
+        url = reverse('extras:scriptmodule_sync', kwargs={'pk': self.module.pk})
+        with patch.object(ManagedFile, 'sync') as sync:
+            response = self.client.post(url)
+
+        self.assertHttpStatus(response, 404)
+        sync.assert_not_called()
+
+    def test_job_result_url_falls_back_to_job_view(self):
+        url = Job.objects.get(pk=self.job.pk).get_absolute_url()
+        self.assertEqual(url, reverse('extras:script_result', kwargs={'job_pk': self.job.pk}))
+        with override_settings(SCRIPTS_ENABLED=False):
+            url = Job.objects.get(pk=self.job.pk).get_absolute_url()
+            self.assertEqual(url, reverse('core:job', args=[self.job.pk]))
+            self.assertHttpStatus(self.client.get(url), 200)
+
+    def test_navigation_menu_omits_scripts(self):
+        self.assertIn('Scripts', [group.label for group in get_customization_menu_groups()])
+        with override_settings(SCRIPTS_ENABLED=False):
+            self.assertNotIn('Scripts', [group.label for group in get_customization_menu_groups()])
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_run_script_returns_404(self):
+        url = reverse('extras:script', kwargs={'pk': self.script.pk})
+        with patch('extras.jobs.ScriptJob.enqueue') as enqueue:
+            response = self.client.post(url, {'_commit': True})
+
+        self.assertHttpStatus(response, 404)
+        enqueue.assert_not_called()
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_create_script_module_returns_404(self):
+        upload = SimpleUploadedFile(
+            'new_script.py', b"from extras.scripts import Script\nclass NewScript(Script):\n    pass\n"
+        )
+        with patch('extras.forms.scripts.storages') as storages:
+            response = self.client.post(reverse('extras:scriptmodule_add'), {'upload_file': upload})
+
+        self.assertHttpStatus(response, 404)
+        storages.create_storage.assert_not_called()
+        self.assertFalse(ScriptModule.objects.filter(file_path='new_script.py').exists())
+
+    @override_settings(SCRIPTS_ENABLED=False)
+    def test_delete_script_module_returns_404(self):
+        url = reverse('extras:scriptmodule_delete', kwargs={'pk': self.module.pk})
+        response = self.client.post(url, {'confirm': True})
+
+        self.assertHttpStatus(response, 404)
+        self.assertTrue(ScriptModule.objects.filter(pk=self.module.pk).exists())

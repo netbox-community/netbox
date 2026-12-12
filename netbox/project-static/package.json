@@ -23,7 +23,7 @@
     "@graphiql/toolkit": "0.12.1",
     "@mdi/font": "7.4.47",
     "@popperjs/core": "2.11.8",
-    "@tabler/core": "1.7.0",
+    "@tabler/core": "1.8.2",
     "bootstrap": "5.3.9",
     "flatpickr": "4.6.13",
     "graphiql": "5.4.0",

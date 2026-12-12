@@ -19,7 +19,7 @@ from rq.job import Job as RQ_Job
 from rq.job import JobStatus
 from rq.registry import DeferredJobRegistry, FailedJobRegistry, FinishedJobRegistry, StartedJobRegistry
 
-from core.choices import JobStatusChoices, ObjectChangeActionChoices
+from core.choices import JobAccessChoices, JobStatusChoices, ObjectChangeActionChoices
 from core.models import *
 from dcim.models import Site
 from netbox.jobs import JobRunner
@@ -163,6 +163,33 @@ class DataSourceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         datasource.refresh_from_db()
         self.assertFalse(datasource.enabled)
 
+    @override_settings(DATA_SOURCE_LOCAL_PATHS=[])
+    def test_prohibited_local_path(self):
+        """A source whose local path isn't permitted can't be synced, but can be disabled."""
+        self.add_permissions('core.view_datasource', 'core.change_datasource', 'core.sync_datasource')
+        datasource = DataSource.objects.first()
+        sync_url = reverse('core:datasource_sync', kwargs={'pk': datasource.pk})
+
+        response = self.client.get(datasource.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, sync_url)
+
+        with patch('core.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(sync_url)
+        self.assertHttpStatus(response, 302)
+        sync_job.enqueue.assert_not_called()
+
+        edit_url = reverse('core:datasource_edit', kwargs={'pk': datasource.pk})
+        data = {'name': datasource.name, 'type': datasource.type, 'source_url': datasource.source_url}
+        response = self.client.post(edit_url, {**data, 'enabled': True})
+        self.assertHttpStatus(response, 200)
+        self.assertContains(response, 'is not within a permitted directory')
+
+        response = self.client.post(edit_url, data)
+        self.assertHttpStatus(response, 302)
+        datasource.refresh_from_db()
+        self.assertFalse(datasource.enabled)
+
 
 class DataFileTestCase(
     ViewTestCases.GetObjectViewTestCase,
@@ -299,6 +326,37 @@ class JobTestCase(
         self.assertIn(reverse('core:job', args=[parent.pk]), content)
         self.assertNotIn('Child jobs', content)
 
+    def test_unviewable_parent_omitted(self):
+        """A parent job which the user isn't permitted to view isn't shown or linked."""
+        self.add_permissions('core.view_job')
+        parent = Job.objects.get(name='Job 2')
+        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_REQUESTER)
+        child = Job.objects.get(name='Job 1')
+        parent_url = reverse('core:job', args=[parent.pk])
+
+        child_list_url = f"{reverse('core:job_list')}?id={child.pk}&include_columns=name,parent"
+
+        response = self.client.get(reverse('core:job', args=[child.pk]))
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn(parent_url, response.content.decode())
+        self.assertNotIn('Job 2', response.content.decode())
+
+        response = self.client.get(child_list_url)
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn(parent_url, response.content.decode())
+        self.assertNotIn('Job 2', response.content.decode())
+
+        # The filter form doesn't display the parent when it's selected
+        response = self.client.get(f"{reverse('core:job_list')}?parent_id={parent.pk}")
+        self.assertHttpStatus(response, 200)
+        self.assertNotIn('Job 2', response.content.decode())
+
+        # The parent is shown once the user may view it (the list holds only the child)
+        Job.objects.filter(pk=parent.pk).update(access=JobAccessChoices.ACCESS_SHARED)
+        response = self.client.get(child_list_url)
+        self.assertHttpStatus(response, 200)
+        self.assertIn(parent_url, response.content.decode())
+
     def test_child_counts_respect_permissions(self):
         """Child counts include only the jobs the user may view."""
         obj_perm = ObjectPermission(
@@ -315,6 +373,34 @@ class JobTestCase(
         content = response.content.decode()
         self.assertIn('1 Completed', content)
         self.assertNotIn('1 Pending', content)
+
+    def test_source_and_is_system(self):
+        """A job's page shows its source and system classification."""
+        self.add_permissions('core.view_job')
+        job = Job.objects.get(name='Job 1')
+        Job.objects.filter(pk=job.pk).update(source='removed_plugin', is_system=False)
+
+        response = self.client.get(reverse('core:job', args=[job.pk]))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('removed_plugin', content)
+        self.assertIn('System job', content)
+        self.assertIn('mdi-close-thick', content)
+
+    def test_list_source_choices_respect_access(self):
+        """The source filter offers only the sources of jobs the user may view."""
+        self.add_permissions('core.view_job')
+        other_user = User.objects.create_user(username='otheruser')
+        Job.objects.bulk_create((
+            Job(name='Shared job', source='shared_plugin', job_id=uuid.uuid4()),
+            Job(name='Private job', source='private_plugin', job_id=uuid.uuid4(), user=other_user, access='requester'),
+        ))
+
+        response = self.client.get(reverse('core:job_list'))
+        self.assertHttpStatus(response, 200)
+        content = response.content.decode()
+        self.assertIn('value="shared_plugin"', content)
+        self.assertNotIn('private_plugin', content)
 
 
 class ObjectJobsViewTestCase(TestCase):

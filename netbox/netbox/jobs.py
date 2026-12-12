@@ -1,16 +1,20 @@
+import inspect
 import json
 import logging
 import os
 import traceback
+import warnings
 from abc import ABC, abstractmethod
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.handlers.wsgi import WSGIRequest
+from django.db import router, transaction
 from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404, QueryDict
 from django.utils import timezone
@@ -24,7 +28,7 @@ from rq.timeouts import JobTimeoutException
 from core.choices import JobAccessChoices, JobIntervalChoices, JobStatusChoices
 from core.exceptions import JobFailed
 from core.models import Job, ObjectType
-from netbox.constants import ADVISORY_LOCK_KEYS
+from netbox.constants import ADVISORY_LOCK_KEYS, CORE_APPS
 from netbox.registry import registry
 from utilities.exceptions import AbortRequest
 from utilities.request import apply_request_processors
@@ -40,6 +44,15 @@ __all__ = (
 # prefixes from traceback file paths before recording them in the job log.
 # jobs.py lives at <root>/netbox/netbox/jobs.py, so parents[2] is the root.
 _INSTALL_ROOT = str(Path(__file__).resolve().parents[2]) + os.sep
+
+# Keyword arguments which RQ consumes when a job is enqueued, so they don't reach JobRunner.run() when it runs in the
+# background. Passing args or kwargs also switches RQ to explicit arguments, dropping those NetBox passes.
+# (from rq.Queue.parse_args() as of rq 3.0.1; test_rq_enqueue_kwargs_match_rq flags any drift)
+RQ_ENQUEUE_KWARGS = frozenset({
+    'args', 'at_front', 'depends_on', 'description', 'failure_ttl', 'job_id', 'job_timeout', 'kwargs', 'meta',
+    'on_failure', 'on_stopped', 'on_success', 'pipeline', 'rate_limit', 'repeat', 'result_ttl', 'retry', 'ttl',
+    'unique', 'webhooks',
+})
 
 
 def system_job(interval):
@@ -82,6 +95,33 @@ class JobRunner(ABC):
     class Meta:
         pass
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        # Skip subclasses which inherit run(), so that only the defining class warns
+        if 'run' not in cls.__dict__:
+            return
+        # Only named parameters (not *args or **kwargs) can collide
+        params = {
+            name for name, param in inspect.signature(cls.run).parameters.items()
+            if param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
+        }
+        if reserved := sorted(params & cls.reserved_kwargs()):
+            warnings.warn(
+                f"{cls.__module__}.{cls.__qualname__}.run() accepts the reserved keyword arguments "
+                f"{', '.join(reserved)}. enqueue() and RQ consume these, so run() doesn't receive them when the job "
+                f"runs in the background.",
+                stacklevel=3,  # Skip ABCMeta.__new__ to point at the class statement
+            )
+
+    @staticmethod
+    def reserved_kwargs():
+        """
+        Return the names of keyword arguments which enqueue() and RQ consume, and which therefore don't reach run() when
+        the job runs in the background.
+        """
+        params = set(inspect.signature(Job.enqueue).parameters) - {'kwargs'}
+        return params | {'job'} | RQ_ENQUEUE_KWARGS
+
     def __init__(self, job):
         """
         Args:
@@ -97,6 +137,28 @@ class JobRunner(ABC):
     @classproperty
     def name(cls):
         return getattr(cls.Meta, 'name', cls.__name__)
+
+    @classproperty
+    def source(cls):
+        if (source := getattr(cls.Meta, 'source', None)) is not None:
+            return source
+        if app_config := apps.get_containing_app_config(cls.__module__):
+            return 'netbox' if app_config.name in CORE_APPS else app_config.label
+        # The netbox package itself is not an installed Django application.
+        if cls.__module__.partition('.')[0] == 'netbox':
+            return 'netbox'
+        return ''
+
+    @contextmanager
+    def _fail_on_refusal(self):
+        """
+        Mark the job as failed (rather than errored) if a request processor entered within raises AbortRequest.
+        """
+        try:
+            yield
+        except AbortRequest as e:
+            self.job.error = str(e.message)
+            raise JobFailed()
 
     @abstractmethod
     def run(self, *args, **kwargs):
@@ -158,8 +220,15 @@ class JobRunner(ABC):
                             cls._reschedule(job, **kwargs)
                     finally:
                         if status is not None:
-                            job.terminate(status=status, error=error, dispatch=False)
-                            terminated = True
+                            # Prevent recreation of a job deleted while running without aborting an outer transaction
+                            using = router.db_for_write(job.__class__, instance=job)
+                            try:
+                                with transaction.atomic(using=using):
+                                    job.terminate(status=status, error=error, dispatch=False)
+                            except Job.NotUpdated:
+                                logger.warning(f"Not saving job {job} (PK: {job.pk}): it was deleted while running")
+                            else:
+                                terminated = True
             finally:
                 # Outside the schedule lock, so slow job_end receivers cannot delay enqueue_once() callers
                 if terminated:
@@ -201,6 +270,8 @@ class JobRunner(ABC):
                 access=job.access,
                 lifetime=job.lifetime,
                 parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
+                source=job.source,
+                is_system=job.is_system,
                 **kwargs,
             )
         except (ValidationError, ValueError) as e:
@@ -215,7 +286,13 @@ class JobRunner(ABC):
                 'levelname': 'ERROR',
                 'msg': message,
             }))
-            job.save()
+            # An interruption can skip termination, so save the error now without re-creating a deleted job
+            using = router.db_for_write(job.__class__, instance=job)
+            try:
+                with transaction.atomic(using=using):
+                    job.save(using=using, force_update=True)
+            except Job.NotUpdated:
+                pass
 
     @classmethod
     def get_jobs(cls, instance=None):
@@ -245,7 +322,13 @@ class JobRunner(ABC):
         access = kwargs.pop('access', None) or getattr(cls.Meta, 'access', JobAccessChoices.ACCESS_SHARED)
         # An explicit lifetime of None disables the runner's default
         lifetime = kwargs.pop('lifetime', getattr(cls.Meta, 'lifetime', None))
-        return Job.enqueue(cls.handle, name=name, access=access, lifetime=lifetime, *args, **kwargs)
+        source = kwargs.pop('source', None) or cls.source
+        is_system = kwargs.pop('is_system', None)
+        if is_system is None:
+            is_system = cls in registry['system_jobs']
+        return Job.enqueue(
+            cls.handle, name=name, access=access, lifetime=lifetime, source=source, is_system=is_system, *args, **kwargs
+        )
 
     @classmethod
     @advisory_lock(ADVISORY_LOCK_KEYS['job-schedules'])
@@ -256,9 +339,14 @@ class JobRunner(ABC):
         Like `enqueue()`, this method adds a new `Job` to the job queue. However, if there's already a job of this
         class scheduled for `instance`, the existing job will be updated if necessary. This ensures that a particular
         schedule is only set up once at any given time, i.e. multiple calls to this method are idempotent.
+        When an existing job is reused, `job_data` is ignored.
 
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
+
+        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
+        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit. Recovery
+        uses this call's arguments and may replace a system job whose enqueue callback has not yet run.
 
         For additional parameters see `enqueue()`.
 
@@ -267,18 +355,40 @@ class JobRunner(ABC):
             schedule_at: Schedule the job to be executed at the passed date and time
             interval: Recurrence interval (in minutes)
         """
-        job = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES).first()
+        is_system_job = cls in registry['system_jobs']
+        using = router.db_for_write(Job)
+        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        can_recover_pending = (
+            is_system_job and
+            transaction.get_autocommit() and
+            transaction.get_autocommit(using=using)
+        )
+
+        jobs = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+        if can_recover_pending:
+            # A lagging read replica could hide a job committed moments ago and cause a duplicate.
+            jobs = jobs.using(using)
+        job = jobs.first()
+        # A waiting system job whose RQ entry was lost, e.g. by a Redis reset or a failed enqueue, would never run.
+        is_stale = (
+            job is not None and is_system_job and (
+                (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
+                (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
+            ) and not job._is_rq_job_present()
+        )
+        if is_stale:
+            # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
+            with transaction.atomic(using=using):
+                job = Job.objects.using(using).select_for_update().filter(
+                    pk=job.pk, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
+                ).first()
+                if job and job.status != JobStatusChoices.STATUS_RUNNING:
+                    # Not Job.delete(), whose RQ cancel would call Redis while the row is locked.
+                    Job.objects.using(using).filter(pk=job.pk).delete()
+                    job = None
+
         if job:
-            # A system job scheduled in the past whose RQ entry is gone (e.g. a Redis reset) will
-            # never run, so replace it (see #22714). A job still present in RQ, or a non-system job,
-            # is left alone.
-            is_stale = (
-                cls in registry['system_jobs'] and
-                job.status == JobStatusChoices.STATUS_SCHEDULED and
-                job.scheduled <= timezone.now() and
-                not job._is_rq_job_present()
-            )
-            if not is_stale and (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+            if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
                 return job
             job.delete()
 
@@ -298,7 +408,9 @@ class AsyncViewJob(JobRunner):
         request.job = self
 
         # Apply all registered request processors (e.g. event_tracking)
-        with apply_request_processors(request):
+        with ExitStack() as stack:
+            with self._fail_on_refusal():
+                stack.enter_context(apply_request_processors(request, propagate_abort=True))
             view(request)
 
         if self.job.error:
@@ -383,11 +495,9 @@ class AsyncAPIJob(JobRunner):
             user = User.objects.get(pk=user_pk)
         except User.DoesNotExist:
             self.job.error = "The requesting user no longer exists."
-            self.job.save()
             raise JobFailed()
         if not user.is_active:
             self.job.error = "The requesting user is no longer active."
-            self.job.save()
             raise JobFailed()
 
         django_request = self._build_request(request, payload, scheme)
@@ -422,7 +532,9 @@ class AsyncAPIJob(JobRunner):
         # so the captured result matches what the synchronous API would have returned:
         #   - APIException (incl. ValidationError, PermissionDenied, Http404) -> handle_exception()
         #   - AbortRequest / ProtectedError / RestrictedError -> exception_to_response()
-        with apply_request_processors(drf_request):
+        with ExitStack() as stack:
+            with self._fail_on_refusal():
+                stack.enter_context(apply_request_processors(drf_request, propagate_abort=True))
             try:
                 # A job queued before the endpoint opted out carries no query parameter to catch.
                 # Optional because run() accepts any importable viewset, not only mixin subclasses.
@@ -448,7 +560,4 @@ class AsyncAPIJob(JobRunner):
             # mark the job failed (JobRunner.handle reserves "errored" for unhandled crashes).
             detail = response.data.get('detail') if isinstance(response.data, dict) else None
             self.job.error = str(detail) if detail else f"Request failed with status {response.status_code}."
-            self.job.save()
             raise JobFailed()
-
-        # On success, job.data is persisted by JobRunner.handle() -> job.terminate().

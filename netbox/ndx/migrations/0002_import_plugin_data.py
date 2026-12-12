@@ -154,7 +154,7 @@ def import_plugin_data(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('dcim', '0253_macblock'),
+        ('dcim', '0254_macblock'),
         ('ndx', '0001_initial'),
     ]
 

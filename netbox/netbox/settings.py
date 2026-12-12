@@ -27,6 +27,7 @@ from netbox.settings_utils import (
     resolve_install_paths,
     secret_key_hint,
     social_auth_old_id_keys,
+    validate_absolute_paths,
     validate_permissions_policy,
     validate_template_rendering,
     validate_webhook_default_timeout,
@@ -117,6 +118,12 @@ CSRF_COOKIE_PATH = f'/{BASE_PATH.rstrip("/")}'
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = param('CSRF_COOKIE_SECURE', False, types=bool)
 CSRF_TRUSTED_ORIGINS = param('CSRF_TRUSTED_ORIGINS', [], types=(list, tuple))
+DATA_SOURCE_FOLLOW_SYMLINKS = param('DATA_SOURCE_FOLLOW_SYMLINKS', True, types=bool)
+DATA_SOURCE_LOCAL_PATHS = param(
+    'DATA_SOURCE_LOCAL_PATHS', None, types=(list, tuple), allow_none=True, validators=[validate_absolute_paths]
+)
+if DATA_SOURCE_LOCAL_PATHS is not None:
+    DATA_SOURCE_LOCAL_PATHS = [os.fspath(path) for path in DATA_SOURCE_LOCAL_PATHS]
 DATA_UPLOAD_MAX_MEMORY_SIZE = param('DATA_UPLOAD_MAX_MEMORY_SIZE', 2621440, types=int, allow_none=True)
 DATABASE = param('DATABASE', None, types=dict, allow_none=True)  # Legacy DB definition
 DATABASE_ROUTERS = param('DATABASE_ROUTERS', [], types=(list, tuple))
@@ -228,6 +235,7 @@ else:
 RQ_DEFAULT_TIMEOUT = param('RQ_DEFAULT_TIMEOUT', 300, allow_none=True)  # Validated by parse_job_timeout()
 RQ_RETRY_INTERVAL = param('RQ_RETRY_INTERVAL', 60, types=(int, list, tuple))
 RQ_RETRY_MAX = param('RQ_RETRY_MAX', 0, types=int, min_value=0)
+SCRIPTS_ENABLED = param('SCRIPTS_ENABLED', True, types=bool)
 SCRIPTS_ROOT = param('SCRIPTS_ROOT', os.path.join(NETBOX_ROOT, 'scripts'), types=str).rstrip('/')
 SEARCH_BACKEND = param('SEARCH_BACKEND', 'netbox.search.backends.CachedValueSearchBackend', types=str)
 SECRET_KEY = param('SECRET_KEY', types=str)  # Required
@@ -801,8 +809,8 @@ for name in dir(configuration):
     if name.startswith('SOCIAL_AUTH_'):
         globals()[name] = getattr(configuration, name)
 
-# SOCIAL_AUTH_OLD_ID_KEYS tells social-auth-app-django's id_key backfill migration which Google associations were
-# created with USE_UNIQUE_USER_ID (#23661). Can be removed once that need has passed.
+# SOCIAL_AUTH_OLD_ID_KEYS tells social-auth-app-django's id_key backfill migration which associations were created
+# under a configured ID_KEY or uid flag (#23661). Can be removed once that need has passed.
 SOCIAL_AUTH_OLD_ID_KEYS = social_auth_old_id_keys(configuration)
 
 # Warn if a custom pipeline omits the step which enforces allowlists

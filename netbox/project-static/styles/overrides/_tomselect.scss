@@ -50,11 +50,6 @@ select.tomselected[aria-invalid='true']:not(.is-invalid) + div.ts-wrapper {
   background: $primary;
 }
 
-// Tabler sets the transparent start of its focus ring fade only on the focused control
-.ts-control {
-  outline-color: transparent;
-}
-
 // Tom Select's fixed spinner gray is too faint on light surfaces
 .ts-dropdown .spinner::after {
   border-color: light-dark(var(--tblr-gray-500), var(--tblr-gray-300)) transparent;

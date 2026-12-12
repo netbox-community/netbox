@@ -4,6 +4,7 @@ from django.core.exceptions import FieldError, MultipleObjectsReturned, ObjectDo
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from utilities.api import filter_by_attribute_reference, get_requesting_user, match_attribute_references
 from utilities.choices import unpack_grouped_choices
 from utilities.object_types import object_type_identifier
 
@@ -14,6 +15,7 @@ __all__ = (
     'CSVModelMultipleChoiceField',
     'CSVMultipleChoiceField',
     'CSVMultipleContentTypeField',
+    'CSVQuerysetMixin',
     'CSVTypedChoiceField',
 )
 
@@ -71,13 +73,39 @@ class CSVTypedChoiceField(forms.TypedChoiceField):
 
 class CSVQuerysetMixin:
     """
-    Provides lookup of objects in a CSV field's queryset by a single CSV value.
+    Provides lookup of objects in a CSV field's queryset by a single CSV value. A value may be resolved by a related
+    object attribute named in the column header (e.g. `site.slug`), considering only objects and fields the user could
+    read through the REST API. CSVModelForm sets `attribute_reference` and `user`. Without a user, the user of the
+    current request is used. Outside a request, RuntimeError is raised.
     """
+    attribute_reference = False
+    user = None
+
     def filter_by_value(self, value):
         """
         Return the objects in the field's queryset matching a single CSV value.
         """
-        return self.queryset.filter(**{self.to_field_name or 'pk': value})
+        if not self.attribute_reference:
+            return self.queryset.filter(**{self.to_field_name or 'pk': value})
+        user = get_requesting_user(self.user)
+        return filter_by_attribute_reference(self.queryset, {self.to_field_name: value}, user)
+
+    def _check_values(self, value):
+        """
+        Resolve each value of a multiple choice field by its attribute reference.
+        """
+        if not self.attribute_reference:
+            return super()._check_values(value)
+        items = list(dict.fromkeys(value))
+        matches = match_attribute_references(
+            self.queryset, [{self.to_field_name: item} for item in items], get_requesting_user(self.user)
+        )
+        for item, pks in zip(items, matches):
+            if not pks:
+                raise forms.ValidationError(
+                    self.error_messages['invalid_choice'], code='invalid_choice', params={'value': item}
+                )
+        return self.queryset.filter(pk__in=set().union(*matches))
 
 
 class CSVModelChoiceField(CSVQuerysetMixin, forms.ModelChoiceField):
@@ -90,7 +118,13 @@ class CSVModelChoiceField(CSVQuerysetMixin, forms.ModelChoiceField):
 
     def to_python(self, value):
         try:
+            if self.attribute_reference and value not in self.empty_values:
+                return self.filter_by_value(value).get()
             return super().to_python(value)
+        except ObjectDoesNotExist:
+            raise forms.ValidationError(
+                self.error_messages['invalid_choice'], code='invalid_choice', params={'value': value}
+            )
         except MultipleObjectsReturned:
             raise forms.ValidationError(
                 _('"{value}" is not a unique value for this field; multiple objects were found').format(value=value)
@@ -137,7 +171,7 @@ class CSVContentTypeField(CSVModelChoiceField):
             raise forms.ValidationError(_('Invalid object type'))
 
 
-class CSVMultipleContentTypeField(forms.ModelMultipleChoiceField):
+class CSVMultipleContentTypeField(CSVQuerysetMixin, forms.ModelMultipleChoiceField):
     """
     CSV field for referencing one or more content types, in the form `<app>.<model>`.
     """

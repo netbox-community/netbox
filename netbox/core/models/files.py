@@ -81,6 +81,14 @@ class ManagedFile(SyncedDataMixin, models.Model):
             }[self.file_root]
         return ""
 
+    def sync(self, save=False):
+        # AutoSyncRecord references ManagedFile rather than the ScriptModule proxy.
+        if not settings.SCRIPTS_ENABLED:
+            logger.info(f"Skipping sync of {self}; custom scripts are disabled")
+            return
+        super().sync(save=save)
+    sync.alters_data = True
+
     def sync_data(self):
         if self.data_file:
             self.file_path = os.path.basename(self.data_path)

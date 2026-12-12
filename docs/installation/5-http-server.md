@@ -35,8 +35,8 @@ Once nginx is installed, copy the nginx configuration file provided by NetBox to
 sudo cp /opt/netbox/contrib/nginx.conf /etc/nginx/sites-available/netbox
 ```
 
-!!! tip "gunicorn vs. uWSGI"
-    The reference nginx configuration file assumes that gunicorn is in use. If using uWSGI instead, you'll need to remove the gunicorn-specific configuration (lines beginning with `proxy_pass` and `proxy_set_header`) and uncomment the uWSGI section below them before proceeding.
+!!! tip "uWSGI protocol"
+    The example configurations proxy HTTP to uWSGI, which listens with `http-socket` in `uwsgi.ini`. To use the native uwsgi protocol with nginx instead, change `http-socket` to `socket` in `uwsgi.ini` and replace the `proxy_pass` and `proxy_set_header` lines in the nginx configuration with the commented uwsgi lines below them. The application server and the HTTP server must use the same protocol.
 
 Then, delete `/etc/nginx/sites-enabled/default` and create a symlink in the `sites-enabled` directory to the configuration file you just created.
 
@@ -92,8 +92,8 @@ If you are unable to connect to the HTTP server, check that:
 
 If you are able to connect but receive a 502 (bad gateway) error, check the following:
 
-* The WSGI worker processes (gunicorn) are running (`systemctl status netbox` should show a status of "active (running)")
-* Nginx/Apache is configured to connect to the port on which gunicorn is listening (default is 8001).
+* The WSGI worker processes (uWSGI) are running (`systemctl status netbox` should show a status of "active (running)")
+* Nginx/Apache is configured to connect to the port on which uWSGI is listening (default is 8001), using the same protocol (HTTP for `http-socket`, the uwsgi protocol for `socket`).
 * SELinux is not preventing the reverse proxy connection. You may need to allow HTTP network connections with the command `setsebool -P httpd_can_network_connect 1`
 
 ## What's Next?

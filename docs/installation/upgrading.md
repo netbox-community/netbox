@@ -6,11 +6,11 @@ NetBox can generally be upgraded directly to any newer release with no interim s
 
 ```mermaid
 block-beta
-    columns 10
-    v29["v2.9"] v210["v2.10"] v211["v2.11"] v30["v3.0"] v31["v3.1"] dots["..."] v36["v3.6"] v37["v3.7"] v40["v4.0"] v41["v4.1"]
-    v2arrow["<span style='color:#fff'>To any v2.x release ➜</span>"]:3 space:7
-    space:2 v3arrow["<span style='color:#fff'>To any v3.x release ➜</span>"]:6 space:2
-    space:7 v4arrow["<span style='color:#fff'>To any v4.x release ➜</span>"]:3
+    columns 11
+    v29["v2.9"] v210["v2.10"] v211["v2.11"] v30["v3.0"] v31["v3.1"] dots["..."] v36["v3.6"] v37["v3.7"] v40["v4.0"] v41["v4.1"] v4dots["..."]
+    v2arrow["<span style='color:#fff'>To any v2.x release ➜</span>"]:3 space:8
+    space:2 v3arrow["<span style='color:#fff'>To any v3.x release ➜</span>"]:6 space:3
+    space:7 v4arrow["<span style='color:#fff'>To any v4.x release ➜</span>"]:4
     classDef orange fill:#b45309,stroke:#78350f,color:#fff
     classDef green fill:#0f766e,stroke:#134e4a,color:#fff
     classDef blue fill:#1d4ed8,stroke:#1e3a8a,color:#fff
@@ -40,6 +40,9 @@ NetBox requires the following dependencies:
 
 !!! warning "Python 3.12 and 3.13 are deprecated"
     Support for Python 3.12 and 3.13 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require Python 3.14 or later. Installations running Python 3.12 or 3.13 must move to Python 3.14 before upgrading to NetBox v5.0.
+
+!!! warning "PostgreSQL 15 is deprecated"
+    Support for PostgreSQL 15 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require PostgreSQL 16 or later. Installations running PostgreSQL 15 must upgrade to PostgreSQL 16 or later before upgrading to NetBox v5.0.
 
 ### Version History
 
@@ -86,6 +89,59 @@ Alternatively, a database administrator can install the extension before upgradi
 ```postgresql
 CREATE EXTENSION IF NOT EXISTS ltree;
 ```
+
+## Migrate from Gunicorn to uWSGI
+
+!!! warning "Gunicorn is no longer installed"
+    Starting with NetBox v4.8, Gunicorn is no longer installed automatically or recommended.
+
+    Administrators using Gunicorn should migrate to uWSGI or add `gunicorn` to `local_requirements.txt` before upgrading to continue using their existing deployment.
+
+NetBox installs uWSGI together with its other dependencies. To migrate a Gunicorn deployment, read the following steps now and perform them after installing the new release and before restarting the NetBox services.
+
+1. Install the example uWSGI configuration from the new release. For a release archive or Git installation, copy it from the release:
+
+    ```no-highlight
+    sudo cp /opt/netbox/contrib/uwsgi.ini /opt/netbox/uwsgi.ini
+    ```
+
+    For a Python package installation, `/opt/netbox/contrib/` still holds the examples of the previous release. Scaffold the new examples into a temporary directory instead, and adapt the `chdir` path as described in [Adapt the Deployment Examples](3-netbox.md#adapt-the-deployment-examples):
+
+    ```no-highlight
+    EXAMPLES_DIR=$(mktemp -d)
+    /opt/netbox/venv/bin/netbox setup --target "$EXAMPLES_DIR"
+    sudo cp "$EXAMPLES_DIR/contrib/uwsgi.ini" /opt/netbox/uwsgi.ini
+    sudo sed -i 's|chdir = netbox|chdir = /opt/netbox|' /opt/netbox/uwsgi.ini
+    rm -rf "$EXAMPLES_DIR"
+    ```
+
+2. Transfer any changes made to `gunicorn.py`. The example settings correspond as follows:
+
+    | `gunicorn.py` | `uwsgi.ini` |
+    |---------------|-------------|
+    | `bind` | `http-socket` |
+    | `workers` | `processes` |
+    | `threads` | `threads` |
+    | `max_requests` | `max-requests` |
+    | `max_requests_jitter` | `max-requests-delta` (each further worker recycles this many requests later) |
+
+    Gunicorn's `timeout` has no uWSGI equivalent. With the threaded example configuration it only detects unresponsive workers, while uWSGI's `harakiri` limits each request's duration and kills the worker when a request exceeds it, interrupting its other requests too. The example leaves `harakiri` unset. Other Gunicorn settings have no direct equivalent either. See the [uWSGI options reference](https://uwsgi-docs.readthedocs.io/en/latest/Options.html) for the available parameters.
+
+3. Edit `/etc/systemd/system/netbox.service`. Replace the Gunicorn `ExecStart` line with the following, and delete the `PIDFile=/var/tmp/netbox.pid` line:
+
+    ```no-highlight
+    ExecStart=/opt/netbox/venv/bin/uwsgi --ini /opt/netbox/uwsgi.ini
+    ```
+
+    Adjust the paths for a custom instance root or virtual environment, then reload the systemd daemon:
+
+    ```no-highlight
+    sudo systemctl daemon-reload
+    ```
+
+4. The example nginx and Apache configurations need no change, because uWSGI listens for HTTP on the same address that Gunicorn used. When using header-based remote authentication behind Apache, review the header warning under [`REMOTE_AUTH_HEADER`](../configuration/remote-authentication.md#remote_auth_header).
+
+Deployments that already run uWSGI should remove `pyuwsgi` from `local_requirements.txt`, since NetBox now installs it and an older pinned version would replace it. The example `uwsgi.ini` now listens with `http-socket` (HTTP) instead of `socket` (the native uwsgi protocol), so keep `uwsgi.ini` and the HTTP server on the same protocol when adopting its settings.
 
 ## Upgrade a Python Package Installation
 
@@ -223,11 +279,19 @@ sudo cp -r /opt/netbox-$OLDVER/netbox/scripts /opt/netbox/netbox/
 sudo cp -r /opt/netbox-$OLDVER/netbox/reports /opt/netbox/netbox/
 ```
 
-If your deployment uses gunicorn, be sure to copy its configuration file as well:
+Copy the application server configuration as well. For a uWSGI deployment:
+
+```no-highlight
+sudo cp /opt/netbox-$OLDVER/uwsgi.ini /opt/netbox/
+```
+
+For a deployment that keeps Gunicorn:
 
 ```no-highlight
 sudo cp /opt/netbox-$OLDVER/gunicorn.py /opt/netbox/
 ```
+
+A Gunicorn deployment that migrates to uWSGI installs the new example configuration instead, as described in [Migrate from Gunicorn to uWSGI](#migrate-from-gunicorn-to-uwsgi).
 
 #### Option B: Check Out a Git Release
 
@@ -285,9 +349,9 @@ This script performs the following actions:
 ### 3. Restart the NetBox Services
 
 !!! warning
-    If you are upgrading from an installation that does not use a Python virtual environment (any release prior to v2.7.9), you'll need to update the systemd service files to reference the new Python and gunicorn executables before restarting the services. These are located in `/opt/netbox/venv/bin/`. See the example service files in `/opt/netbox/contrib/` for reference.
+    If you are upgrading from an installation that does not use a Python virtual environment (any release prior to v2.7.9), you'll need to update the systemd service files to reference the new Python and uWSGI executables before restarting the services. These are located in `/opt/netbox/venv/bin/`. See the example service files in `/opt/netbox/contrib/` for reference.
 
-Finally, restart the gunicorn and RQ services:
+Finally, restart the WSGI and RQ services:
 
 ```no-highlight
 sudo systemctl restart netbox netbox-rq

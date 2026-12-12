@@ -108,7 +108,7 @@ class L2VPNTermination(NetBoxModel):
     )
 
     class Meta:
-        ordering = ('l2vpn',)
+        ordering = ('l2vpn', 'pk')
         constraints = (
             models.UniqueConstraint(
                 fields=('l2vpn', 'assigned_object_type', 'assigned_object_id'),

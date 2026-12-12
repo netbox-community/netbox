@@ -28,6 +28,8 @@ Completed jobs will have their status updated to "completed" by default, or "err
 
 You can schedule the background job from within your code (e.g. from a model's `save()` method or a view) by calling `MyTestJob.enqueue()`. This method passes through all arguments to `Job.enqueue()`. However, no `name` argument must be passed, as the background job name will be used instead.
 
+Any other keyword arguments passed to `enqueue()` are passed to `run()`, except those consumed by `Job.enqueue()` or by RQ, which don't reach it when the job runs in the background. These include `access`, `immediate`, `instance`, `interval`, `is_system`, `job_data`, `lifetime`, `name`, `notifications`, `parent`, `queue_name`, `schedule_at`, `source`, `user`, RQ options such as `job_timeout`, `rate_limit`, and `repeat`, and `args` and `kwargs`, which RQ treats as the job's explicit arguments. (A job enqueued with `immediate=True` is run directly, so it does receive RQ options.) `JobRunner.reserved_kwargs()` returns the complete set. A warning is raised when a runner's `run()` method accepts any of these names.
+
 !!! tip
     A set of predefined intervals is available at `core.choices.JobIntervalChoices` for convenience.
 
@@ -38,6 +40,13 @@ You can schedule the background job from within your code (e.g. from a model's `
 #### `name`
 
 This is the human-friendly names of your background job. If omitted, the class name will be used.
+
+#### `source`
+
+The [source](../../models/core/job.md#source) recorded on jobs created by this runner. If omitted, this is the label of the application containing the runner's module, or `netbox` for a built-in runner. If the source cannot be determined, it is left empty. The default may be overridden for an individual job by passing `source` to `enqueue()`. Recurring jobs retain known source and [system job](#system-jobs) values. Unknown values are resolved when the next run is enqueued.
+
+!!! note
+    The `source` and `is_system` arguments of `enqueue()` are recorded on the job, and are not passed to `run()`. Both are available as attributes of `self.job`.
 
 #### `access`
 
@@ -52,7 +61,7 @@ The default [access class](../../models/core/job.md#access) for jobs created by 
 A job with the `object` access class must be assigned to an object: calling `enqueue()` without an `instance` raises a `ValueError`. The default may be overridden for an individual job by passing `access` to `enqueue()`.
 
 !!! warning
-    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access` or `lifetime`: they fall back to `shared` and no lifetime, respectively. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare them again.
+    A subclass of a job runner which declares its own `Meta` class does not inherit the parent's `access`, `lifetime` or `source`: they fall back to `shared`, no lifetime and the application containing the subclass's module, respectively. Either subclass the parent's `Meta` (e.g. `class Meta(ScriptJob.Meta)`) or declare them again.
 
 ```python
 from core.choices import JobAccessChoices
@@ -154,6 +163,20 @@ class NightlySweepJob(JobRunner):
             MyTestJob.enqueue(instance=obj, parent=self.job)
 ```
 
+### Initial Job Data
+
+!!! info "This feature was introduced in NetBox v4.8."
+
+Pass `job_data` to `enqueue()` or `enqueue_once()` to initialize the job's [data](../../models/core/job.md#data). It is saved with the job, before an immediate job runs or a queued one reaches a worker. It is available to the runner as `self.job.data`, and is not passed to `run()`. The value must be JSON-serializable. The runner receives the stored value, so values such as datetimes and UUIDs arrive as strings, and later changes to the passed value don't affect the job.
+
+Recurring jobs do not carry it to their next occurrence, and reusing an existing job with `enqueue_once()` leaves the job's data unchanged.
+
+#### Example
+
+```python
+MyTestJob.enqueue(job_data={'revision': 1})
+```
+
 ### Result URLs
 
 Use `core.utils.register_job_result_url()` to link jobs to your plugin's result page. Pass a model class or an `<app_label>.<model_name>` string, and optionally a `job_name`. The function receives a `Job` and returns a URL, or `None` to try the next fallback.
@@ -182,6 +205,8 @@ def my_test_job_result_url(job):
 ### System Jobs
 
 Some plugins may implement background jobs that are decoupled from the request/response cycle. Typical use cases would be housekeeping tasks or synchronization jobs. These can be registered as _system jobs_ using the `system_job()` decorator. The job interval must be passed as an integer (in minutes) when registering a system job. System jobs are scheduled automatically when the RQ worker (`manage.py rqworker`) is run.
+
+By default, jobs created by a registered runner are marked as [system jobs](../../models/core/job.md#system-job), whatever their source or assigned object. A subclass of a registered runner is not marked unless it is registered too. A job created by calling `Job.enqueue()` directly has no source or classification unless they are passed to it.
 
 #### Example
 

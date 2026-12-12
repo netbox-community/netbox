@@ -169,7 +169,7 @@ Or by a set of attributes which uniquely identify the rack:
 Note that if the provided parameters do not return exactly one object, a validation error is raised.
 
 !!! note "Permissions"
-    When a related object is referenced by a set of attributes, the lookup is restricted to only those objects which the requesting user has permission to view. This prevents the enumeration of objects by their attributes. Referencing a related object directly by its numeric ID is always permitted, regardless of the user's view permissions for that object.
+    When a related object is referenced by a set of attributes, the lookup is restricted to only those objects which the requesting user has permission to view. This restriction also applies to any other objects reached through the provided attributes, and only fields which are returned by the REST API may be compared. This prevents the enumeration of objects by their attributes. Referencing a related object directly by its numeric ID is always permitted, regardless of the user's view permissions for that object.
 
 ### Generic Relations
 
@@ -340,13 +340,13 @@ The brief format is supported for both lists and individual objects.
 
 !!! info "This feature was introduced in NetBox v4.8."
 
-Some fields are not included in a response by default. These are mostly lists of related child objects, such as the interfaces assigned to a device. Use the `include` parameter to add them:
+Some fields are not included in a response by default. These are mostly lists of related child objects, such as the interfaces assigned to a device, along with other lists which can grow very long, such as the ASNs assigned to a site or provider. Use the `include` parameter to add them:
 
 ```no-highlight
 GET /api/dcim/devices/123/?include=interfaces,console_ports
 ```
 
-Each included object is shown in its brief format. An included list contains every related object you have permission to view, in the default order for that type of object. It isn't paginated, and it can't be filtered: to do either, query the related object's endpoint (e.g. `/api/dcim/interfaces/?device_id=123`) instead. Like other fields, an optional field can also be named in the `fields` parameter.
+Each included object is shown in its brief format. An included list of child objects contains every one you have permission to view, in the default order for that type of object. It isn't paginated, and it can't be filtered: to do either, query the related object's endpoint (e.g. `/api/dcim/interfaces/?device_id=123`) instead. Like other fields, an optional field can also be named in the `fields` parameter. An optional field which can be written, such as a site's `asns`, is accepted in a create or update request even if it isn't included in the response (unless it's excluded by `fields` or `omit`).
 
 `include` can be combined with `fields`, `omit`, or `brief`, and adds to the fields those select. For example, the following request returns a few fields for each interface on a device, along with its assigned IP addresses:
 
@@ -786,6 +786,8 @@ http://netbox/api/dcim/sites/1/ \
     "remove_tags": [{"name": "staging"}]
 }'
 ```
+
+A tag referenced by its attributes, as in this example, must be one which the requesting user has permission to view (`extras.view_tag`). A tag referenced by its numeric ID is always permitted, as with any other [related object](#related-objects).
 
 Constraints:
 

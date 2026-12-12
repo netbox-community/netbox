@@ -353,7 +353,7 @@ class CustomLinkForm(ChangelogMessageMixin, OwnerMixin, forms.ModelForm):
             'name', 'object_types', 'weight', 'group_name', 'button_class', 'enabled', 'new_window',
             name=_('Custom Link')
         ),
-        FieldSet('link_text', 'link_url', name=_('Templates')),
+        FieldSet('link_text', 'link_url', 'restricted', name=_('Templates')),
     )
 
     class Meta:
@@ -389,7 +389,8 @@ class ExportTemplateForm(ChangelogMessageMixin, SyncedDataMixin, OwnerMixin, for
         FieldSet('name', 'object_types', 'description', 'template_code', name=_('Export Template')),
         FieldSet('data_source', 'data_file', 'auto_sync_enabled', name=_('Data Source')),
         FieldSet(
-            'mime_type', 'file_name', 'file_extension', 'environment_params', 'as_attachment', name=_('Rendering')
+            'mime_type', 'file_name', 'file_extension', 'environment_params', 'as_attachment', 'restricted',
+            name=_('Rendering')
         ),
     )
 
@@ -552,6 +553,9 @@ class NotificationGroupForm(ChangelogMessageMixin, forms.ModelForm):
     def clean(self):
         super().clean()
 
+        if 'groups' not in self.cleaned_data or 'users' not in self.cleaned_data:
+            return self.cleaned_data
+
         # At least one User or Group must be assigned
         if not self.cleaned_data['groups'] and not self.cleaned_data['users']:
             raise forms.ValidationError(_("A notification group specify at least one user or group."))
@@ -581,7 +585,7 @@ class WebhookForm(OwnerMixin, NetBoxModelForm):
         FieldSet('name', 'description', 'tags', name=_('Webhook')),
         FieldSet(
             'payload_url', 'http_method', 'http_content_type', 'additional_headers', 'body_template', 'secret',
-            'timeout', name=_('HTTP Request')
+            'timeout', 'restricted', name=_('HTTP Request')
         ),
         FieldSet('ssl_verification', 'ca_file_path', name=_('SSL')),
     )
@@ -868,7 +872,7 @@ class ConfigTemplateForm(ChangelogMessageMixin, SyncedDataMixin, OwnerMixin, for
         FieldSet('name', 'description', 'tags', 'template_code', name=_('Config Template')),
         FieldSet('data_source', 'data_file', 'auto_sync_enabled', name=_('Data Source')),
         FieldSet(
-            'mime_type', 'file_name', 'file_extension', 'environment_params', 'as_attachment', 'debug',
+            'mime_type', 'file_name', 'file_extension', 'environment_params', 'as_attachment', 'debug', 'restricted',
             name=_('Rendering')
         ),
     )

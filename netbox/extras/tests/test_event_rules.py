@@ -7,12 +7,17 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import django_rq
 import requests
+from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext_lazy
+from jinja2 import UndefinedError
+from netaddr import IPNetwork
 from PIL import Image
 from requests import Session
 from rest_framework import status
@@ -23,13 +28,14 @@ from core.models import Job, ObjectChange, ObjectType
 from dcim.choices import DeviceStatusChoices, InterfaceTypeChoices, SiteStatusChoices
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
 from extras.choices import EventRuleActionChoices
-from extras.events import enqueue_event, flush_events, process_event_rules, serialize_for_event
-from extras.models import EventRule, Notification, Script, ScriptModule, Tag, Webhook
+from extras.events import EventContext, enqueue_event, flush_events, process_event_rules, serialize_for_event
+from extras.models import EventRule, Notification, NotificationGroup, Script, ScriptModule, Tag, Webhook
 from extras.scripts import Script as ScriptBase
 from extras.signals import process_job_end_event_rules
 from extras.webhooks import generate_signature, send_webhook
 from ipam.choices import IPAddressStatusChoices
 from ipam.models import IPAddress, Prefix
+from netbox.constants import RQ_QUEUE_DEFAULT
 from netbox.context_managers import event_tracking
 from netbox.event_rules import (
     EventRuleAction,
@@ -39,7 +45,8 @@ from netbox.event_rules import (
 )
 from netbox.registry import registry
 from netbox.tests.dummy_plugin.event_rules import DummyRaisingAction
-from users.models import ObjectPermission
+from users.models import ObjectPermission, User
+from utilities.rqworker import get_rq_connection
 from utilities.testing import APITestCase, create_test_device, disable_warnings
 from utilities.testing.mixins import RQQueueTestMixin
 
@@ -190,6 +197,34 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
         # Evaluate the conditions (status='active')
         self.assertTrue(event_rule.eval_conditions(data))
 
+    def test_eventrule_conditions_default_representation(self):
+        """
+        Event data keeps the default representation of IP addresses (including those of nested objects) and of the
+        created timestamp: strings, as in the REST API, so conditions can compare them to strings.
+        """
+        event_rule = EventRule(
+            name='Event Rule 1',
+            event_types=[OBJECT_CREATED],
+            conditions={'attr': 'address', 'value': '192.0.2.1/24'},
+        )
+        ip_address = IPAddress.objects.create(address='192.0.2.1/24')
+        data = serialize_for_event(ip_address)
+        self.assertEqual(data['address'], '192.0.2.1/24')
+        self.assertTrue(event_rule.eval_conditions(data))
+
+        # Nested representations are converted too
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        device = create_test_device('Device 1', site=site)
+        interface = Interface.objects.create(device=device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        ip_address.assigned_object = interface
+        ip_address.save()
+        device.primary_ip4 = ip_address
+        device.save()
+        self.assertEqual(serialize_for_event(device)['primary_ip4']['address'], '192.0.2.1/24')
+
+        # So are dates and times
+        self.assertEqual(data['created'], timezone.localtime(ip_address.created).isoformat().replace('+00:00', 'Z'))
+
     def test_single_create_process_eventrule(self):
         """
         Check that creating an object with an applicable EventRule queues a background task for the rule's action.
@@ -302,6 +337,20 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
             self.assertEqual(len(job.kwargs['data']['tags']), len(response.data[i]['tags']))
             self.assertEqual(job.kwargs['snapshots']['postchange']['name'], response.data[i]['name'])
             self.assertEqual(job.kwargs['snapshots']['postchange']['tags'], ['Bar', 'Foo'])
+
+    def test_bulk_create_reuses_tasks_client(self):
+        """
+        Webhook dispatch enqueues through the shared tasks client.
+        """
+        data = [{'name': 'Site 1', 'slug': 'site-1'}, {'name': 'Site 2', 'slug': 'site-2'}]
+        self.add_permissions('dcim.add_site')
+        with patch('extras.event_rules.get_queue', wraps=django_rq.get_queue) as get_queue:
+            response = self.client.post(reverse('dcim-api:site-list'), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertEqual(self.queue.count, 2)
+        self.assertEqual(get_queue.call_count, 2)
+        for call in get_queue.call_args_list:
+            self.assertIs(call.kwargs.get('connection'), get_rq_connection(RQ_QUEUE_DEFAULT))
 
     def test_bulk_create_rollback_discards_events(self):
         """
@@ -863,6 +912,84 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
         self.assertEqual(job.kwargs['object_type'], script_type)
         self.assertNotIn('request', job.kwargs)
         self.assertNotIn('object_change_ids', job.kwargs)
+
+    def _notification_event_rule(self, object_type, event_type):
+        group = NotificationGroup.objects.create(name='Notification Group 1')
+        group.users.add(self.user)
+        event_rule = EventRule.objects.create(
+            name='Event Rule Notification',
+            event_types=[event_type],
+            action_type=EventRuleActionChoices.NOTIFICATION,
+            action_object_type=ObjectType.objects.get_for_model(NotificationGroup),
+            action_object_id=group.pk,
+        )
+        event_rule.object_types.set([object_type])
+        return event_rule
+
+    def test_job_completed_notification(self):
+        """
+        A notification for a job event identifies the job's object (e.g. a script), since the event payload is the
+        job's data rather than a serialized object.
+        """
+        with patch.object(ScriptModule, 'sync_classes'):
+            module = ScriptModule.objects.create(
+                file_root=ManagedFileRootPathChoices.SCRIPTS,
+                file_path='notification_script.py',
+            )
+        script = Script.objects.create(module=module, name='Notification Script', is_executable=True)
+        script_type = ObjectType.objects.get_for_model(Script)
+        self._notification_event_rule(script_type, JOB_COMPLETED)
+        job = Job.objects.create(
+            object_type=script_type,
+            object_id=script.pk,
+            name='Notification Script',
+            user=self.user,
+            job_id=uuid.uuid4(),
+            data={'log': [], 'output': 'Done'},
+        )
+
+        process_job_end_event_rules(job)
+
+        notification = Notification.objects.get(user=self.user)
+        self.assertEqual(notification.object_type_id, script_type.pk)
+        self.assertEqual(notification.object_id, script.pk)
+        self.assertEqual(notification.object_repr, str(script))
+        self.assertEqual(notification.event_type, JOB_COMPLETED)
+
+    def test_job_completed_notification_without_object(self):
+        """
+        A notification is skipped, rather than raising, for a job event with no associated object.
+        """
+        script_type = ObjectType.objects.get_for_model(Script)
+        self._notification_event_rule(script_type, JOB_COMPLETED)
+        sender = Mock(object_type=script_type, object_id=None, object=None, data={}, user=self.user)
+
+        with self.assertLogs('netbox.events_processor', level='WARNING'):
+            process_job_end_event_rules(sender)
+
+        self.assertFalse(Notification.objects.exists())
+
+    def test_object_event_notification(self):
+        """
+        A notification for an object change event identifies the changed object.
+        """
+        site_type = ObjectType.objects.get_for_model(Site)
+        self._notification_event_rule(site_type, OBJECT_CREATED)
+        site = Site.objects.create(name='Notification Site', slug='notification-site')
+        event = EventContext(
+            object_type=site_type,
+            object_id=site.pk,
+            object=site,
+            event_type=OBJECT_CREATED,
+            user=self.user,
+        )
+
+        process_event_rules(EventRule.objects.all(), site_type, event)
+
+        notification = Notification.objects.get(user=self.user)
+        self.assertEqual(notification.object_id, site.pk)
+        self.assertEqual(notification.object_repr, site.name)
+        self.assertEqual(notification.event_type, OBJECT_CREATED)
 
     def _job_event_rule(self, conditions=None):
         webhook = Webhook.objects.get(name='Webhook 1')
@@ -2046,3 +2173,215 @@ class WebhookRenderHeadersTest(TestCase):
         self.assertEqual(list(headers.keys()), ['X-Object'])
         self.assertNotIn('X-Injected', headers)
         self.assertEqual(headers['X-Object'], 'legitX-Injected: evil')
+
+    @tag('regression')  # Ref: #23827
+    def test_render_headers_with_unicode_line_separators(self):
+        """Unicode line separators in a `header_safe` value must not split the rendered headers."""
+        webhook = Webhook(
+            name='Webhook 1',
+            payload_url='http://localhost:9000/',
+            additional_headers='X-Object: {{ data.name | header_safe }}\nX-Static: enabled',
+        )
+        for separator in ('\x85', '\N{LINE SEPARATOR}', '\N{PARAGRAPH SEPARATOR}'):
+            with self.subTest(separator=separator):
+                headers = webhook.render_headers({'data': {'name': f'foo{separator}bar'}})
+                self.assertEqual(headers, {'X-Object': 'foobar', 'X-Static': 'enabled'})
+
+
+@override_settings(TEMPLATE_RENDERING={'webhooks': 'restricted'})
+class WebhookRestrictedRenderingTest(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.webhook = Webhook.objects.create(
+            name='Webhook 1',
+            payload_url='http://localhost:9000/{{ data.slug }}/',
+            additional_headers='X-Object: {{ data.name | header_safe }}',
+            body_template=(
+                '{{ data.status.label.upper() }} {{ request.GET.q }} '
+                '{{ context.plugin.foo }} {{ context.plugin.prefix }}'
+            ),
+        )
+        cls.event_rule = EventRule.objects.create(
+            name='Event Rule 1',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.WEBHOOK,
+            action_object_type=ObjectType.objects.get_for_model(Webhook),
+            action_object_id=cls.webhook.pk,
+        )
+        cls.site = Site.objects.create(name='Site 1', slug='site-1')
+
+    def test_render(self):
+        context = {'data': {'name': 'Site 1', 'slug': 'site-1', 'status': {'label': 'Active'}}}
+        self.assertEqual(self.webhook.render_payload_url(context), 'http://localhost:9000/site-1/')
+        self.assertEqual(self.webhook.render_headers(context), {'X-Object': 'Site 1'})
+
+    def test_render_converts_context(self):
+        # The render methods reduce the context to plain data themselves (e.g. lazy strings and QueryDicts)
+        webhook = Webhook(
+            name='Webhook 2',
+            payload_url='http://localhost:9000/',
+            body_template='{{ data.status.label.upper() }} {{ request.GET.q }}',
+        )
+        context = {
+            'data': {'status': {'label': gettext_lazy('Active')}},
+            'request': {'GET': QueryDict('q=foo')},
+        }
+        self.assertEqual(webhook.render_body(context), 'ACTIVE foo')
+
+    def test_render_optional_context(self):
+        # Context which only some events provide (e.g. request) is always defined, so that templates can test for it
+        webhook = Webhook(
+            name='Webhook 2',
+            payload_url='http://localhost:9000/',
+            body_template=(
+                '{% if request %}R{% endif %}{% if snapshots %}S{% endif %}{% if object_change_ids %}O{% endif %}'
+                '{% if context %}C{% endif %}[{{ request.user }}]'
+            ),
+        )
+        self.assertEqual(webhook.render_body({'data': {}}), '[]')
+
+    def test_render_restricts_access(self):
+        # An object is reduced to its string value, so its attributes aren't available
+        webhook = Webhook(name='Webhook 2', payload_url='http://localhost:9000/', body_template='{{ data.name }}')
+        with self.assertRaises(UndefinedError):
+            webhook.render_body({'data': Site(name='Site 1')})
+
+    def test_send_webhook(self):
+        self.assert_send_webhook(self.event_rule)
+
+    @override_settings(TEMPLATE_RENDERING={'webhooks': 'legacy'})
+    def test_send_restricted_webhook(self):
+        # A webhook which opts in is sent as in restricted mode
+        Webhook.objects.filter(pk=self.webhook.pk).update(restricted=True)
+        self.assert_send_webhook(EventRule.objects.get(pk=self.event_rule.pk))
+
+    @override_settings(TEMPLATE_RENDERING={'webhooks': 'legacy'})
+    def test_restricted_webhook(self):
+        # A webhook which opts in renders in restricted mode, while others still render in legacy mode
+        context = {'data': Site(name='Site 1')}
+        webhook = Webhook(
+            name='Webhook 2', payload_url='http://localhost:9000/', body_template='{{ data.name }}', restricted=True
+        )
+        with self.assertRaises(UndefinedError):
+            webhook.render_body(context)
+        webhook.restricted = False
+        self.assertEqual(webhook.render_body(context), 'Site 1')
+
+    def assert_send_webhook(self, event_rule):
+        def plain_callback(object_type, event_type, data, request):
+            return {'plugin': {'foo': 'bar', 'prefix': IPNetwork('192.0.2.0/24')}}
+
+        def object_callback(object_type, event_type, data, request):
+            return {'site': Site.objects.first()}
+
+        def dummy_send(_, request, **kwargs):
+            # Lazy choice labels and the request's query parameters are plain data
+            self.assertEqual(request.url, 'http://localhost:9000/site-1/')
+            self.assertEqual(request.headers['X-Object'], 'Site 1')
+            self.assertEqual(request.body, b'ACTIVE foo bar 192.0.2.0/24')
+            return HttpResponse()
+
+        request = RequestFactory().get('/dcim/sites/', {'q': 'foo'})
+        request.user = User.objects.create_user(username='testuser')
+        with (
+            patch.dict(registry, {'webhook_callbacks': [plain_callback, object_callback]}),
+            patch.object(Session, 'send', dummy_send),
+            self.assertLogs('netbox.webhooks', level='WARNING') as logs,
+        ):
+            send_webhook(
+                event_rule=event_rule,
+                object_type=ObjectType.objects.get_for_model(Site),
+                event_type=OBJECT_CREATED,
+                data=serialize_for_event(self.site),
+                timestamp='2026-12-04T00:00:00+00:00',
+                request=request,
+            )
+        # The callback returning an object is omitted
+        self.assertIn('object_callback', logs.output[0])
+        self.assertIn("can't be serialized", logs.output[0])
+
+    def test_send_webhook_default_body(self):
+        Webhook.objects.filter(pk=self.webhook.pk).update(body_template='')
+        self.event_rule.refresh_from_db()
+
+        def dummy_send(_, request, **kwargs):
+            body = json.loads(request.body)
+            self.assertEqual(body['data']['name'], 'Site 1')
+            self.assertEqual(body['data']['status']['label'], 'Active')
+            # The default body is built from the context as in legacy mode, which isn't converted for rendering
+            self.assertEqual(body['request']['GET'], {'q': 'bar'})
+            self.assertNotIn('snapshots', body)
+            return HttpResponse()
+
+        request = RequestFactory().get('/dcim/sites/', {'q': ['foo', 'bar']})
+        request.user = User.objects.create_user(username='testuser')
+        with patch.object(Session, 'send', dummy_send):
+            send_webhook(
+                event_rule=EventRule.objects.get(pk=self.event_rule.pk),
+                object_type=ObjectType.objects.get_for_model(Site),
+                event_type=OBJECT_CREATED,
+                data=serialize_for_event(self.site),
+                timestamp='2026-12-04T00:00:00+00:00',
+                request=request,
+            )
+
+
+@override_settings(SCRIPTS_ENABLED=False)
+class ScriptActionDisabledTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        module = ScriptModule.objects.create(
+            file_root=ManagedFileRootPathChoices.SCRIPTS,
+            file_path='test_script.py',
+        )
+        cls.script = Script.objects.create(module=module, name='TestScript', is_executable=True)
+        cls.event_rule = EventRule.objects.create(
+            name='Script Rule',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.SCRIPT,
+            action_object_type=ObjectType.objects.get_for_model(Script),
+            action_object_id=cls.script.pk,
+        )
+        cls.event_rule.object_types.set([ObjectType.objects.get_for_model(Site)])
+
+    def setUp(self):
+        # The script action is registered at startup, so unregister it as if scripts were disabled then
+        patcher = patch.dict(registry['event_rule_actions'])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        del registry['event_rule_actions'][EventRuleActionChoices.SCRIPT]
+
+    def test_script_action_not_registered(self):
+        with (
+            patch.dict(registry['event_rule_actions'], clear=True),
+            patch('netbox.models.features.register_models'),
+        ):
+            apps.get_app_config('extras').ready()
+            self.assertIn(EventRuleActionChoices.WEBHOOK, registry['event_rule_actions'])
+            self.assertNotIn(EventRuleActionChoices.SCRIPT, registry['event_rule_actions'])
+
+    def test_clean_rejects_script_action(self):
+        event_rule = EventRule(
+            name='New Script Rule',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.SCRIPT,
+            action_object=self.script,
+        )
+        with self.assertRaises(ValidationError) as cm:
+            event_rule.full_clean()
+        self.assertIn('action_type', cm.exception.message_dict)
+
+    def test_script_action_is_skipped(self):
+        event = {'event_type': OBJECT_CREATED, 'data': {}, 'user': None}
+        with (
+            patch('extras.jobs.ScriptJob.enqueue') as enqueue,
+            patch.object(ScriptModule, 'get_module') as get_module,
+            self.assertLogs('netbox.events_processor', 'WARNING') as captured,
+        ):
+            process_event_rules([self.event_rule], ObjectType.objects.get_for_model(Site), event)
+
+        enqueue.assert_not_called()
+        get_module.assert_not_called()
+        self.assertIn('is not registered', captured.output[0])

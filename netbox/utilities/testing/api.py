@@ -40,6 +40,7 @@ from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange, ObjectType
 from ipam.graphql.types import IPAddressFamilyType
 from netbox.api.exceptions import GraphQLTypeNotFound
+from netbox.api.fields import RelatedObjectsField
 from netbox.graphql.filter_lookups import (
     ArrayLookup,
     BigIntegerLookup,
@@ -126,6 +127,7 @@ class APITestCase(ModelTestCase):
         self.add_permissions(*self.user_permissions)
         self.token = Token.objects.create(user=self.user)
         self.header = {'HTTP_AUTHORIZATION': f'Bearer {TOKEN_PREFIX}{self.token.key}.{self.token.token}'}
+        self.enterContext(self.assertSnapshotsTaken())
 
     def _get_view_namespace(self):
         return f'{self.view_namespace or self.model._meta.app_label}-api'
@@ -137,6 +139,14 @@ class APITestCase(ModelTestCase):
     def _get_list_url(self):
         viewname = f'{self._get_view_namespace()}:{self.model._meta.model_name}-list'
         return reverse(viewname)
+
+    def _get_writable_optional_fields(self):
+        """Return the names of the serializer's writable optional fields, which are rendered only on request."""
+        serializer_class = get_serializer_for_model(self.model)
+        return {
+            name for name in getattr(serializer_class.Meta, 'optional_fields', ())
+            if (field := serializer_class._declared_fields.get(name)) is not None and not field.read_only
+        }
 
 
 class APIViewTestCases:
@@ -293,11 +303,16 @@ class APIViewTestCases:
             for result in get('')[0]:
                 self.assertTrue(set(optional_fields).isdisjoint(result))
 
-            # Included fields list only the related objects the user is permitted to view
+            # Included fields are present, and those of a RelatedObjectsField list only the related objects the user
+            # is permitted to view
+            fields = {
+                name: field for name in optional_fields
+                if isinstance(field := serializer_class._declared_fields[name], RelatedObjectsField)
+            }
             for result in get(f'include={include}')[0]:
-                for field_name in optional_fields:
+                self.assertTrue(set(optional_fields).issubset(result))
+                for field_name in fields:
                     self.assertEqual(result[field_name], [], field_name)
-            fields = {name: serializer_class._declared_fields[name] for name in optional_fields}
             self.add_permissions(*{
                 f'{related_model._meta.app_label}.view_{related_model._meta.model_name}'
                 for related_model in (field.get_related_model(self.model) for field in fields.values())
@@ -404,10 +419,14 @@ class APIViewTestCases:
             self.assertHttpStatus(response, status.HTTP_201_CREATED)
             self.assertEqual(len(response.data), len(self.create_data))
             self.assertEqual(self._get_queryset().count(), initial_count + len(self.create_data))
+            writable_optional_fields = self._get_writable_optional_fields()
             for i, obj in enumerate(response.data):
                 for field in self.create_data[i]:
                     if field in ('changelog_message', 'add_tags', 'remove_tags'):
                         # Write-only field
+                        continue
+                    if field in writable_optional_fields:
+                        self.assertNotIn(field, obj, f"Optional field '{field}' rendered without being requested")
                         continue
                     if field not in self.validation_excluded_fields:
                         self.assertIn(field, obj, f"Bulk create field '{field}' missing from object {i} in response")
@@ -598,10 +617,14 @@ class APIViewTestCases:
 
             response = self.client.patch(self._get_list_url(), data, format='json', **self.header)
             self.assertHttpStatus(response, status.HTTP_200_OK)
+            writable_optional_fields = self._get_writable_optional_fields()
             for i, obj in enumerate(response.data):
                 for field in self.bulk_update_data:
                     if field in ('changelog_message', 'add_tags', 'remove_tags'):
                         # Write-only field
+                        continue
+                    if field in writable_optional_fields:
+                        self.assertNotIn(field, obj, f"Optional field '{field}' rendered without being requested")
                         continue
                     self.assertIn(field, obj, f"Bulk update field '{field}' missing from object {i} in response")
             for instance in self._get_queryset().filter(pk__in=id_list):
@@ -868,7 +891,8 @@ class APIViewTestCases:
             if hasattr(self.model, 'to_objectchange'):
                 objectchange = ObjectChange.objects.get(
                     changed_object_type=ContentType.objects.get_for_model(instance),
-                    changed_object_id=instance.pk
+                    changed_object_id=instance.pk,
+                    action=ObjectChangeActionChoices.ACTION_DELETE,
                 )
                 self.assertObjectChange(objectchange, action=ObjectChangeActionChoices.ACTION_DELETE,
                     message=data['changelog_message'])
@@ -907,7 +931,8 @@ class APIViewTestCases:
             if issubclass(self.model, ChangeLoggingMixin):
                 objectchanges = ObjectChange.objects.filter(
                     changed_object_type=ContentType.objects.get_for_model(self.model),
-                    changed_object_id__in=id_list
+                    changed_object_id__in=id_list,
+                    action=ObjectChangeActionChoices.ACTION_DELETE,
                 )
                 self.assertEqual(len(objectchanges), len(data))
                 for oc in objectchanges:
