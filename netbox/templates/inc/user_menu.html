@@ -10,14 +10,16 @@
 
 {% if request.user.is_authenticated %}
   {# Notifications #}
-  {% with notifications=request.user.notifications.unread.exists %}
-    <div class="dropdown">
-      <button class="nav-link fs-2 p-0" data-bs-toggle="dropdown" hx-get="{% url 'extras:notifications' %}" hx-target="next .notifications" aria-label="{% trans "Notifications" %}">
-        {% include 'inc/notification_bell.html' %}
-      </button>
-      <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow notifications"></div>
-    </div>
-  {% endwith %}
+  {% if not hide_notifications %}
+    {% with notifications=request.user.notifications.unread.exists %}
+      <div class="dropdown">
+        <button class="nav-link fs-2 p-0" data-bs-toggle="dropdown" hx-get="{% url 'extras:notifications' %}" hx-target="next .notifications" aria-label="{% trans "Notifications" %}">
+          {% include 'inc/notification_bell.html' %}
+        </button>
+        <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow notifications"></div>
+      </div>
+    {% endwith %}
+  {% endif %}
 
   {# User menu #}
   <div class="nav-item dropdown">
