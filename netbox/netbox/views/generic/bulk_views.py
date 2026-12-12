@@ -947,6 +947,16 @@ class BulkEditView(GetReturnURLMixin, BaseMultiObjectView):
                 elif field.name in nullified_fields:
                     obj._m2m_values[field.name] = []
 
+            # Include the effective tag set for validation; persistence remains in post_save_operations().
+            if form.cleaned_data.get('add_tags') or form.cleaned_data.get('remove_tags'):
+                if 'tags' in obj._m2m_values:
+                    current_tags = set(obj._m2m_values['tags'])
+                else:
+                    current_tags = set(obj.tags.all())
+                add_tags = set(form.cleaned_data.get('add_tags', []))
+                remove_tags = set(form.cleaned_data.get('remove_tags', []))
+                obj._m2m_values['tags'] = list((current_tags | add_tags) - remove_tags)
+
             # Apply any form-driven modifications that don't map directly to a model field (e.g.
             # add/remove deltas) before validation, so they're part of this single save.
             self.pre_save_operations(form, obj)

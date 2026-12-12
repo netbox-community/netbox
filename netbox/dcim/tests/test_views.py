@@ -24,7 +24,7 @@ from dcim.choices import *
 from dcim.constants import *
 from dcim.models import *
 from dcim.views import DeviceTypeListView, ModuleTypeListView
-from extras.models import ConfigContext, ConfigTemplate
+from extras.models import ConfigContext, ConfigTemplate, Tag
 from ipam.models import ASN, RIR, VLAN, VRF, IPAddress, VLANGroup
 from netbox.choices import (
     CSVDelimiterChoices,
@@ -4203,6 +4203,64 @@ class InterfaceTestCase(ViewTestCases.DeviceComponentViewTestCase):
         'wireless.view_wirelesslan',
     )
     validation_excluded_fields = ('name', 'label')
+
+    @override_settings(CUSTOM_VALIDATORS={
+        'dcim.interface': [{'tags': {'required': True}}]
+    })
+    def test_bulk_edit_add_tags_custom_validation(self):
+        interfaces = list(Interface.objects.order_by('pk')[:3])
+        alpha = Tag.objects.get(name='Alpha')
+        bravo = Tag.objects.get(name='Bravo')
+        interfaces[0].tags.add(alpha)
+        self.add_permissions(
+            'dcim.view_interface',
+            'dcim.change_interface',
+            'extras.view_tag',
+        )
+
+        # Add a tag to selected interfaces, including one that already has a tag.
+        response = self.client.post(self._get_url('bulk_edit'), post_data({
+            'pk': [interface.pk for interface in interfaces[:2]],
+            'type': InterfaceTypeChoices.TYPE_OTHER,
+            'add_tags': [bravo.pk],
+            '_apply': '',
+        }))
+        self.assertHttpStatus(response, 302)
+        self.assertEqual(set(interfaces[0].tags.values_list('pk', flat=True)), {alpha.pk, bravo.pk})
+        self.assertEqual(set(interfaces[1].tags.values_list('pk', flat=True)), {bravo.pk})
+        self.assertFalse(interfaces[2].tags.exists())
+
+        # Removing one tag should preserve the other assigned tag.
+        response = self.client.post(self._get_url('bulk_edit'), post_data({
+            'pk': [interfaces[0].pk],
+            'remove_tags': [bravo.pk],
+            '_apply': '',
+        }))
+        self.assertHttpStatus(response, 302)
+        interfaces[0].refresh_from_db()
+        self.assertEqual(list(interfaces[0].tags.values_list('pk', flat=True)), [alpha.pk])
+
+        # Removing the only tag must still fail validation based on the resulting state.
+        response = self.client.post(self._get_url('bulk_edit'), post_data({
+            'pk': [interfaces[1].pk],
+            'remove_tags': [bravo.pk],
+            '_apply': '',
+        }))
+        self.assertHttpStatus(response, 200)
+        self.assertIn('This field must not be empty.', response.content.decode())
+        interfaces[1].refresh_from_db()
+        self.assertEqual(list(interfaces[1].tags.values_list('pk', flat=True)), [bravo.pk])
+
+        # Adding and removing in one request validates the effective final set.
+        response = self.client.post(self._get_url('bulk_edit'), post_data({
+            'pk': [interfaces[0].pk],
+            'add_tags': [bravo.pk],
+            'remove_tags': [alpha.pk],
+            '_apply': '',
+        }))
+        self.assertHttpStatus(response, 302)
+        interfaces[0].refresh_from_db()
+        self.assertEqual(list(interfaces[0].tags.values_list('pk', flat=True)), [bravo.pk])
 
     @classmethod
     def setUpTestData(cls):
