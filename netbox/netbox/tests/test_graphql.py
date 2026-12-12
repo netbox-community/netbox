@@ -732,6 +732,39 @@ class GraphQLAPITestCase(APITestCase):
         self.assertNotIn('errors', data)
         self.assertEqual(data['data']['site']['custom_fields'], {'cf1': None})
 
+    def test_graphql_custom_field_null_filter(self):
+        self.add_permissions('ipam.view_ipaddress')
+        missing, null, filled, empty = IPAddress.objects.bulk_create((
+            IPAddress(address='192.0.2.1/32'),
+            IPAddress(address='192.0.2.2/32', custom_field_data={'note': None, 'enabled': None}),
+            IPAddress(address='192.0.2.3/32', custom_field_data={'note': 'test', 'enabled': True}),
+            IPAddress(address='192.0.2.4/32', custom_field_data={'note': '', 'enabled': False}),
+        ))
+        query = """
+            query ($filter: JSONFilter!) {
+                ip_address_list(filters: {custom_field_data: $filter}) { id }
+            }
+        """
+        for path, lookup, expected in (
+            ('note', {'string_lookup': {'isnull': True}}, [missing, null]),
+            ('note', {'string_lookup': {'isnull': False}}, [filled, empty]),
+            ('enabled', {'boolean_lookup': {'is_null': True}}, [missing, null]),
+            ('enabled', {'boolean_lookup': {'is_null': False}}, [filled, empty]),
+            ('note', {'string_lookup': {'isnull': False, 'exact': 'test'}}, [filled]),
+            ('note', {'string_lookup': {'isnull': True, 'exact': 'test'}}, []),
+        ):
+            with self.subTest(path=path, lookup=lookup):
+                variables = {'filter': {'path': path, 'lookup': lookup}}
+                response = self.client.post(
+                    reverse('graphql'), {'query': query, 'variables': variables}, format='json', **self.header,
+                )
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                data = response.json()
+                self.assertNotIn('errors', data)
+                self.assertCountEqual(
+                    [int(row['id']) for row in data['data']['ip_address_list']], [obj.pk for obj in expected],
+                )
+
     @override_settings(LOGIN_REQUIRED=True)
     def test_graphql_device_list_tags_are_prefetched(self):
         """
