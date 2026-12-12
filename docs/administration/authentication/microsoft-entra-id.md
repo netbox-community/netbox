@@ -62,6 +62,9 @@ SOCIAL_AUTH_AZUREAD_OAUTH2_KEY = '{APPLICATION_ID}'
 SOCIAL_AUTH_AZUREAD_OAUTH2_SECRET = '{SECRET_VALUE}'
 ```
 
+!!! warning "Switching an existing installation"
+    If NetBox already signs users in with the `AzureADOAuth2` backend, switching to `AzureADTenantOAuth2` changes both the provider name and the claim that identifies each user (`sub` instead of `upn`). NetBox can't match existing users to their accounts, so each user gets a new account on their next login, without the groups and permissions of the old one. Reassign those to the new accounts after the switch, and then delete the old accounts.
+
 ### 2. Restart NetBox
 
 Restart the NetBox services so that the new configuration takes effect. This is typically done with the command below:
