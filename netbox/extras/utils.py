@@ -8,7 +8,9 @@ from django.core.files.utils import validate_file_name
 from django.db import models
 from taggit.managers import _TaggableManager
 
+from netbox.config import get_config
 from netbox.context import current_request
+from utilities.data import get_config_value_ci
 
 from .constants import IMAGE_ATTACHMENT_IMAGE_FORMATS
 from .validators import CustomValidator
@@ -16,6 +18,7 @@ from .validators import CustomValidator
 __all__ = (
     'SharedObjectViewMixin',
     'filename_from_model',
+    'has_custom_validators',
     'image_upload',
     'is_report',
     'is_script',
@@ -148,6 +151,13 @@ def is_report(obj):
         return issubclass(obj, Report) and obj != Report
     except TypeError:
         return False
+
+
+def has_custom_validators(model):
+    """
+    Return True if any custom validators are configured for the given model.
+    """
+    return bool(get_config_value_ci(get_config().CUSTOM_VALIDATORS, model._meta.label_lower, default=[]))
 
 
 def run_validators(instance, validators):

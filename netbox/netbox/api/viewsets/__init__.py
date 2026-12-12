@@ -17,6 +17,7 @@ from rest_framework.viewsets import GenericViewSet
 from netbox.api.fields import RelatedObjectCountField
 from netbox.api.serializers.features import ChangeLogMessageSerializer
 from utilities.api import get_annotations_for_serializer, get_fields_for_serializer, get_prefetches_for_serializer
+from utilities.counters import buffer_counter_updates
 from utilities.error_handlers import get_viewable_protected_objects
 from utilities.exceptions import AbortRequest, PreconditionFailed
 from utilities.query import reapply_model_ordering
@@ -357,9 +358,14 @@ class NetBoxModelViewSet(
 
         # Enforce object-level permissions on save()
         using = router.db_for_write(model)
-        with transaction.atomic(using=using), mixins.discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            mixins.discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             instance = serializer.save()
-            self._validate_objects(instance)
+            if not self._defer_object_validation:
+                self._validate_objects(instance)
 
     # Updates
 
@@ -400,7 +406,11 @@ class NetBoxModelViewSet(
 
         # Enforce object-level permissions on save()
         using = router.db_for_write(model)
-        with transaction.atomic(using=using), mixins.discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            mixins.discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             # Check the If-Match ETag under a row-level lock to close the TOCTOU window between any
             # earlier check and the actual write. An object retrieved only once its row had been
             # locked is already current; otherwise, lock its row and re-fetch it.
@@ -411,7 +421,8 @@ class NetBoxModelViewSet(
                     current = get_object_or_404(model._default_manager.select_for_update(), pk=serializer.instance.pk)
                 self._validate_etag(self.request, current)
             instance = serializer.save()
-            self._validate_objects(instance)
+            if not self._defer_object_validation:
+                self._validate_objects(instance)
 
     # Deletes
 
@@ -436,7 +447,11 @@ class NetBoxModelViewSet(
         logger.info(f"Deleting {model._meta.verbose_name} {instance} (PK: {instance.pk})")
 
         using = router.db_for_write(model)
-        with transaction.atomic(using=using), mixins.discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            mixins.discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             # Re-check the If-Match ETag under a row-level lock to close the TOCTOU window
             # between the initial check in destroy() and the actual delete.
             if self._get_if_match(self.request):
