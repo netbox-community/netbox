@@ -14,18 +14,18 @@ Under the Azure Active Directory dashboard, navigate to **Add > App registration
 
 ![Add an app registration](../../media/authentication/azure_ad_add_app_registration.png)
 
-Enter a name for the registration (e.g. "NetBox") and ensure that the "single tenant" option is selected.
+Enter a name for the registration (e.g. "NetBox") and select the supported account types. To allow only accounts in your own organization, select the "single tenant" option. This guide uses the single-tenant option.
 
-Under "Redirect URI", select "Web" for the platform and enter the path to your NetBox installation, ending with `/oauth/complete/azuread-oauth2/`. Note that this URI **must** begin with `https://` unless you are referencing localhost (for development purposes).
+Under "Redirect URI", select "Web" for the platform and enter the path to your NetBox installation, ending with `/oauth/complete/azuread-tenant-oauth2/`. Note that this URI **must** begin with `https://` unless you are referencing localhost (for development purposes).
 
 ![App registration parameters](../../media/authentication/azure_ad_app_registration.png)
 
-Once finished, make note of the application (client) ID; this will be used when configuring NetBox.
+Once finished, make note of the application (client) ID and the directory (tenant) ID; these will be used when configuring NetBox.
 
 ![Completed app registration](../../media/authentication/azure_ad_app_registration_created.png)
 
 !!! tip "Multitenant authentication"
-    NetBox also supports multitenant authentication via Azure AD; however, it requires a different backend and an additional configuration parameter. Please see the [`python-social-auth` documentation](https://python-social-auth.readthedocs.io/en/latest/backends/azuread.html#tenant-support) for details concerning multitenant authentication.
+    To allow accounts from any Entra ID organization, select a "multitenant" option instead, and end the redirect URI with `/oauth/complete/azuread-oauth2/`. Then configure the `AzureADOAuth2` backend in NetBox, as shown [below](#1-enter-configuration-parameters). This backend signs users in through Entra ID's `common` endpoint, so it isn't limited to one tenant. See the [`python-social-auth` documentation](https://python-social-auth.readthedocs.io/en/latest/backends/azuread.html) for details.
 
 ### 3. Create a secret
 
@@ -48,10 +48,22 @@ Once finished, make note of the secret value (not the secret ID); this will be u
 Enter the following configuration parameters in `configuration.py`, substituting your own values:
 
 ```python
+REMOTE_AUTH_BACKEND = 'social_core.backends.azuread_tenant.AzureADTenantOAuth2'
+SOCIAL_AUTH_AZUREAD_TENANT_OAUTH2_KEY = '{APPLICATION_ID}'
+SOCIAL_AUTH_AZUREAD_TENANT_OAUTH2_SECRET = '{SECRET_VALUE}'
+SOCIAL_AUTH_AZUREAD_TENANT_OAUTH2_TENANT_ID = '{TENANT_ID}'
+```
+
+For a multitenant app registration, use the `AzureADOAuth2` backend instead. It takes no tenant ID:
+
+```python
 REMOTE_AUTH_BACKEND = 'social_core.backends.azuread.AzureADOAuth2'
 SOCIAL_AUTH_AZUREAD_OAUTH2_KEY = '{APPLICATION_ID}'
 SOCIAL_AUTH_AZUREAD_OAUTH2_SECRET = '{SECRET_VALUE}'
 ```
+
+!!! warning "Switching an existing installation"
+    If NetBox already signs users in with the `AzureADOAuth2` backend, switching to `AzureADTenantOAuth2` changes both the provider name and the claim that identifies each user (`sub` instead of `upn`). NetBox can't match existing users to their accounts, so each user gets a new account on their next login, without the groups and permissions of the old one. Reassign those to the new accounts after the switch, and then delete the old accounts.
 
 ### 2. Restart NetBox
 
@@ -85,4 +97,4 @@ If Azure complains that the requested URI starts with `http://` (not HTTPS), it'
 
 ### Not Logged in After Authenticating
 
-If you are redirected to the NetBox UI after authenticating successfully, but are _not_ logged in, double-check the configured backend and app registration. The instructions in this guide pertain only to the `azuread.AzureADOAuth2` backend using a single-tenant app registration.
+If you are redirected to the NetBox UI after authenticating successfully, but are _not_ logged in, double-check the configured backend and app registration. A single-tenant app registration requires the `azuread_tenant.AzureADTenantOAuth2` backend with `TENANT_ID` set to the directory (tenant) ID. A multitenant registration requires the `azuread.AzureADOAuth2` backend. The redirect URI must end with the name of the backend in use (`azuread-tenant-oauth2` or `azuread-oauth2`).
