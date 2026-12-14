@@ -4813,6 +4813,52 @@ class InventoryItemTemplateTestCase(TestCase):
         self.assertEqual(cm.exception.error_dict['device_type'][0].code, 'null')
         self.assertNotIn(NON_FIELD_ERRORS, cm.exception.error_dict)
 
+    @tag('regression')  # Ref: #23896
+    def test_parent_must_belong_to_device_type(self):
+        """
+        A parent template on another device type would make creating any device of this type fail.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        other_device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model='Device Type 2', slug='device-type-2'
+        )
+        own_parent = InventoryItemTemplate.objects.create(device_type=device_type, name='Chassis')
+        InventoryItemTemplate(device_type=device_type, name='Optic', parent=own_parent).full_clean()
+
+        foreign_parent = InventoryItemTemplate.objects.create(device_type=other_device_type, name='Chassis')
+        template = InventoryItemTemplate(device_type=device_type, name='Optic', parent=foreign_parent)
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(
+            cm.exception.message_dict['parent'],
+            ['The parent of inventory item template Optic (Chassis) must belong to the same device type.']
+        )
+
+        # Without a device type, report only the missing field, not a mismatch
+        template = InventoryItemTemplate(name='Optic', parent=foreign_parent)
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(cm.exception.error_dict['device_type'][0].code, 'null')
+        self.assertNotIn('parent', cm.exception.error_dict)
+
+        # A foreign component is reported along with a foreign parent
+        interface = InterfaceTemplate.objects.create(
+            device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        template = InventoryItemTemplate(
+            device_type=device_type, name='Optic', parent=foreign_parent, component=interface
+        )
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(set(cm.exception.message_dict), {'parent', NON_FIELD_ERRORS})
+
+        # A parent that doesn't exist is reported as an invalid choice
+        template = InventoryItemTemplate(device_type=device_type, name='Optic', parent_id=foreign_parent.pk + 1000)
+        with self.assertRaises(ValidationError) as cm:
+            template.full_clean()
+        self.assertEqual(cm.exception.error_dict['parent'][0].code, 'invalid')
+
 
 class InventoryItemTemplateCycleTestCase(TestCase):
     """InventoryItemTemplate must likewise reject self/descendant as parent."""
