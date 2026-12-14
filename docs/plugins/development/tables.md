@@ -38,11 +38,11 @@ class MyModelTable(NetBoxTable):
 
 In addition to the base NetBoxTable class, the following table classes are also available for subclasses of standard base models.
 
-| Model Class           | Table Class                              |
-|-----------------------|------------------------------------------|
-| `PrimaryModel`        | `netbox.tables.PrimaryModelTable`        |
-| `OrganizationalModel` | `netbox.tables.OrganizationalModelTable` |
-| `NestedGroupModel`    | `netbox.tables.NestedGroupModelTable`    |
+| Model Class             | Table Class                              |
+|-------------------------|------------------------------------------|
+| `PrimaryModel`          | `netbox.tables.PrimaryModelTable`        |
+| `OrganizationalModel`   | `netbox.tables.OrganizationalModelTable` |
+| `NestedLtreeGroupModel` | `netbox.tables.NestedGroupModelTable`    |
 
 ### Table Configuration
 

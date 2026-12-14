@@ -1,3 +1,4 @@
+import warnings
 from copy import copy
 
 import strawberry
@@ -155,6 +156,7 @@ class LtreeNodeMixin:
         return str(path).count('.')
 
 
+# TODO: Remove in NetBox v5.0
 class NestedGroupObjectType(
     ChangelogMixin,
     CustomFieldsMixin,
@@ -168,7 +170,14 @@ class NestedGroupObjectType(
     plugin compatibility. MPTT exposes `level` as a real column, so no annotation
     mixin is needed. New code should use NestedLtreeGroupObjectType.
     """
-    pass
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        warnings.warn(
+            f"NestedGroupObjectType is deprecated and will be removed in NetBox v5.0. Change {cls.__module__}."
+            f"{cls.__qualname__} to inherit from NestedLtreeGroupObjectType instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
 
 
 class NestedLtreeGroupObjectType(

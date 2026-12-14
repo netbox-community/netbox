@@ -546,7 +546,7 @@ INSTALLED_APPS = [
     'django_tables2',
     'django_prometheus',
     'strawberry_django',
-    'mptt',
+    'mptt',  # TODO: Remove in NetBox v5.0
     'rest_framework',
     'social_django',
     'sorl.thumbnail',

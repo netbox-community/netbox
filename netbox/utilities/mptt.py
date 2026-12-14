@@ -1,3 +1,4 @@
+# TODO: Remove this module in NetBox v5.0 along with NestedGroupModel
 from django.db.models import Manager
 from mptt.managers import TreeManager as TreeManager_
 from mptt.querysets import TreeQuerySet as TreeQuerySet_

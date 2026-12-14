@@ -22,12 +22,12 @@ Decide on:
 |---|-------------------------------------------------------------------------------------|
 | `PrimaryModel` | Real infrastructure objects with description, comments, and owner. Most new models. |
 | `OrganizationalModel` | Purely organizational/grouping objects (roles, types, categories).                  |
-| `NestedGroupModel` | Hierarchical tree objects (regions, locations). Uses MPTT.                          |
+| `NestedLtreeGroupModel` | Hierarchical tree objects (regions, locations). Uses PostgreSQL ltree; the migration must add `InstallLtreeTriggers`. |
 | `ChangeLoggedModel` | Lightweight ancillary objects; no custom fields, tags, etc.                         |
 | `AdminModel` | Administrative resources (no change-logging in the user-facing changelog).          |
 | `NetBoxModel` | Direct subclass of the feature set — use only when no other class fits.             |
 
-All of these live in `netbox/netbox/models/__init__.py`. The remainder of this skill assumes `PrimaryModel`; substitute the matching `Organizational…` / `NestedGroup…` / `ChangeLogged…` base classes (filterset, form, table, serializer, GraphQL) where appropriate.
+All of these live in `netbox/netbox/models/__init__.py`. The remainder of this skill assumes `PrimaryModel`; substitute the matching `Organizational…` / `NestedGroup…` / `ChangeLogged…` base classes (filterset, form, table, serializer, GraphQL) where appropriate. For `NestedLtreeGroupModel`, the GraphQL type base is `NestedLtreeGroupObjectType`.
 
 ## 1. Define the Model
 

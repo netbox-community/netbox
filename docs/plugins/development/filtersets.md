@@ -33,11 +33,11 @@ class MyFilterSet(NetBoxModelFilterSet):
 
 In addition to the base NetBoxModelFilterSet class, the following filterset classes are also available for subclasses of standard base models.
 
-| Model Class           | FilterSet Class                                  |
-|-----------------------|--------------------------------------------------|
-| `PrimaryModel`        | `netbox.filtersets.PrimaryModelFilterSet`        |
-| `OrganizationalModel` | `netbox.filtersets.OrganizationalModelFilterSet` |
-| `NestedGroupModel`    | `netbox.filtersets.NestedGroupModelFilterSet`    |
+| Model Class             | FilterSet Class                                  |
+|-------------------------|--------------------------------------------------|
+| `PrimaryModel`          | `netbox.filtersets.PrimaryModelFilterSet`        |
+| `OrganizationalModel`   | `netbox.filtersets.OrganizationalModelFilterSet` |
+| `NestedLtreeGroupModel` | `netbox.filtersets.NestedGroupModelFilterSet`    |
 
 ### Declaring Filter Sets
 

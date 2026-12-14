@@ -780,6 +780,37 @@ class MPTTChangeLogExclusionTests(TestCase):
         self.assertIn('level', excluded)
 
 
+# TODO: Remove in NetBox v5.0 alongside MPTT support.
+class MPTTDeprecationTests(SimpleTestCase):
+    """
+    The MPTT-backed plugin APIs emit a DeprecationWarning when used.
+    """
+
+    def test_nested_group_model_subclass(self):
+        from netbox.models import NestedGroupModel
+
+        with self.assertWarnsRegex(DeprecationWarning, r'NestedGroupModel is deprecated') as cm:
+            class _Group(NestedGroupModel):
+                class Meta:
+                    abstract = True
+                    app_label = 'tests'
+        self.assertEqual(cm.filename, __file__)
+
+    def test_nested_group_object_type_subclass(self):
+        from netbox.graphql.types import NestedGroupObjectType
+
+        with self.assertWarnsRegex(DeprecationWarning, r'NestedGroupObjectType is deprecated'):
+            class _GroupType(NestedGroupObjectType):
+                pass
+
+    def test_mptt_column(self):
+        from netbox.tables.columns import MPTTColumn, TreeColumn
+
+        with self.assertWarnsRegex(DeprecationWarning, r'MPTTColumn is deprecated'):
+            column = MPTTColumn()
+        self.assertIsInstance(column, TreeColumn)
+
+
 class AddRelatedCountResilienceTests(TestCase):
     """
     add_related_count() must not raise FieldDoesNotExist at queryset-build
