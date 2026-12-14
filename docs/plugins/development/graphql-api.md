@@ -158,10 +158,10 @@ NetBox provides a base filter class for use by plugins which employ subclasseses
 
 Additionally, the following filter classes are available for subclasses of standard base models.
 
-| Model Class           | FilterSet Class                                    |
-|-----------------------|----------------------------------------------------|
-| `PrimaryModel`        | `netbox.graphql.filters.PrimaryModelFilter`        |
-| `OrganizationalModel` | `netbox.graphql.filters.OrganizationalModelFilter` |
-| `NestedGroupModel`    | `netbox.graphql.filters.NestedGroupModelFilter`    |
+| Model Class             | FilterSet Class                                    |
+|-------------------------|----------------------------------------------------|
+| `PrimaryModel`          | `netbox.graphql.filters.PrimaryModelFilter`        |
+| `OrganizationalModel`   | `netbox.graphql.filters.OrganizationalModelFilter` |
+| `NestedLtreeGroupModel` | `netbox.graphql.filters.NestedGroupModelFilter`    |
 
 Every model filter should inherit one of these classes (or `netbox.graphql.filters.BaseModelFilter`). When a filter is nested under a relation, it matches only related objects which the user may view. A filter which does not inherit `BaseModelFilter` lacks this restriction, so NetBox issues a warning for it at startup.

@@ -31,11 +31,11 @@ When a serializer is used with `nested=True`, it resolves its input to an existi
 
 In addition to the base NetBoxModelSerializer class, the following serializer classes are also available for subclasses of standard base models.
 
-| Model Class           | Serializer Class                                       |
-|-----------------------|--------------------------------------------------------|
-| `PrimaryModel`        | `netbox.api.serializers.PrimaryModelSerializer`        |
-| `OrganizationalModel` | `netbox.api.serializers.OrganizationalModelSerializer` |
-| `NestedGroupModel`    | `netbox.api.serializers.NestedGroupModelSerializer`    |
+| Model Class             | Serializer Class                                       |
+|-------------------------|--------------------------------------------------------|
+| `PrimaryModel`          | `netbox.api.serializers.PrimaryModelSerializer`        |
+| `OrganizationalModel`   | `netbox.api.serializers.OrganizationalModelSerializer` |
+| `NestedLtreeGroupModel` | `netbox.api.serializers.NestedGroupModelSerializer`    |
 
 #### Example
 

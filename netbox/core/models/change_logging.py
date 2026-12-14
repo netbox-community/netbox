@@ -176,6 +176,7 @@ class ObjectChange(models.Model):
 
         # Exclude MPTT bookkeeping columns for the deprecated MPTT-backed
         # NestedGroupModel still shipped for plugin compatibility.
+        # TODO: Remove in NetBox v5.0
         from mptt.models import MPTTModel
         if issubclass(model, MPTTModel):
             attrs.update({'lft', 'rght', 'tree_id', 'level'})

@@ -1,3 +1,4 @@
+import warnings
 import zoneinfo
 from dataclasses import dataclass
 from datetime import datetime
@@ -842,9 +843,18 @@ class TreeColumn(tables.TemplateColumn):
         return value
 
 
-# Deprecated alias for plugin compatibility; use TreeColumn going forward.
-# TODO: Remove this in NetBox v5.0
-MPTTColumn = TreeColumn
+# TODO: Remove in NetBox v5.0
+class MPTTColumn(TreeColumn):
+    """
+    Deprecated alias for TreeColumn, retained for plugin compatibility.
+    """
+    def __init__(self, *args, **kwargs):
+        warnings.warn(
+            "MPTTColumn is deprecated and will be removed in NetBox v5.0. Use TreeColumn instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
 
 
 class UtilizationColumn(tables.TemplateColumn):

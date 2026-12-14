@@ -1,3 +1,8 @@
+import os
+import warnings
+
+import django
+import mptt
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.core.exceptions import ObjectDoesNotExist
@@ -195,12 +200,13 @@ class NestedGroupModelMixin(OwnerMixin, NetBoxModel):
         return self.name
 
 
+# TODO: Remove in NetBox v5.0
 class NestedGroupModel(NestedGroupModelMixin, MPTTModel):
     """
     Deprecated MPTT-backed nested group base, retained for backwards compatibility with plugins.
 
     New code (in NetBox core and in plugins) should use `NestedLtreeGroupModel` instead. This
-    class will be removed in a future release once the deprecation period has elapsed.
+    class will be removed in NetBox v5.0.
     """
     parent = TreeForeignKey(
         to='self',
@@ -218,6 +224,19 @@ class NestedGroupModel(NestedGroupModelMixin, MPTTModel):
 
     class MPTTMeta:
         order_insertion_by = ('name',)
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        warnings.warn(
+            f"NestedGroupModel is deprecated and will be removed in NetBox v5.0. Change {cls.__module__}."
+            f"{cls.__qualname__} to inherit from NestedLtreeGroupModel instead.",
+            DeprecationWarning,
+            # Attribute the warning to the subclass's module rather than the model metaclasses
+            skip_file_prefixes=(
+                os.path.dirname(django.__file__) + os.sep,
+                os.path.dirname(mptt.__file__) + os.sep,
+            ),
+        )
 
     def clean(self):
         super().clean()

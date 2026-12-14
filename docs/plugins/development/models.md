@@ -94,9 +94,11 @@ OrganizationalModel is used by object types whose function is primarily the orga
 | `owner`       | No       | No     | The object's owner                          |
 | `description` | No       | No     | A human-friendly description for the object |
 
-#### NestedGroupModel
+#### NestedLtreeGroupModel
 
-NestedGroupModel is used for objects which arrange into a recursive hierarchy (like regions and locations) via its self-referential `parent` foreign key.
+NestedLtreeGroupModel is used for objects which arrange into a recursive hierarchy (like regions and locations) via its self-referential `parent` foreign key. Each object's position in the hierarchy is stored in a PostgreSQL [`ltree`](https://www.postgresql.org/docs/current/ltree.html) column, which is maintained by database triggers.
+
+!!! info "This model class was added in NetBox v4.7."
 
 | Field         | Required | Unique | Description                                                     |
 |---------------|----------|--------|-----------------------------------------------------------------|
@@ -106,6 +108,73 @@ NestedGroupModel is used for objects which arrange into a recursive hierarchy (l
 | `owner`       | No       | No     | The object's owner                                              |
 | `description` | No       | No     | A human-friendly description for the object                     |
 | `comments`    | No       | No     | General comments                                                |
+
+The `makemigrations` command does not create the database triggers. Add an `InstallLtreeTriggers` operation to the migration which creates the model:
+
+```python
+from django.contrib.postgres.operations import CreateExtension
+from django.db import migrations
+from utilities.ltree import InstallLtreeTriggers
+
+class Migration(migrations.Migration):
+    ...
+    operations = [
+        CreateExtension('ltree'),
+        migrations.CreateModel(
+            name='MyModel',
+            ...
+        ),
+        InstallLtreeTriggers('my_plugin_mymodel', name_column='name'),
+    ]
+```
+
+The `NestedGroupModel*` form, filterset, table, and serializer base classes listed elsewhere in this documentation support both NestedLtreeGroupModel and the deprecated NestedGroupModel. For the GraphQL object type, use `NestedLtreeGroupObjectType`.
+
+#### NestedGroupModel
+
+!!! warning "Deprecation Warning"
+    NestedGroupModel is backed by the [django-mptt](https://github.com/django-mptt/django-mptt) library. Support for django-mptt is deprecated, and both it and this class will be removed in NetBox v5.0. Use NestedLtreeGroupModel instead.
+
+NestedGroupModel provides the same fields as NestedLtreeGroupModel, but stores the hierarchy using modified preorder tree traversal (MPTT).
+
+To convert an existing model, change it to inherit from NestedLtreeGroupModel and run `makemigrations`. Then edit the generated migration so that it adds the `path` column as nullable, installs the triggers, and populates `path` and `sort_path` for existing objects. Finally, it checks that every object was reached before making `path` non-nullable:
+
+```python
+from django.db import migrations
+
+import netbox.models.ltree
+from utilities.ltree import InstallLtreeTriggers
+from utilities.mptt_to_ltree import assert_paths_populated_sql, populate_paths_sql
+
+class Migration(migrations.Migration):
+    ...
+    operations = [
+        # Generated operations, with the AddField for path changed to null=True
+        ...
+        migrations.AddField(
+            model_name='mymodel',
+            name='path',
+            field=netbox.models.ltree.LtreeField(blank=True, editable=False, null=True),
+        ),
+        ...
+        InstallLtreeTriggers('my_plugin_mymodel', name_column='name'),
+        migrations.RunSQL(
+            populate_paths_sql('my_plugin_mymodel', sort_path=True),
+            reverse_sql=migrations.RunSQL.noop,
+        ),
+        migrations.RunSQL(
+            assert_paths_populated_sql('my_plugin_mymodel'),
+            reverse_sql=migrations.RunSQL.noop,
+        ),
+        migrations.AlterField(
+            model_name='mymodel',
+            name='path',
+            field=netbox.models.ltree.LtreeField(blank=True, default='', editable=False),
+        ),
+    ]
+```
+
+NestedLtreeGroupModel implements only part of django-mptt's API: `get_ancestors()`, `get_descendants()`, `get_children()`, `get_level()`, and the manager's `add_related_count()`. Other MPTT methods, such as `get_root()`, `get_family()`, `is_leaf_node()`, `move_to()`, `insert_at()`, and the manager's `rebuild()`, are not available. `level` is a Python property rather than a database column, so it cannot be used in `filter()` or `order_by()`. Check the plugin for any of these before converting.
 
 ## Database Migrations
 
