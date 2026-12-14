@@ -4781,12 +4781,23 @@ class InventoryItemTestCase(TestCase):
             cm.exception.message_dict['parent'], ['Parent inventory item does not belong to the same device.']
         )
 
-        # Without a device, report only the missing field, not a mismatch
-        item = InventoryItem(name='Optic', parent=foreign_parent)
+        # A foreign component is reported along with a foreign parent
+        foreign_interface = Interface.objects.create(
+            device=self.other_device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        item = InventoryItem(device=self.device, name='Optic', parent=foreign_parent, component=foreign_interface)
         with self.assertRaises(ValidationError) as cm:
             item.full_clean()
-        self.assertEqual(cm.exception.error_dict['device'][0].code, 'null')
-        self.assertNotIn('parent', cm.exception.error_dict)
+        self.assertEqual(set(cm.exception.message_dict), {'parent', 'device'})
+
+        # Without a device, report only the missing field, not a mismatch
+        for kwargs in ({'parent': foreign_parent}, {'component': foreign_interface}):
+            with self.subTest(field=next(iter(kwargs))):
+                item = InventoryItem(name='Optic', **kwargs)
+                with self.assertRaises(ValidationError) as cm:
+                    item.full_clean()
+                self.assertEqual(set(cm.exception.error_dict), {'device'})
+                self.assertEqual(cm.exception.error_dict['device'][0].code, 'null')
 
         # A parent that doesn't exist is reported as an invalid choice
         item = InventoryItem(device=self.device, name='Optic', parent_id=foreign_parent.pk + 1000)
