@@ -632,6 +632,10 @@ STATICFILES_DIRS = (
     # the pre-rendered site); collectstatic tolerates that.
     ('docs', _PATHS.static_docs_root),  # Prefix with /docs
 )
+STATICFILES_FINDERS = (
+    'django.contrib.staticfiles.finders.FileSystemFinder',
+    'netbox.staticfiles.AppDirectoriesFinder',
+)
 
 # Media URL
 MEDIA_URL = f'/{BASE_PATH}media/'
