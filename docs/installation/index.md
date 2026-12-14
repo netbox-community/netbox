@@ -37,6 +37,9 @@ The following sections detail how to set up a new instance of NetBox:
 !!! warning "PostgreSQL 15 is deprecated"
     Support for PostgreSQL 15 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require PostgreSQL 16 or later. New deployments should use PostgreSQL 16 or later.
 
+!!! warning "Redis versions older than 7.2 are deprecated"
+    Support for Redis versions older than 7.2 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require Redis 7.2 or later. New deployments should use Redis 7.2 or later.
+
 Below is a simplified overview of the NetBox application stack for reference:
 
 ```mermaid

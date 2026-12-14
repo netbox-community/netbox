@@ -44,6 +44,9 @@ NetBox requires the following dependencies:
 !!! warning "PostgreSQL 15 is deprecated"
     Support for PostgreSQL 15 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require PostgreSQL 16 or later. Installations running PostgreSQL 15 must upgrade to PostgreSQL 16 or later before upgrading to NetBox v5.0.
 
+!!! warning "Redis versions older than 7.2 are deprecated"
+    Support for Redis versions older than 7.2 is deprecated as of NetBox v4.8 and will be removed in NetBox v5.0, which will require Redis 7.2 or later. Installations running an older version of Redis must upgrade to Redis 7.2 or later before upgrading to NetBox v5.0.
+
 ### Version History
 
 | NetBox Version | Python min | Python max | PostgreSQL min | Redis min |                                       Documentation                                       |

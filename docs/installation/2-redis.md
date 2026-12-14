@@ -8,7 +8,10 @@
 sudo apt install -y redis-server
 ```
 
-Before continuing, verify that your installed version of Redis is at least v6.0:
+Before continuing, verify that your installed version of Redis is at least v7.2:
+
+!!! warning "Redis versions older than 7.2 are deprecated"
+    Support for Redis versions older than 7.2 is deprecated and will be removed in NetBox v5.0.
 
 ```no-highlight
 redis-server -v

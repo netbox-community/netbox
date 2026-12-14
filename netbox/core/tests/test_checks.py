@@ -8,6 +8,7 @@ from core.checks import (
     POSTGRESQL_NEXT_MIN_VERSION,
     POSTGRESQL_VERSION_MULTIPLIER,
     check_postgresql_version,
+    check_redis_version,
 )
 
 # `SHOW server_version_num` results representing the oldest supported and newest unsupported releases
@@ -191,3 +192,45 @@ class PostgreSQLVersionCheckTestCase(TestCase):
         with self.mock_connections(default=connection):
             self.assertEqual(check_postgresql_version(None, databases=['default']), [])
         connection.cursor.assert_not_called()
+
+
+class RedisVersionCheckTestCase(TestCase):
+    """
+    Test the system check which enforces NetBox's minimum Redis version.
+    """
+    @staticmethod
+    def check_version(version):
+        """
+        Run the check against a mock Redis server reporting the given version string.
+        """
+        with patch('core.checks.cache') as cache:
+            cache.client.get_client.return_value.info.return_value = {'redis_version': version}
+            return check_redis_version(None)
+
+    def test_supported_version(self):
+        """
+        Nothing is reported for the minimum version which NetBox v5.0 will require or later.
+        """
+        for version in ('7.2.0', '7.4.2', '8.0.0'):
+            with self.subTest(version=version):
+                self.assertEqual(self.check_version(version), [])
+
+    def test_deprecated_version(self):
+        """
+        A warning (but no error) is reported for a supported release which NetBox v5.0 will not support.
+        """
+        for version in ('6.0.0', '6.2.14', '7.0.15'):
+            with self.subTest(version=version):
+                errors = self.check_version(version)
+                self.assertEqual(len(errors), 1)
+                self.assertEqual(errors[0].id, 'netbox.W002')
+                self.assertIn(f'Support for Redis {version} is deprecated', errors[0].msg)
+
+    def test_unsupported_version(self):
+        """
+        An error is reported for any release preceding the minimum supported version.
+        """
+        errors = self.check_version('5.0.14')
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].id, 'netbox.E002')
+        self.assertIn('Redis 5.0.14 is not supported', errors[0].msg)

@@ -153,7 +153,7 @@ def check_postgresql_version(app_configs, databases=None, **kwargs):
 @register(Tags.caches)
 def check_redis_version(app_configs, **kwargs):
     """
-    Report an error if the Redis version is less than 6.0.
+    Report an error if the Redis version is less than 6.0, or a warning if it is less than 7.2.
     """
     errors = []
     try:
@@ -166,6 +166,15 @@ def check_redis_version(app_configs, **kwargs):
                     f'or later.',
                     hint='Please upgrade to Redis 6.0 or later.',
                     id='netbox.E002',
+                )
+            )
+        elif redis_version < (7, 2):
+            errors.append(
+                Warning(
+                    f'Support for Redis {".".join(str(x) for x in redis_version)} is deprecated and will be '
+                    f'removed in NetBox v5.0.',
+                    hint='Please upgrade to Redis 7.2 or later.',
+                    id='netbox.W002',
                 )
             )
     except Exception:
