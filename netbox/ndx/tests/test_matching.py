@@ -1,0 +1,721 @@
+from datetime import date
+from io import StringIO
+from unittest.mock import MagicMock, patch
+
+from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from dcim.models import DeviceType, InterfaceTemplate, Manufacturer, ModuleType, ModuleTypeProfile, RackType
+from ndx.catalog import annotate_matches, get_rename
+from ndx.choices import FieldChoices, ImportRecordMatchChoices
+from ndx.importers import get_importer, import_entries
+from ndx.importers.dcim import DeviceTypeImporter
+from ndx.importers.utils import form_changes
+from ndx.matching import KEEP_NAME_PIN, FieldState, get_catalog_name, get_field_states
+from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
+from utilities.exceptions import AbortRequest
+from utilities.testing import TestCase
+
+from .utils import (
+    create_import_record,
+    mock_enrichment,
+    mock_entry,
+    mock_error_response,
+    mock_manifest_response,
+    mock_pdu_entry,
+    mock_search_response,
+)
+
+
+def device_type_entry(**kwargs):
+    """
+    Return a device type entry with a single interface template.
+    """
+    kwargs.setdefault('dtl', {
+        'u_height': 1.0,
+        'airflow': 'front-to-rear',
+        'weight': 6.5,
+        'weight_unit': 'kg',
+        'comments': 'From NDX',
+        'interfaces': [{'name': 'GigabitEthernet1/0/1', 'type': '1000base-t'}],
+    })
+    return mock_entry(**kwargs)
+
+
+def module_type_entry(**pluggable):
+    """
+    Return a transceiver module type entry.
+    """
+    enrichment = mock_enrichment()
+    enrichment['extensions']['pluggable'] = {'form_factor': 'QSFP28', 'reach_m': 10000, **pluggable}
+    return mock_entry(slug='qsfp-100g-lr4', model='QSFP-100G-LR4', entry_type='module-type', enrichment=enrichment)
+
+
+def get_client(*entries):
+    entries = {f"{entry['vendor_slug']}/{entry['slug']}": entry for entry in entries}
+    client = MagicMock()
+    client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
+    client.get_entry.side_effect = lambda vendor_slug, slug: entries[f'{vendor_slug}/{slug}']
+    client.get_image.return_value = None
+    client.search.return_value = mock_search_response()
+    return client
+
+
+class ImportTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
+
+    def setUp(self):
+        super().setUp()
+        self.user.is_superuser = True
+        self.user.save()
+
+    def run_import(self, entry, client=None, **kwargs):
+        client = client or get_client(entry)
+        ndx_id = f"{entry['vendor_slug']}/{entry['slug']}"
+        return import_entries([ndx_id], self.user, client=client, **kwargs)[0]
+
+
+class MatchingTestCase(ImportTestCase):
+
+    def assertMatched(self, entry, obj, method):
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertFalse(result.created)
+        self.assertEqual(result.object, obj)
+        self.assertEqual(result.match_method, method)
+        record = ImportRecord.objects.get(ndx_id=f"{entry['vendor_slug']}/{entry['slug']}")
+        self.assertEqual(record.object, obj)
+        self.assertEqual(record.match_method, method)
+        return result
+
+    def test_no_match(self):
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.created)
+        self.assertEqual(result.match_method, ImportRecordMatchChoices.MATCH_CREATED)
+        self.assertEqual(ImportRecord.objects.get().match_method, ImportRecordMatchChoices.MATCH_CREATED)
+
+    def test_exact(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_EXACT)
+        # The object's model name and slug are retained
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.slug, 'c9300')
+
+    def test_normalized_name(self):
+        for i, model in enumerate(('catalyst  9300', 'Catalyst 9300 ', 'Catalyst 9300')):
+            with self.subTest(model=model):
+                DeviceType.objects.all().delete()
+                device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model=model, slug=f'dt{i}')
+                self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_NAME)
+                self.assertEqual(DeviceType.objects.count(), 1)
+
+    def test_part_number(self):
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Switch', slug='switch', part_number=' c9300-24t '
+        )
+        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_PART_NUMBER)
+
+    def test_model_is_part_number(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='C9300-24T', slug='switch')
+        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_MODEL_IS_PART_NUMBER)
+
+    def test_slug(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Switch', slug='catalyst-9300')
+        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_SLUG)
+
+    def test_module_type_part_number(self):
+        module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='Module', part_number='C9300-24T')
+        entry = device_type_entry(slug='nm-8x', entry_type='module-type', dtl={})
+        self.assertMatched(entry, module_type, ImportRecordMatchChoices.MATCH_PART_NUMBER)
+
+    def test_rack_type_slug(self):
+        rack_type = RackType.objects.create(
+            manufacturer=self.manufacturer, model='Rack', slug='rack-42u', form_factor='4-post-cabinet', width=19
+        )
+        entry = device_type_entry(slug='rack-42u', model='Rack 42U', entry_type='rack-type', dtl={})
+        self.assertMatched(entry, rack_type, ImportRecordMatchChoices.MATCH_SLUG)
+
+    def test_ambiguous(self):
+        for i in range(2):
+            DeviceType.objects.create(
+                manufacturer=self.manufacturer, model=f'Switch {i}', slug=f'switch-{i}', part_number='C9300-24T'
+            )
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.skipped)
+        self.assertEqual(len(result.candidates), 2)
+        self.assertFalse(ImportRecord.objects.exists())
+        self.assertEqual(DeviceType.objects.count(), 2)
+
+    def test_tracked_by_other_entry(self):
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Switch', slug='switch', part_number='C9300-24T'
+        )
+        create_import_record(device_type, 'cisco/other')
+        # The tracked object is not a candidate, so a new device type is created
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.created, result.message)
+        self.assertEqual(DeviceType.objects.count(), 2)
+
+    def test_tracked_by_other_entry_blocks_create(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        create_import_record(device_type, 'cisco/other')
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.skipped)
+        self.assertIn('cisco/other', result.message)
+        self.assertEqual(DeviceType.objects.count(), 1)
+
+    def test_tracked_object_renamed(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.model = 'Local name'
+        device_type.save()
+        result = self.run_import(device_type_entry())
+        self.assertFalse(result.created)
+        self.assertFalse(result.matched)
+        self.assertEqual(result.object, device_type)
+        self.assertEqual(ImportRecord.objects.get().match_method, ImportRecordMatchChoices.MATCH_CREATED)
+
+    def test_manufacturer_mapping(self):
+        manufacturer = Manufacturer.objects.create(name='Cisco Systems', slug='cisco-systems')
+        ManufacturerMapping.objects.create(name='cisco', manufacturer=manufacturer)
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Catalyst 9300', slug='c9300')
+        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_EXACT)
+
+        # A new object is created under the mapped manufacturer
+        result = self.run_import(device_type_entry(slug='catalyst-9500', model='Catalyst 9500'))
+        self.assertTrue(result.created)
+        self.assertEqual(result.object.manufacturer, manufacturer)
+
+    def test_manual_link(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Unrelated', slug='unrelated')
+        result = self.run_import(device_type_entry(), target=device_type)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.object, device_type)
+        self.assertEqual(result.match_method, ImportRecordMatchChoices.MATCH_MANUAL)
+
+    def test_manual_link_moves_record(self):
+        self.run_import(device_type_entry())
+        record = ImportRecord.objects.get()
+        record.pinned_fields = ['comments']
+        record.save()
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Other', slug='other')
+
+        result = self.run_import(device_type_entry(), target=device_type)
+        self.assertTrue(result.success, result.errors)
+        record.refresh_from_db()
+        self.assertEqual(record.object, device_type)
+        self.assertEqual(record.match_method, ImportRecordMatchChoices.MATCH_MANUAL)
+        # The pinned fields of the previously tracked object do not apply to the new one
+        self.assertEqual(record.pinned_fields, [])
+
+    def test_manual_link_to_tracked_object(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Other', slug='other')
+        create_import_record(device_type, 'cisco/other')
+        result = self.run_import(device_type_entry(), target=device_type)
+        self.assertTrue(result.skipped)
+        self.assertIn('cisco/other', result.message)
+
+    def test_alias(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
+        entry = device_type_entry(model_aliases=['Catalyst 9300 Old', 'Catalyst 9300'])
+        result = self.assertMatched(entry, device_type, ImportRecordMatchChoices.MATCH_EXACT)
+        self.assertTrue(result.matched)
+
+    def test_alias_collision(self):
+        DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
+        entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
+        client = get_client(entry)
+        client.search.return_value = mock_search_response([
+            {'vendor_slug': 'cisco', 'slug': 'catalyst-9300-old', 'model': 'Catalyst 9300 Old'},
+        ])
+        result = self.run_import(entry, client=client)
+        self.assertTrue(result.skipped)
+        self.assertIn('name of another catalog entry', result.message)
+
+        # A retired entry does not collide
+        client.search.return_value = mock_search_response([
+            {'vendor_slug': 'cisco', 'slug': 'catalyst-9300-old', 'model': 'Catalyst 9300 Old', 'retired': True},
+        ])
+        result = self.run_import(entry, client=client)
+        self.assertTrue(result.success, result.message)
+
+    def test_alias_unchecked(self):
+        DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
+        entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
+        client = get_client(entry)
+        client.search.return_value = mock_error_response(429)
+        result = self.run_import(entry, client=client)
+        self.assertTrue(result.skipped)
+        self.assertIn('could not be searched', result.message)
+
+    def test_required_permissions(self):
+        importer = get_importer('device-type')
+        perms = importer.get_required_permissions(device_type_entry(manufacturer='Juniper'), None)
+        self.assertIn('dcim.view_manufacturer', perms)
+        self.assertIn('dcim.add_manufacturer', perms)
+        # A mapped manufacturer exists
+        ManufacturerMapping.objects.create(name='Juniper', manufacturer=self.manufacturer)
+        perms = importer.get_required_permissions(device_type_entry(manufacturer='Juniper'), None)
+        self.assertNotIn('dcim.add_manufacturer', perms)
+
+    def test_hidden_candidates(self):
+        for i in range(2):
+            DeviceType.objects.create(
+                manufacturer=self.manufacturer, model=f'Switch {i}', slug=f'switch-{i}', part_number='C9300-24T'
+            )
+        self.user.is_superuser = False
+        self.user.save()
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.candidates, [])
+        self.assertNotIn('Switch', result.message)
+
+    def test_hidden_blocking_object(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        create_import_record(device_type, 'cisco/other')
+        self.user.is_superuser = False
+        self.user.save()
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.skipped)
+        self.assertNotIn('Catalyst 9300', result.message)
+        self.assertNotIn('cisco/other', result.message)
+
+        entries = [dict(device_type_entry(), import_record=None)]
+        annotate_matches(entries, self.user)
+        self.assertNotIn('Catalyst 9300', entries[0]['match'].blocked)
+
+    def test_catalog_matches(self):
+        DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        entries = [
+            dict(device_type_entry(slug=f'entry-{i}', model=f'Catalyst {i}'), import_record=None) for i in range(10)
+        ]
+        entries.append(dict(device_type_entry(), import_record=None))
+        with CaptureQueriesContext(connection) as queries:
+            annotate_matches(entries, self.user)
+        # Matching is not performed per entry
+        self.assertLess(len(queries), 10)
+        self.assertIsNone(entries[0]['match'].obj)
+        self.assertEqual(entries[-1]['match'].obj.model, 'Catalyst 9300')
+
+
+class FieldOwnershipTestCase(ImportTestCase):
+
+    def get_states(self, device_type):
+        record = ImportRecord.objects.get()
+        return {state.name: state for state in get_field_states(device_type, record)}
+
+    def test_catalog_values_recorded(self):
+        self.run_import(device_type_entry())
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.catalog_values['model'], 'Catalyst 9300')
+        self.assertEqual(record.catalog_values['airflow'], 'front-to-rear')
+        self.assertEqual(record.catalog_values['comments'], 'From NDX')
+        self.assertEqual(record.conflicts, [])
+
+    def test_unchanged_field_follows_catalog(self):
+        self.run_import(device_type_entry())
+        entry = device_type_entry()
+        entry['dtl']['comments'] = 'Updated'
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        self.assertEqual(DeviceType.objects.get().comments, 'Updated')
+
+    def test_local_change_kept(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.comments = 'Local'
+        device_type.save()
+
+        entry = device_type_entry()
+        entry['dtl']['comments'] = 'Updated'
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, ['comments'])
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'Local')
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.conflicts, ['comments'])
+        self.assertEqual(record.catalog_values['comments'], 'Updated')
+
+    def test_conflicts_updated_on_save(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.comments = 'Local'
+        device_type.save()
+        self.assertEqual(ImportRecord.objects.get().conflicts, ['comments'])
+
+        device_type.comments = 'From NDX'
+        device_type.save()
+        self.assertEqual(ImportRecord.objects.get().conflicts, [])
+
+    def test_choices(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.comments = 'Local'
+        device_type.airflow = 'rear-to-front'
+        device_type.save()
+
+        choices = {'comments': FieldChoices.CHOICE_CATALOG, 'airflow': FieldChoices.CHOICE_LOCAL}
+        result = self.run_import(device_type_entry(), choices=choices)
+        self.assertEqual(result.conflicts, [])
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'From NDX')
+        self.assertEqual(device_type.airflow, 'rear-to-front')
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.pinned_fields, ['airflow'])
+        self.assertEqual(self.get_states(device_type)['airflow'].status, FieldState.PINNED)
+
+    def test_pinned_field_not_updated(self):
+        self.run_import(device_type_entry())
+        ImportRecord.objects.update(pinned_fields=['comments'])
+        entry = device_type_entry()
+        entry['dtl']['comments'] = 'Updated'
+        self.run_import(entry)
+        self.assertEqual(DeviceType.objects.get().comments, 'From NDX')
+
+    def test_matched_object(self):
+        # Empty fields are populated, and fields with other values are kept
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300', comments='Local', airflow=''
+        )
+        result = self.run_import(device_type_entry())
+        self.assertIn('comments', result.conflicts)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'Local')
+        self.assertEqual(device_type.airflow, 'front-to-rear')
+
+    def test_unit_kept_with_measurement(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.weight = 9
+        device_type.save()
+
+        # The catalog changes the unit, which is not applied while the local weight is kept
+        entry = device_type_entry()
+        entry['dtl']['weight_unit'] = 'lb'
+        result = self.run_import(entry)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.weight_unit, 'kg')
+        self.assertIn('weight', result.conflicts)
+        self.assertIn('weight_unit', result.conflicts)
+
+    def test_legacy_record(self):
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Catalyst 9300', slug='catalyst-9300', comments='Local', airflow=''
+        )
+        create_import_record(device_type, 'cisco/catalyst-9300', match_method=ImportRecordMatchChoices.MATCH_LEGACY)
+        result = self.run_import(device_type_entry())
+        self.assertEqual(result.conflicts, ['comments'])
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'Local')
+        self.assertEqual(device_type.airflow, 'front-to-rear')
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.match_method, ImportRecordMatchChoices.MATCH_LEGACY)
+        self.assertEqual(record.catalog_values['comments'], 'From NDX')
+
+    def test_legacy_end_of_life(self):
+        # The end of life date last imported is inferred from the enrichment of a legacy record
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Catalyst 9300', slug='catalyst-9300', end_of_life=date(2028, 1, 1)
+        )
+        record = create_import_record(
+            device_type, 'cisco/catalyst-9300', match_method=ImportRecordMatchChoices.MATCH_LEGACY
+        )
+        Enrichment.objects.create(import_record=record, last_support_date='2028-01-01')
+        entry = device_type_entry(enrichment={'lifecycle': {'last_support_date': '2029-06-30'}})
+        self.run_import(entry)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.end_of_life, date(2029, 6, 30))
+
+    def test_catalog_name(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        record = ImportRecord.objects.get()
+        self.assertEqual(get_catalog_name(record, device_type), '')
+
+        self.run_import(device_type_entry(model='Catalyst 9300 Series'))
+        device_type.refresh_from_db()
+        record.refresh_from_db()
+        # The object is not renamed
+        self.assertEqual(device_type.model, 'Catalyst 9300')
+        self.assertEqual(get_catalog_name(record, device_type), 'Catalyst 9300 Series')
+
+        record.pinned_fields = [KEEP_NAME_PIN]
+        self.assertEqual(get_catalog_name(record, device_type), '')
+
+    def test_null_value_not_tracked(self):
+        self.run_import(device_type_entry())
+        entry = device_type_entry()
+        entry['dtl']['comments'] = None
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        record = ImportRecord.objects.get()
+        self.assertNotIn('comments', record.catalog_values)
+        self.assertEqual(record.conflicts, [])
+        self.assertEqual(DeviceType.objects.get().comments, 'From NDX')
+
+    def test_rejected_value_not_tracked(self):
+        entry = device_type_entry()
+        entry['dtl']['airflow'] = 'invalid-airflow'
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        record = ImportRecord.objects.get()
+        # The value saved in place of the rejected value is recorded
+        self.assertEqual(record.catalog_values['airflow'], DeviceType.objects.get().airflow)
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        self.assertEqual(ImportRecord.objects.get().conflicts, [])
+
+    def test_rename_pinned_former_name(self):
+        self.run_import(device_type_entry(model='Catalyst 9300 Old'))
+        entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
+        importer = get_importer('device-type')
+        preview = importer.preview(entry, client=get_client())
+        self.assertEqual(preview.former_name, 'Catalyst 9300 Old')
+        self.assertEqual(get_rename(preview, entry), 'Catalyst 9300')
+
+        ImportRecord.objects.update(pinned_fields=[KEEP_NAME_PIN])
+        preview = importer.preview(entry, client=get_client())
+        self.assertEqual(get_rename(preview, entry), '')
+
+    def test_hidden_object_fields(self):
+        self.run_import(device_type_entry())
+        record = ImportRecord.objects.get()
+        self.user.is_superuser = False
+        self.user.save()
+        self.add_permissions('ndx.view_importrecord')
+        response = self.client.get(record.get_absolute_url())
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, 'Catalog Values')
+        self.add_permissions('dcim.view_devicetype')
+        response = self.client.get(record.get_absolute_url())
+        self.assertContains(response, 'Catalog Values')
+
+    def test_preview(self):
+        device_type = DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300', comments='Local'
+        )
+        preview = get_importer('device-type').preview(device_type_entry(), client=get_client())
+        self.assertEqual(preview.match.obj, device_type)
+        self.assertEqual([state.name for state in preview.undecided], ['comments'])
+        self.assertEqual(preview.components[0]['add'], 1)
+        self.assertTrue(preview.hash)
+        # Nothing is written
+        self.assertFalse(ImportRecord.objects.exists())
+        self.assertFalse(InterfaceTemplate.objects.exists())
+
+    def test_local_attribute_data_kept(self):
+        self.run_import(module_type_entry())
+        module_type = ModuleType.objects.get()
+        module_type.attribute_data = {**module_type.attribute_data, 'reach': 8000}
+        module_type.save()
+
+        result = self.run_import(module_type_entry(reach_m=40000))
+        self.assertEqual(result.conflicts, ['attribute_data'])
+        module_type.refresh_from_db()
+        self.assertEqual(module_type.attribute_data['reach'], 8000)
+        self.assertEqual(ImportRecord.objects.get().catalog_values['attribute_data']['reach'], 40000)
+
+    def test_unchanged_attribute_data_follows_catalog(self):
+        self.run_import(module_type_entry())
+        result = self.run_import(module_type_entry(reach_m=40000))
+        self.assertEqual(result.conflicts, [])
+        self.assertEqual(ModuleType.objects.get().attribute_data['reach'], 40000)
+
+    def test_profile_assigned_to_matched_object(self):
+        module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='QSFP-100G-LR4')
+        result = self.run_import(module_type_entry())
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.conflicts, [])
+        module_type.refresh_from_db()
+        self.assertEqual(module_type.profile.name, 'Transceiver')
+        self.assertEqual(module_type.attribute_data['reach'], 10000)
+
+    def test_local_profile_kept(self):
+        self.run_import(module_type_entry())
+        profile = ModuleTypeProfile.objects.create(name='Optic')
+        module_type = ModuleType.objects.get()
+        module_type.profile = profile
+        module_type.attribute_data = {}
+        module_type.save()
+
+        result = self.run_import(module_type_entry(reach_m=40000))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.conflicts, [])
+        module_type.refresh_from_db()
+        self.assertEqual(module_type.profile, profile)
+        self.assertEqual(module_type.attribute_data, {})
+        self.assertNotIn('attribute_data', ImportRecord.objects.get().catalog_values)
+
+
+class ComponentTemplateTestCase(ImportTestCase):
+
+    def get_entry(self, *names):
+        entry = device_type_entry()
+        entry['dtl']['interfaces'] = [{'name': name, 'type': '1000base-t'} for name in names]
+        return entry
+
+    def test_failed_import_reports_no_changes(self):
+        self.run_import(self.get_entry('Gi1'))
+        with patch('ndx.importers.workflow.update_import_record', side_effect=AbortRequest('Aborted')):
+            result = self.run_import(self.get_entry('Gi1', 'Gi2'))
+        self.assertFalse(result.success)
+        self.assertEqual(result.errors, ['Aborted'])
+        self.assertEqual(result.templates_added, [])
+        self.assertEqual(result.record_fields, {})
+        self.assertFalse(DeviceType.objects.get().interfacetemplates.filter(name='Gi2').exists())
+
+    def test_matched_object_templates(self):
+        # Existing templates of a matched object are not modified, and only missing templates are added
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        InterfaceTemplate.objects.create(device_type=device_type, name='Gi1', type='virtual')
+        result = self.run_import(self.get_entry('Gi1', 'Gi2'))
+        self.assertEqual(result.templates_added, ['interfaces Gi2'])
+        self.assertEqual(device_type.interfacetemplates.get(name='Gi1').type, 'virtual')
+        self.assertEqual(device_type.interfacetemplates.get(name='Gi2').type, '1000base-t')
+
+    def test_owned_object_templates(self):
+        self.run_import(self.get_entry('Gi1'))
+        device_type = DeviceType.objects.get()
+        device_type.interfacetemplates.update(type='virtual')
+        result = self.run_import(self.get_entry('Gi1'))
+        self.assertEqual(result.templates_updated, ['interfaces Gi1'])
+        self.assertEqual(device_type.interfacetemplates.get().type, '1000base-t')
+
+    def test_renamed_template(self):
+        self.run_import(self.get_entry('GigabitEthernet1/0/1'))
+        template = InterfaceTemplate.objects.get()
+        result = self.run_import(self.get_entry('GigabitEthernet{vc_position:1}/0/1'))
+        self.assertTrue(result.success, result.component_errors)
+        self.assertEqual(len(result.templates_renamed), 1)
+        # The template is renamed in place
+        template.refresh_from_db()
+        self.assertEqual(template.name, 'GigabitEthernet{vc_position:1}/0/1')
+        self.assertEqual(InterfaceTemplate.objects.count(), 1)
+
+    def test_duplicate_template_removed(self):
+        self.run_import(self.get_entry('GigabitEthernet{vc_position:1}/0/1'))
+        device_type = DeviceType.objects.get()
+        InterfaceTemplate.objects.create(device_type=device_type, name='GigabitEthernet1/0/1', type='1000base-t')
+        result = self.run_import(self.get_entry('GigabitEthernet{vc_position:1}/0/1'))
+        self.assertEqual(result.templates_removed, ['interfaces GigabitEthernet1/0/1'])
+        self.assertEqual(
+            list(device_type.interfacetemplates.values_list('name', flat=True)), ['GigabitEthernet{vc_position:1}/0/1']
+        )
+
+    def test_unrelated_template_kept(self):
+        self.run_import(self.get_entry('Gi1'))
+        device_type = DeviceType.objects.get()
+        InterfaceTemplate.objects.create(device_type=device_type, name='Mgmt0', type='1000base-t')
+        result = self.run_import(self.get_entry('Gi1'))
+        self.assertEqual(result.templates_removed, [])
+        self.assertTrue(device_type.interfacetemplates.filter(name='Mgmt0').exists())
+
+    def test_matched_object_equivalent_template(self):
+        # A template whose name resolves to that of an existing template is not added to a matched object
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        InterfaceTemplate.objects.create(device_type=device_type, name='GigabitEthernet1/0/1', type='1000base-t')
+        result = self.run_import(self.get_entry('GigabitEthernet{vc_position:1}/0/1'))
+        self.assertEqual(len(result.notes), 1)
+        self.assertEqual(list(device_type.interfacetemplates.values_list('name', flat=True)), ['GigabitEthernet1/0/1'])
+
+    def test_preview(self):
+        self.run_import(self.get_entry('GigabitEthernet1/0/1', 'Gi2'))
+        device_type = DeviceType.objects.get()
+        device_type.interfacetemplates.filter(name='Gi2').update(type='virtual')
+        entry = self.get_entry('GigabitEthernet{vc_position:1}/0/1', 'Gi2', 'Gi3')
+        preview = get_importer('device-type').preview(entry, client=get_client())
+        interfaces = preview.components[0]
+        self.assertEqual(interfaces['add'], 1)
+        self.assertEqual(interfaces['update'], 1)
+        self.assertEqual(interfaces['rename'], 1)
+        self.assertEqual(interfaces['remove'], 0)
+
+    def test_preview_unchanged_templates(self):
+        # Templates which hold the catalog's values (including references by name) are compared without validating
+        # the import form
+        entry = mock_pdu_entry()
+        self.run_import(entry)
+        with patch('ndx.importers.dcim.form_changes', wraps=form_changes) as mock_form_changes:
+            preview = get_importer('device-type').preview(entry, client=get_client())
+        mock_form_changes.assert_not_called()
+        self.assertEqual([component['update'] for component in preview.components], [0, 0])
+
+        device_type = DeviceType.objects.get()
+        device_type.poweroutlettemplates.filter(name='Outlet 1').update(power_port=None)
+        with patch('ndx.importers.dcim.form_changes', wraps=form_changes) as mock_form_changes:
+            preview = get_importer('device-type').preview(entry, client=get_client())
+        self.assertEqual(mock_form_changes.call_count, 1)
+        self.assertEqual([component['update'] for component in preview.components], [0, 1])
+
+
+class RetiredEntryTestCase(ImportTestCase):
+
+    def test_superseded(self):
+        self.run_import(device_type_entry())
+        record = ImportRecord.objects.get()
+        retired = device_type_entry(superseded_by='catalyst-9300-v2', dtl={})
+        successor = device_type_entry(slug='catalyst-9300-v2')
+        result = self.run_import(retired, client=get_client(retired, successor))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.object, record.object)
+        record.refresh_from_db()
+        self.assertEqual(record.ndx_id, 'cisco/catalyst-9300-v2')
+
+    def test_superseded_failure(self):
+        self.run_import(device_type_entry())
+        retired = device_type_entry(superseded_by='catalyst-9300-v2', dtl={})
+        successor = device_type_entry(slug='catalyst-9300-v2', model='')
+        result = self.run_import(retired, client=get_client(retired, successor))
+        self.assertFalse(result.success)
+        # The record is not moved
+        self.assertEqual(ImportRecord.objects.get().ndx_id, 'cisco/catalyst-9300')
+
+    def test_superseded_by_other_type(self):
+        retired = device_type_entry(superseded_by='nm-8x', dtl={})
+        successor = device_type_entry(slug='nm-8x', entry_type='module-type')
+        result = self.run_import(retired, client=get_client(retired, successor))
+        self.assertTrue(result.skipped)
+        self.assertFalse(ModuleType.objects.exists())
+
+    def test_superseded_by_several(self):
+        retired = device_type_entry(superseded_by_any=['catalyst-9300-a', 'catalyst-9300-b'], dtl={})
+        result = self.run_import(retired)
+        self.assertTrue(result.skipped)
+        self.assertIn('catalyst-9300-a', result.message)
+
+    def test_retired(self):
+        retired = device_type_entry(retired=True, dtl={})
+        result = self.run_import(retired)
+        self.assertTrue(result.skipped)
+        self.assertFalse(DeviceType.objects.exists())
+
+    def test_superseded_post_import(self):
+        # Post-import processing happens outside the database transaction of the import
+        self.run_import(device_type_entry())
+        retired = device_type_entry(superseded_by='catalyst-9300-v2', dtl={})
+        successor = device_type_entry(slug='catalyst-9300-v2')
+        depth = len(connection.savepoint_ids)
+        depths = []
+        post_import = lambda *args: depths.append(len(connection.savepoint_ids))  # noqa: E731
+        with patch.object(DeviceTypeImporter, 'post_import', post_import):
+            result = self.run_import(retired, client=get_client(retired, successor))
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(depths, [depth])
+
+
+class RepairTemplatesTestCase(ImportTestCase):
+
+    def test_invalid_ndx_id(self):
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300')
+        InterfaceTemplate.objects.create(device_type=device_type, name='Gi1/0/1', type='1000base-t')
+        InterfaceTemplate.objects.create(device_type=device_type, name='Gi{vc_position:1}/0/1', type='1000base-t')
+        create_import_record(device_type, 'invalid')
+        stdout = StringIO()
+        with patch('ndx.management.commands.ndx_repair_templates.get_client', return_value=get_client()):
+            call_command('ndx_repair_templates', stdout=stdout)
+        self.assertIn('invalid: skipped', stdout.getvalue())
+        self.assertEqual(device_type.interfacetemplates.count(), 2)

@@ -1,7 +1,9 @@
 from django.conf import settings
 
 __all__ = (
+    'can_change',
     'can_import',
+    'can_view',
     'get_web_url',
     'is_enabled',
 )
@@ -34,3 +36,17 @@ def can_import(user):
         for importer in get_importers().values()
         for action in ('add', 'change')
     )
+
+
+def can_view(user, obj):
+    """
+    Return True if the user's object-level permissions permit viewing the given object.
+    """
+    return type(obj).objects.restrict(user, 'view').filter(pk=obj.pk).exists()
+
+
+def can_change(user, obj):
+    """
+    Return True if the user's object-level permissions permit changing the given object.
+    """
+    return type(obj).objects.restrict(user, 'change').filter(pk=obj.pk).exists()

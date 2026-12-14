@@ -1,0 +1,283 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers %}
+{% load helpers %}
+{% load i18n %}
+
+{% block title %}{% trans "Review" %}: {{ entry.manufacturer }} {{ entry.model }}{% endblock %}
+
+{% block subtitle %}
+  <div class="text-secondary fs-5 font-monospace">{{ entry.ndx_id }}</div>
+{% endblock subtitle %}
+
+{% block content %}
+  {% with model_name=importer.model|meta:"verbose_name" %}
+  <form action="{% url 'ndx:catalog_entry_review' vendor_slug=entry.vendor_slug slug=entry.slug %}" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="hash" value="{{ preview.hash }}" />
+    <div class="row">
+      <div class="col col-12 col-lg-8">
+
+        {# Object selection #}
+        <div class="card">
+          <h2 class="card-header">{% trans "Import To" %}</h2>
+          <div class="card-body">
+            {% if auto.blocked and not target %}
+              <div class="alert alert-warning" role="alert">{{ auto.blocked }}</div>
+            {% elif auto.ambiguous and not target %}
+              <div class="alert alert-warning" role="alert">
+                {% trans "Several existing objects match this entry. Select one:" %}
+                {% for candidate in candidates %}
+                  <a href="?target={{ candidate.pk }}">{{ candidate }}</a>{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+              </div>
+            {% elif auto_object and not target %}
+              <p>
+                {% if auto.linked %}
+                  {% blocktrans trimmed with object=auto_object|linkify %}
+                    This entry has been imported to {{ object }}.
+                  {% endblocktrans %}
+                {% else %}
+                  {% blocktrans trimmed with object=auto_object|linkify method=auto.method_label|lower %}
+                    This entry matches the existing {{ model_name }} {{ object }} (by {{ method }}).
+                  {% endblocktrans %}
+                {% endif %}
+              </p>
+            {% elif auto_hidden and not target %}
+              <p>{% blocktrans trimmed %}This entry matches an existing {{ model_name }} which you do not have permission to view.{% endblocktrans %}</p>
+            {% endif %}
+            {% render_field form.target %}
+            <div class="text-end">
+              <button type="submit" name="action" value="review" class="btn btn-outline-secondary">
+                <i class="mdi mdi-refresh" aria-hidden="true"></i> {% trans "Update Review" %}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {% if match_hidden %}
+          <div class="alert alert-warning" role="alert">
+            {% blocktrans trimmed %}
+              This entry matches an existing {{ model_name }} which you do not have permission to view. Importing it would
+              update that {{ model_name }}.
+            {% endblocktrans %}
+          </div>
+        {% elif not match.blocked and not match.ambiguous %}
+
+          {# Summary #}
+          <div class="card">
+            <h2 class="card-header">{% trans "Changes" %}</h2>
+            <table class="table table-hover attr-table">
+              {% if match.obj %}
+                <tr>
+                  <th scope="row">{{ model_name|bettertitle }}</th>
+                  <td>
+                    {{ match.obj|linkify }}
+                    {% if match.linked %}
+                      <span class="text-secondary">({% trans "updated" %})</span>
+                    {% else %}
+                      <span class="text-secondary">({% trans "linked and updated; its name is retained" %})</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% if unlinked %}
+                  <tr>
+                    <th scope="row">{% trans "No longer tracked" %}</th>
+                    <td>{{ unlinked|linkify }}</td>
+                  </tr>
+                {% endif %}
+                <tr>
+                  <th scope="row">{% trans "Updated fields" %}</th>
+                  <td>{{ updated_fields|join:", "|placeholder }}</td>
+                </tr>
+                <tr>
+                  <th scope="row">{% trans "Conflicting fields" %}</th>
+                  <td>{% if decisions %}{{ decisions|length }}{% else %}{{ ''|placeholder }}{% endif %}</td>
+                </tr>
+                {% if preview.components %}
+                  <tr>
+                    <th scope="row">{% trans "Component templates" %}</th>
+                    <td>
+                      {% if match.owned %}
+                        {% trans "Updated to match the catalog" %}
+                      {% else %}
+                        {% trans "Missing templates are added; existing templates are not modified" %}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endif %}
+              {% else %}
+                <tr>
+                  <th scope="row">{{ model_name|bettertitle }}</th>
+                  <td>{{ entry.model }} <span class="text-secondary">({% trans "created" %})</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">{% trans "Manufacturer" %}</th>
+                  <td>
+                    {% if preview.manufacturer_exists %}
+                      {{ match.manufacturer|linkify|placeholder }}
+                    {% else %}
+                      {{ entry.manufacturer }} <span class="text-secondary">({% trans "created" %})</span>
+                      {% if perms.ndx.add_manufacturermapping %}
+                        <div class="text-secondary small">
+                          <a href="{% url 'ndx:manufacturermapping_add' %}?name={{ entry.manufacturer|urlencode }}&return_url={{ request.get_full_path|urlencode }}">
+                            {% trans "Map to an existing manufacturer" %}
+                          </a>
+                        </div>
+                      {% endif %}
+                    {% endif %}
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">{% trans "Component templates" %}</th>
+                  <td>{{ catalog_templates }}</td>
+                </tr>
+              {% endif %}
+            </table>
+          </div>
+
+          {# Conflicting fields #}
+          {% if decisions %}
+            <div class="card">
+              <h2 class="card-header">{% trans "Conflicting Fields" %}</h2>
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>{% trans "Field" %}</th>
+                      <th class="w-25">{% trans "Local Value" %}</th>
+                      <th class="w-25">{% trans "Catalog Value" %}</th>
+                      <th class="w-1">{% trans "Keep" %}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for row in decisions %}
+                      <tr>
+                        <td class="text-nowrap">{{ row.label }}</td>
+                        <td>{{ row.current }}</td>
+                        <td>{{ row.catalog }}</td>
+                        <td class="text-nowrap">
+                          <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="radio" name="field_{{ row.state.name }}" id="id_field_{{ row.state.name }}_local" value="local"{% if row.choice == 'local' %} checked{% endif %} />
+                            <label class="form-check-label" for="id_field_{{ row.state.name }}_local">{% trans "Local" %}</label>
+                          </div>
+                          <div class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="radio" name="field_{{ row.state.name }}" id="id_field_{{ row.state.name }}_catalog" value="catalog"{% if row.choice == 'catalog' %} checked{% endif %} />
+                            <label class="form-check-label" for="id_field_{{ row.state.name }}_catalog">{% trans "Catalog" %}</label>
+                          </div>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {% endif %}
+
+          {# Component templates #}
+          {% if match.obj and preview.components %}
+            <div class="card">
+              <h2 class="card-header">{% trans "Component Templates" %}</h2>
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>{% trans "Type" %}</th>
+                      <th>{% trans "Catalog" %}</th>
+                      <th>{% trans "Existing" %}</th>
+                      <th>{% trans "Added" %}</th>
+                      {% if match.owned %}
+                        <th>{% trans "Updated" %}</th>
+                        <th>{% trans "Renamed" %}</th>
+                        <th>{% trans "Removed" %}</th>
+                      {% endif %}
+                      <th>{% trans "Kept" %}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for component in preview.components %}
+                      <tr>
+                        <td>{{ component.title }}</td>
+                        <td>{{ component.catalog }}</td>
+                        <td>{{ component.existing }}</td>
+                        <td>{{ component.add }}</td>
+                        {% if match.owned %}
+                          <td>{{ component.update }}</td>
+                          <td>{{ component.rename }}</td>
+                          <td>{{ component.remove }}</td>
+                        {% endif %}
+                        <td>{{ component.kept }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {% endif %}
+        {% endif %}
+
+        {% if update_denied and not match_hidden %}
+          <div class="alert alert-warning" role="alert">
+            {% blocktrans trimmed %}You do not have permission to modify this {{ model_name }}.{% endblocktrans %}
+          </div>
+        {% endif %}
+
+        <div class="text-end my-3">
+          <a href="{% url 'ndx:catalog_entry' vendor_slug=entry.vendor_slug slug=entry.slug %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+          {% if can_import and not match.blocked and not match.ambiguous and not match_hidden and not update_denied %}
+            <button type="submit" name="action" value="import" class="btn btn-primary">
+              <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Import" %}
+            </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col col-12 col-lg-4">
+        <div class="card">
+          <h2 class="card-header">{% trans "Catalog Entry" %}</h2>
+          <table class="table table-hover attr-table">
+            <tr>
+              <th scope="row">{% trans "Manufacturer" %}</th>
+              <td>{{ entry.manufacturer|placeholder }}</td>
+            </tr>
+            <tr>
+              <th scope="row">{% trans "Model" %}</th>
+              <td>{{ entry.model|placeholder }}</td>
+            </tr>
+            <tr>
+              <th scope="row">{% trans "Part number" %}</th>
+              <td>{{ entry.part_number|placeholder }}</td>
+            </tr>
+          </table>
+        </div>
+        {% if match.obj and not match_hidden %}
+          <div class="card">
+            <h2 class="card-header">{{ model_name|bettertitle }}</h2>
+            <table class="table table-hover attr-table">
+              <tr>
+                <th scope="row">{% trans "Manufacturer" %}</th>
+                <td>{{ match.obj.manufacturer|linkify }}</td>
+              </tr>
+              <tr>
+                <th scope="row">{% trans "Model" %}</th>
+                <td>{{ match.obj.model }}</td>
+              </tr>
+              <tr>
+                <th scope="row">{% trans "Match method" %}</th>
+                <td>{{ match.method_label|placeholder }}</td>
+              </tr>
+              <tr>
+                <th scope="row">{% trans "Created by import" %}</th>
+                <td>{% checkmark match.owned %}</td>
+              </tr>
+              <tr>
+                <th scope="row">{% trans "In use" %}</th>
+                <td>{{ preview.usage }}</td>
+              </tr>
+            </table>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+  {% endwith %}
+{% endblock content %}

@@ -1,15 +1,19 @@
 from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.postgres.fields import ArrayField
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
+from django.db.models.functions import Lower
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
-from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
+from ndx.choices import ImportRecordMatchChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.querysets import EnrichmentQuerySet, ProvenanceQuerySet
 from netbox.models import ChangeLoggedModel
 
 __all__ = (
     'Enrichment',
     'ImportRecord',
+    'ManufacturerMapping',
     'Provenance',
 )
 
@@ -66,6 +70,34 @@ class ImportRecord(ChangeLoggedModel):
     last_imported = models.DateTimeField(
         verbose_name=_('last imported')
     )
+    match_method = models.CharField(
+        verbose_name=_('match method'),
+        max_length=50,
+        choices=ImportRecordMatchChoices,
+        default=ImportRecordMatchChoices.MATCH_CREATED,
+        help_text=_('How the object was matched to the catalog entry')
+    )
+    catalog_values = models.JSONField(
+        verbose_name=_('catalog values'),
+        default=dict,
+        blank=True,
+        encoder=DjangoJSONEncoder,
+        help_text=_("The catalog's values for the object's fields as of the last import")
+    )
+    pinned_fields = ArrayField(
+        base_field=models.CharField(max_length=100),
+        verbose_name=_('pinned fields'),
+        default=list,
+        blank=True,
+        help_text=_('Fields whose local values are kept when they differ from the catalog')
+    )
+    conflicts = ArrayField(
+        base_field=models.CharField(max_length=100),
+        verbose_name=_('conflicts'),
+        default=list,
+        blank=True,
+        help_text=_('Fields whose local values differ from the catalog and need review')
+    )
 
     class Meta:
         ordering = ('ndx_id',)
@@ -94,9 +126,67 @@ class ImportRecord(ChangeLoggedModel):
     def get_status_color(self):
         return ImportRecordStatusChoices.colors.get(self.status)
 
+    def get_match_method_color(self):
+        return ImportRecordMatchChoices.colors.get(self.match_method)
+
     @property
     def slug(self):
         return self.ndx_id.split('/', 1)[-1]
+
+    @property
+    def is_owned(self):
+        """
+        Return True if the object was created by importing the catalog entry (rather than matched to it).
+        """
+        return self.match_method in (ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
+
+    def get_conflicts(self, obj=None):
+        """
+        Return the fields whose local values differ from the catalog and await review.
+        """
+        from ndx.matching import get_field_states
+
+        obj = obj if obj is not None else self.object
+        if obj is None:
+            return []
+        return [state.name for state in get_field_states(obj, self) if state.status == state.CHANGED]
+
+    def refresh_conflicts(self, obj=None):
+        self.conflicts = self.get_conflicts(obj)
+
+
+class ManufacturerMapping(ChangeLoggedModel):
+    """
+    Maps a manufacturer named by the NDX catalog to a local manufacturer with a different name.
+    """
+    name = models.CharField(
+        verbose_name=_('name'),
+        max_length=100,
+        help_text=_('The manufacturer name used by the NDX catalog')
+    )
+    manufacturer = models.ForeignKey(
+        to='dcim.Manufacturer',
+        on_delete=models.CASCADE,
+        related_name='+'
+    )
+
+    class Meta:
+        ordering = ('name',)
+        constraints = (
+            models.UniqueConstraint(
+                Lower('name'),
+                name='%(app_label)s_%(class)s_unique_name',
+                violation_error_message=_('A mapping for this manufacturer name already exists.')
+            ),
+        )
+        verbose_name = _('NDX manufacturer mapping')
+        verbose_name_plural = _('NDX manufacturer mappings')
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse('ndx:manufacturermapping', args=[self.pk])
 
 
 class Enrichment(ChangeLoggedModel):

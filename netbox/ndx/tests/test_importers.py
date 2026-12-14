@@ -27,10 +27,12 @@ from dcim.models import (
     RackType,
 )
 from extras.events import EventContext
+from ndx.choices import ImportRecordMatchChoices
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
 from ndx.importers.dcim import get_transceiver_attributes, get_transceiver_profile
 from ndx.importers.utils import event_scope, save_form
+from ndx.matching import Match
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.context import events_queue
 from netbox.registry import registry
@@ -428,15 +430,17 @@ class ImporterTestCase(TestCase):
         self.assertFalse(DeviceType.objects.exists())
         self.assertFalse(ImportRecord.objects.exists())
 
-    def test_slug_conflict_skipped(self):
+    def test_matched_by_slug(self):
         manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
-        DeviceType.objects.create(manufacturer=manufacturer, model='C9300', slug='catalyst-9300')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='C9300', slug='catalyst-9300')
 
         result, _ = self.run_import(mock_entry())
-        self.assertFalse(result.success)
-        self.assertTrue(result.skipped)
-        self.assertEqual(DeviceType.objects.count(), 1)
-        self.assertFalse(ImportRecord.objects.exists())
+        self.assertTrue(result.success, result.errors)
+        self.assertFalse(result.created)
+        self.assertEqual(result.match_method, ImportRecordMatchChoices.MATCH_SLUG)
+        self.assertEqual(DeviceType.objects.get(), device_type)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.model, 'C9300')
 
     def test_reimport_locally_renamed(self):
         self.run_import(mock_entry())
@@ -471,10 +475,8 @@ class ImporterTestCase(TestCase):
         self.run_import(mock_entry())
         record = ImportRecord.objects.get()
         # Simulate another catalog entry tracking the object after it was checked
-        with (
-            patch('ndx.importers.workflow.get_other_record', return_value=None),
-            patch('ndx.importers.metadata.get_other_record', return_value=record),
-        ):
+        match = Match(obj=record.object, method=ImportRecordMatchChoices.MATCH_EXACT)
+        with patch('ndx.importers.dcim.resolve_entry', return_value=match):
             result, _ = self.run_import(mock_entry(slug='catalyst-9300-alt'))
         self.assertTrue(result.skipped)
         self.assertIn('already tracked by catalog entry cisco/catalyst-9300', result.message)

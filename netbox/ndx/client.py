@@ -1,6 +1,10 @@
 import dataclasses
 import hashlib
 import logging
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
 import requests
@@ -16,6 +20,9 @@ from .constants import (
     ERROR_CACHE_TIMEOUT,
     IMAGE_EXTENSIONS,
     IMAGE_MAX_SIZE,
+    RATE_LIMIT_BUDGET,
+    RATE_LIMIT_DEFAULT_WAIT,
+    RATE_LIMIT_MAX_WAIT,
     REQUEST_TIMEOUT,
 )
 from .utils import is_enabled
@@ -33,6 +40,8 @@ __all__ = (
     'NDXResponse',
     'error_of',
     'get_client',
+    'renew_rate_limit_budget',
+    'retry_on_rate_limit',
 )
 
 logger = logging.getLogger('netbox.ndx.client')
@@ -122,6 +131,59 @@ class NDXImage:
     extension: str
 
 
+class RateLimitBudget:
+    """
+    The time (in seconds) for which requests may wait for rate limits to reset.
+    """
+    def __init__(self, seconds):
+        self.seconds = self.remaining = seconds
+
+
+_rate_limit_budget = ContextVar('ndx_rate_limit_budget', default=None)
+
+
+@contextmanager
+def retry_on_rate_limit(budget=RATE_LIMIT_BUDGET):
+    """
+    Retry rate-limited requests after the delay indicated by their Retry-After headers, waiting for up to `budget`
+    seconds in total. Intended for background work only.
+    """
+    token = _rate_limit_budget.set(RateLimitBudget(budget))
+    try:
+        yield
+    finally:
+        _rate_limit_budget.reset(token)
+
+
+@contextmanager
+def renew_rate_limit_budget():
+    """
+    Renew the budget of an enclosing retry_on_rate_limit() (if any) for the enclosed requests.
+    """
+    if (budget := _rate_limit_budget.get()) is None:
+        yield
+        return
+    with retry_on_rate_limit(budget.seconds):
+        yield
+
+
+def get_retry_after(response):
+    """
+    Return the number of seconds indicated by a response's Retry-After header (if valid).
+    """
+    if not (value := response.headers.get('Retry-After')):
+        return None
+    try:
+        return max(int(value), 0)
+    except ValueError:
+        pass
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    return max(int(retry_at.timestamp() - time.time()), 0)
+
+
 def quote_segments(*values):
     """
     Return the given values encoded as URL path segments, or None if any is empty or a relative path reference.
@@ -158,14 +220,26 @@ class NDXClient:
         return headers
 
     def _get(self, url, params=None, stream=False):
-        return requests.get(
-            url,
-            headers=self.headers,
-            params=params,
-            proxies=resolve_proxies(url=url),
-            timeout=REQUEST_TIMEOUT,
-            stream=stream,
-        )
+        while True:
+            response = requests.get(
+                url,
+                headers=self.headers,
+                params=params,
+                proxies=resolve_proxies(url=url),
+                timeout=REQUEST_TIMEOUT,
+                stream=stream,
+            )
+            if response.status_code != 429 or (budget := _rate_limit_budget.get()) is None:
+                return response
+            # Give up if the rate limit won't reset within the allotted time
+            wait = get_retry_after(response)
+            wait = max(RATE_LIMIT_DEFAULT_WAIT if wait is None else wait, 1)
+            if wait > RATE_LIMIT_MAX_WAIT or wait > budget.remaining:
+                return response
+            logger.warning(f"NDX API rate limit reached fetching {url}; retrying in {wait} seconds")
+            response.close()
+            time.sleep(wait)
+            budget.remaining -= wait
 
     def _fetch_json(self, path, params=None, use_cache=True):
         """
