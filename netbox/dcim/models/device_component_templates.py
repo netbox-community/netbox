@@ -1095,6 +1095,13 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
     def clean(self):
         super().clean()
 
+        if self.device_type_id and (parent := self.parent) and parent.device_type_id != self.device_type_id:
+            raise ValidationError({
+                'parent': _("Parent inventory item template ({parent}) must belong to the same device type.").format(
+                    parent=parent
+                )
+            })
+
         if (
             self.device_type_id
             and (component := self.component)
