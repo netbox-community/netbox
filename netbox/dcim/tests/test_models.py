@@ -4753,6 +4753,48 @@ class InventoryItemCycleTestCase(TestCase):
             a.full_clean()
 
 
+class InventoryItemTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        role = DeviceRole.objects.create(name='Role 1', slug='role-1')
+        cls.device = Device.objects.create(name='Device 1', device_type=device_type, role=role, site=site)
+        cls.other_device = Device.objects.create(name='Device 2', device_type=device_type, role=role, site=site)
+
+    @tag('regression')  # Ref: #24025
+    def test_parent_must_belong_to_device(self):
+        """
+        A new item is held to the same rule as an existing one, which can't be edited while its parent is on
+        another device.
+        """
+        own_parent = InventoryItem.objects.create(device=self.device, name='Chassis')
+        InventoryItem(device=self.device, name='Optic', parent=own_parent).full_clean()
+
+        foreign_parent = InventoryItem.objects.create(device=self.other_device, name='Chassis')
+        item = InventoryItem(device=self.device, name='Optic', parent=foreign_parent)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(
+            cm.exception.message_dict['parent'], ['Parent inventory item does not belong to the same device.']
+        )
+
+        # Without a device, report only the missing field, not a mismatch
+        item = InventoryItem(name='Optic', parent=foreign_parent)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(cm.exception.error_dict['device'][0].code, 'null')
+        self.assertNotIn('parent', cm.exception.error_dict)
+
+        # A parent that doesn't exist is reported as an invalid choice
+        item = InventoryItem(device=self.device, name='Optic', parent_id=foreign_parent.pk + 1000)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(cm.exception.error_dict['parent'][0].code, 'invalid')
+
+
 class InventoryItemTemplateTestCase(TestCase):
 
     @tag('regression')  # Ref: #23818

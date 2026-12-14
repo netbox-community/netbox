@@ -1976,14 +1976,20 @@ class InventoryItem(LtreeModel, ComponentModel, TrackingModelMixin):
     def clean(self):
         super().clean()
 
-        # Validation for moving InventoryItems
-        if not self._state.adding:
-            # Cannot move an InventoryItem to another device if it has a parent
-            if self.parent and self.parent.device != self.device:
+        # The parent must belong to the same device, whether creating an InventoryItem or moving it
+        if self.device_id and self.parent_id:
+            try:
+                parent = self.parent
+            except InventoryItem.DoesNotExist:
+                # Already reported by field validation
+                parent = None
+            if parent and parent.device_id != self.device_id:
                 raise ValidationError({
                     "parent": _("Parent inventory item does not belong to the same device.")
                 })
 
+        # Validation for moving InventoryItems
+        if not self._state.adding:
             # Prevent moving InventoryItems with children
             first_child = self.get_children().first()
             if first_child and first_child.device != self.device:
