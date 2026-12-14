@@ -2027,5 +2027,5 @@ class InventoryItemTemplateFormTestCase(TestCase):
         self.assertFalse(form.is_valid())
         self.assertEqual(
             form.errors['parent'],
-            ['Parent inventory item template (Chassis) must belong to the same device type.']
+            ['The parent of inventory item template Optic (Chassis) must belong to the same device type.']
         )
