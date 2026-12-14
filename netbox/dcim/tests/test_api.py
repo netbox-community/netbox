@@ -2805,6 +2805,23 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         self.assertIsNone(template.component_type_id)
         self.assertIsNone(template.component_id)
 
+    @tag('regression')  # Ref: #24022
+    def test_graphql_template_without_manufacturer(self):
+        """A template with no manufacturer returns a null manufacturer instead of failing the query."""
+        self.add_permissions('dcim.view_inventoryitemtemplate')
+        template = InventoryItemTemplate.objects.get(name='Inventory Item Template 1')
+        template.manufacturer = None
+        template.save()
+        query = '{ inventory_item_template_list { name manufacturer { name } } }'
+
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = response.json()
+        self.assertNotIn('errors', data)
+        manufacturers = {row['name']: row['manufacturer'] for row in data['data']['inventory_item_template_list']}
+        self.assertIsNone(manufacturers['Inventory Item Template 1'])
+        self.assertEqual(manufacturers['Inventory Item Template 2'], {'name': 'Test Manufacturer 1'})
+
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):
     model = DeviceRole
