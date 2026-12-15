@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 05:01+0000\n"
+"POT-Creation-Date: 2026-12-15 05:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2577,7 +2577,7 @@ msgstr ""
 #: netbox/dcim/ui/panels.py:105 netbox/extras/forms/filtersets.py:625
 #: netbox/extras/forms/filtersets.py:645 netbox/extras/tables/tables.py:416
 #: netbox/extras/tables/tables.py:457 netbox/extras/ui/panels.py:256
-#: netbox/extras/ui/panels.py:278 netbox/templates/inc/user_menu.html:31
+#: netbox/extras/ui/panels.py:278 netbox/templates/inc/user_menu.html:33
 #: netbox/templates/users/token_edit.html:15 netbox/users/filtersets.py:135
 #: netbox/users/filtersets.py:217 netbox/users/forms/filtersets.py:81
 #: netbox/users/forms/filtersets.py:126 netbox/users/forms/model_forms.py:174
@@ -2673,6 +2673,7 @@ msgstr ""
 
 #: netbox/core/forms/model_forms.py:157
 #: netbox/templates/core/inc/config_data.html:80
+#: netbox/templates/rest_framework/api.html:106
 msgid "Pagination"
 msgstr ""
 
@@ -5353,7 +5354,7 @@ msgstr ""
 #: netbox/extras/forms/model_forms.py:743 netbox/extras/tables/tables.py:658
 #: netbox/extras/ui/panels.py:454 netbox/templates/account/base.html:7
 #: netbox/templates/dcim/panels/module_type.html:15
-#: netbox/templates/inc/user_menu.html:38 netbox/vpn/forms/bulk_edit.py:213
+#: netbox/templates/inc/user_menu.html:40 netbox/vpn/forms/bulk_edit.py:213
 #: netbox/vpn/forms/filtersets.py:203 netbox/vpn/forms/model_forms.py:433
 msgid "Profile"
 msgstr ""
@@ -7655,7 +7656,14 @@ msgstr ""
 msgid "inventory item templates"
 msgstr ""
 
-#: netbox/dcim/models/device_component_templates.py:1104
+#: netbox/dcim/models/device_component_templates.py:1110
+#, python-brace-format
+msgid ""
+"The parent of inventory item template {name} ({parent}) must belong to the "
+"same device type."
+msgstr ""
+
+#: netbox/dcim/models/device_component_templates.py:1115
 #, python-brace-format
 msgid "Component template ({component}) must belong to the same device type."
 msgstr ""
@@ -10646,7 +10654,7 @@ msgstr ""
 
 #: netbox/extras/dashboard/widgets.py:434 netbox/templates/account/base.html:10
 #: netbox/templates/account/bookmarks.html:7
-#: netbox/templates/inc/user_menu.html:41
+#: netbox/templates/inc/user_menu.html:43
 msgid "Bookmarks"
 msgstr ""
 
@@ -11473,7 +11481,7 @@ msgstr ""
 
 #: netbox/extras/forms/scripts.py:43 netbox/templates/account/base.html:13
 #: netbox/templates/account/notifications.html:7
-#: netbox/templates/inc/user_menu.html:15
+#: netbox/templates/inc/user_menu.html:16
 msgid "Notifications"
 msgstr ""
 
@@ -15623,12 +15631,12 @@ msgstr ""
 msgid "Journal Entries"
 msgstr ""
 
-#: netbox/netbox/navigation/menu.py:441 netbox/templates/inc/user_menu.html:29
+#: netbox/netbox/navigation/menu.py:441 netbox/templates/inc/user_menu.html:31
 msgid "Admin"
 msgstr ""
 
 #: netbox/netbox/navigation/menu.py:449 netbox/templates/account/base.html:27
-#: netbox/templates/inc/user_menu.html:50
+#: netbox/templates/inc/user_menu.html:52
 msgid "API Tokens"
 msgstr ""
 
@@ -15980,71 +15988,71 @@ msgstr ""
 msgid "Cannot delete stores from registry"
 msgstr ""
 
-#: netbox/netbox/settings.py:920
+#: netbox/netbox/settings.py:924
 msgid "Czech"
 msgstr ""
 
-#: netbox/netbox/settings.py:921
+#: netbox/netbox/settings.py:925
 msgid "Danish"
 msgstr ""
 
-#: netbox/netbox/settings.py:922
+#: netbox/netbox/settings.py:926
 msgid "German"
 msgstr ""
 
-#: netbox/netbox/settings.py:923
+#: netbox/netbox/settings.py:927
 msgid "English"
 msgstr ""
 
-#: netbox/netbox/settings.py:924
+#: netbox/netbox/settings.py:928
 msgid "Spanish"
 msgstr ""
 
-#: netbox/netbox/settings.py:925
+#: netbox/netbox/settings.py:929
 msgid "French"
 msgstr ""
 
-#: netbox/netbox/settings.py:926
+#: netbox/netbox/settings.py:930
 msgid "Italian"
 msgstr ""
 
-#: netbox/netbox/settings.py:927
+#: netbox/netbox/settings.py:931
 msgid "Japanese"
 msgstr ""
 
-#: netbox/netbox/settings.py:928
+#: netbox/netbox/settings.py:932
 msgid "Korean"
 msgstr ""
 
-#: netbox/netbox/settings.py:929
+#: netbox/netbox/settings.py:933
 msgid "Latvian"
 msgstr ""
 
-#: netbox/netbox/settings.py:930
+#: netbox/netbox/settings.py:934
 msgid "Dutch"
 msgstr ""
 
-#: netbox/netbox/settings.py:931
+#: netbox/netbox/settings.py:935
 msgid "Polish"
 msgstr ""
 
-#: netbox/netbox/settings.py:932
+#: netbox/netbox/settings.py:936
 msgid "Portuguese"
 msgstr ""
 
-#: netbox/netbox/settings.py:933
+#: netbox/netbox/settings.py:937
 msgid "Russian"
 msgstr ""
 
-#: netbox/netbox/settings.py:934
+#: netbox/netbox/settings.py:938
 msgid "Turkish"
 msgstr ""
 
-#: netbox/netbox/settings.py:935
+#: netbox/netbox/settings.py:939
 msgid "Ukrainian"
 msgstr ""
 
-#: netbox/netbox/settings.py:936
+#: netbox/netbox/settings.py:940
 msgid "Chinese"
 msgstr ""
 
@@ -16314,11 +16322,11 @@ msgstr ""
 
 #: netbox/templates/account/base.html:16
 #: netbox/templates/account/subscriptions.html:7
-#: netbox/templates/inc/user_menu.html:44
+#: netbox/templates/inc/user_menu.html:46
 msgid "Subscriptions"
 msgstr ""
 
-#: netbox/templates/account/base.html:19 netbox/templates/inc/user_menu.html:47
+#: netbox/templates/account/base.html:19 netbox/templates/inc/user_menu.html:49
 msgid "Preferences"
 msgstr ""
 
@@ -16483,6 +16491,8 @@ msgstr ""
 
 #: netbox/templates/base/layout.html:38 netbox/templates/base/layout.html:39
 #: netbox/templates/login.html:14 netbox/templates/login.html:15
+#: netbox/templates/rest_framework/api.html:27
+#: netbox/templates/rest_framework/api.html:28
 msgid "NetBox Logo"
 msgstr ""
 
@@ -16505,11 +16515,13 @@ msgid "Docs"
 msgstr ""
 
 #: netbox/templates/base/layout.html:167 netbox/templates/base/layout.html:168
-#: netbox/templates/rest_framework/api.html:10
+#: netbox/templates/rest_framework/api.html:7
+#: netbox/templates/rest_framework/api.html:30
 msgid "REST API"
 msgstr ""
 
 #: netbox/templates/base/layout.html:173 netbox/templates/base/layout.html:174
+#: netbox/templates/rest_framework/api.html:33
 msgid "REST API documentation"
 msgstr ""
 
@@ -16793,10 +16805,12 @@ msgid "Difference"
 msgstr ""
 
 #: netbox/templates/core/panels/objectchange_difference.html:8
+#: netbox/templates/rest_framework/pagination/numbers.html:4
 msgid "Previous"
 msgstr ""
 
 #: netbox/templates/core/panels/objectchange_difference.html:11
+#: netbox/templates/rest_framework/pagination/numbers.html:20
 msgid "Next"
 msgstr ""
 
@@ -18200,15 +18214,15 @@ msgstr ""
 msgid "Help center"
 msgstr ""
 
-#: netbox/templates/inc/user_menu.html:24
+#: netbox/templates/inc/user_menu.html:26
 msgid "Open user menu"
 msgstr ""
 
-#: netbox/templates/inc/user_menu.html:54
+#: netbox/templates/inc/user_menu.html:56
 msgid "Log Out"
 msgstr ""
 
-#: netbox/templates/inc/user_menu.html:61 netbox/templates/login.html:39
+#: netbox/templates/inc/user_menu.html:63 netbox/templates/login.html:39
 #: netbox/templates/login.html:84
 msgid "Log In"
 msgstr ""
@@ -18381,6 +18395,22 @@ msgstr ""
 #, python-format
 msgid ""
 "Click <a href=\"%(home_url)s\">here</a> to attempt loading NetBox again."
+msgstr ""
+
+#: netbox/templates/rest_framework/api.html:35
+msgid "API Docs"
+msgstr ""
+
+#: netbox/templates/rest_framework/api.html:52
+msgid "breadcrumbs"
+msgstr ""
+
+#: netbox/templates/rest_framework/api.html:69
+msgid "Extra Actions"
+msgstr ""
+
+#: netbox/templates/rest_framework/api.html:85
+msgid "Select format"
 msgstr ""
 
 #: netbox/templates/tenancy/object_contacts.html:8
