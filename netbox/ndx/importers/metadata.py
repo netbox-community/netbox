@@ -215,6 +215,7 @@ def apply_catalog_values(record, names, user):
     the user may not modify the object, or ValidationError if a value is invalid.
     """
     from ndx.matching import get_field_states
+    from ndx.signals import importing
 
     from .dcim import to_python_values
 
@@ -230,14 +231,16 @@ def apply_catalog_values(record, names, user):
                 raise PermissionsViolation()
             enforce_object_permission(obj, user, 'change')
             values = to_python_values(model, {name: record.catalog_values[name] for name in fields})
-            save_form(
-                get_importer(record.entry_type).form_class,
-                # A null value clears the field (the form ignores a null value)
-                {name: '' if value is None else value for name, value in values.items()},
-                obj,
-                user=user,
-                protected=fields,
-                label=model._meta.verbose_name,
-            )
+            # The record's conflicts are updated (once) below
+            with importing():
+                save_form(
+                    get_importer(record.entry_type).form_class,
+                    # A null value clears the field (the form ignores a null value)
+                    {name: '' if value is None else value for name, value in values.items()},
+                    obj,
+                    user=user,
+                    protected=fields,
+                    label=model._meta.verbose_name,
+                )
             enforce_object_permission(obj, user, 'change')
         set_pinned_fields(record, unpin=names)

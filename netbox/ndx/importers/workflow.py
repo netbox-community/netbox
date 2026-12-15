@@ -279,7 +279,8 @@ class RollBack(Exception):
 def import_successor(result, entry, user, client, checksums, target=None, choices=None):
     """
     Import the entry which has replaced a retired catalog entry, moving the retired entry's import record (if any) to
-    the replacement. A retired entry without a single replacement is skipped.
+    the replacement. A retired entry without a single replacement is skipped, as is one imported with a target or field
+    choices (which apply to the retired entry rather than its replacement).
     """
     ndx_id = result.ndx_id
     result.entry_type = entry.get('type') or 'device-type'
@@ -309,6 +310,12 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
     if (successor.get('type') or 'device-type') != result.entry_type or successor.get('vendor_slug') != vendor_slug:
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which is of a different type or vendor."
+        ).format(ndx_id=ndx_id, successor=successor_id)
+        return result
+    # A target or field choices were decided by reviewing the retired entry, not its replacement
+    if target is not None or choices:
+        result.message = _(
+            "Skipped: {ndx_id} has been replaced in the catalog by {successor}. Review {successor} instead."
         ).format(ndx_id=ndx_id, successor=successor_id)
         return result
 

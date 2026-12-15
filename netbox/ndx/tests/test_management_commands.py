@@ -6,7 +6,15 @@ from django.test import TestCase, override_settings
 
 from core.choices import JobStatusChoices
 from core.models import Job, ObjectChange
-from dcim.models import DeviceType, InterfaceTemplate, InventoryItemTemplate, Manufacturer
+from dcim.models import (
+    DeviceType,
+    FrontPortTemplate,
+    InterfaceTemplate,
+    InventoryItemTemplate,
+    Manufacturer,
+    PortTemplateMapping,
+    RearPortTemplate,
+)
 from ndx.choices import ImportRecordMatchChoices
 from ndx.jobs import SyncJob
 from ndx.models import ImportRecord
@@ -305,6 +313,27 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         device_type = self.create_device_type(match_method=ImportRecordMatchChoices.MATCH_LEGACY)
         self.call('--apply', '--user', 'admin')
         self.assertEqual(self.get_names(device_type), ['Gi{vc_position}/0/1'])
+
+    def test_template_with_port_mappings_kept(self):
+        device_type = self.create_device_type(names=())
+        front_port = FrontPortTemplate.objects.create(device_type=device_type, name='Front1', type='8p8c')
+        rear_port = RearPortTemplate.objects.create(device_type=device_type, name='Rear0', type='8p8c')
+        RearPortTemplate.objects.create(device_type=device_type, name='Rear{vc_position}', type='8p8c')
+        PortTemplateMapping.objects.create(
+            device_type=device_type, front_port=front_port, front_port_position=1, rear_port=rear_port,
+            rear_port_position=1,
+        )
+        self.client.get_entry.side_effect = None
+        self.client.get_entry.return_value = mock_entry(
+            slug='model', dtl={'rear-ports': [{'name': 'Rear{vc_position}', 'type': '8p8c'}]}
+        )
+
+        output = self.call('--apply', '--user', 'admin')
+
+        # Removing the rear port would delete its mapping to the front port
+        self.assertIn('kept rear-ports Rear0 (removing it would also delete', output)
+        self.assertEqual(device_type.rearporttemplates.count(), 2)
+        self.assertTrue(PortTemplateMapping.objects.filter(rear_port=rear_port).exists())
 
     def test_template_with_dependents_kept(self):
         device_type = self.create_device_type(names=())

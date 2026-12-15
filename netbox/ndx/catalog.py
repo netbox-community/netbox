@@ -154,9 +154,9 @@ def get_rename(preview, entry):
     Return the catalog's model name for the object matched by an ImportPreview, if the object has a different name.
     The name is omitted if the object's local name has been pinned.
     """
-    from .matching import KEEP_NAME_PIN, normalize
+    from .matching import KEEP_NAME_PIN, has_model_name, normalize
 
-    if (obj := preview.match.obj) is None:
+    if (obj := preview.match.obj) is None or not has_model_name(obj):
         return ''
     record = preview.match.tracking
     if record is not None and KEEP_NAME_PIN in record.pinned_fields:

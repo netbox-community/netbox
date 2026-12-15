@@ -255,7 +255,9 @@ class NDXClient:
         if use_cache:
             if (data := cache.get(cache_key)) is not None:
                 return NDXResponse(data)
-            if (error := cache.get(error_key)) is not None:
+            # A cached rate limit is retried by a caller prepared to wait for it
+            error = cache.get(error_key)
+            if error is not None and not (error.kind == RATE_LIMITED and _rate_limit_budget.get() is not None):
                 return NDXResponse(error=error)
 
         url = f'{self.api_url}/{path}'

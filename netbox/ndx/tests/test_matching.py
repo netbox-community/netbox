@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
@@ -8,7 +9,15 @@ from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
-from dcim.models import DeviceType, InterfaceTemplate, Manufacturer, ModuleType, ModuleTypeProfile, RackType
+from dcim.models import (
+    DeviceType,
+    InterfaceTemplate,
+    Manufacturer,
+    ModuleType,
+    ModuleTypeProfile,
+    RackType,
+    Site,
+)
 from ndx.catalog import annotate_matches, get_rename
 from ndx.choices import FieldChoices, ImportRecordMatchChoices
 from ndx.importers import get_importer, import_entries
@@ -452,6 +461,14 @@ class FieldOwnershipTestCase(ImportTestCase):
         record.pinned_fields = [KEEP_NAME_PIN]
         self.assertEqual(get_catalog_name(record, device_type), '')
 
+    def test_catalog_name_without_model_field(self):
+        # An object imported by a plugin's importer may have no model name to offer a rename of
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        record = create_import_record(site, 'acme/site-1', entry_type='site', catalog_values={'model': 'Other'})
+        self.assertEqual(get_catalog_name(record, site), '')
+        preview = SimpleNamespace(match=SimpleNamespace(obj=site, tracking=record), former_name='')
+        self.assertEqual(get_rename(preview, {'model': 'Other'}), '')
+
     def test_null_value_clears_unchanged_field(self):
         self.run_import(device_type_entry())
         entry = device_type_entry()
@@ -732,6 +749,21 @@ class RetiredEntryTestCase(ImportTestCase):
         self.assertFalse(result.success)
         # The record is not moved
         self.assertEqual(ImportRecord.objects.get().ndx_id, 'cisco/catalyst-9300')
+
+    def test_superseded_reviewed(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        retired = device_type_entry(superseded_by='catalyst-9300-v2', dtl={})
+        successor = device_type_entry(slug='catalyst-9300-v2', dtl={'u_height': 2.0})
+        # A target or choices decided by reviewing the retired entry are not applied to its replacement
+        for kwargs in ({'target': device_type}, {'choices': {'u_height': FieldChoices.CHOICE_CATALOG}}):
+            with self.subTest(**kwargs):
+                result = self.run_import(retired, client=get_client(retired, successor), **kwargs)
+                self.assertTrue(result.skipped)
+                self.assertIn('Review cisco/catalyst-9300-v2 instead', result.message)
+                self.assertEqual(ImportRecord.objects.get().ndx_id, 'cisco/catalyst-9300')
+                device_type.refresh_from_db()
+                self.assertEqual(device_type.u_height, 1)
 
     def test_superseded_by_other_type(self):
         retired = device_type_entry(superseded_by='nm-8x', dtl={})

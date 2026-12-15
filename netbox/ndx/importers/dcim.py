@@ -20,7 +20,7 @@ from dcim.models import (
     ModuleTypeProfile,
     RackType,
 )
-from dcim.models.device_component_templates import ComponentTemplateModel, ModularComponentTemplateModel
+from dcim.models.device_component_templates import ModularComponentTemplateModel
 from ndx.catalog import COMPONENT_TABLES
 from ndx.client import error_of, get_client
 from ndx.matching import (
@@ -803,12 +803,13 @@ def get_field_values(instance):
 
 def get_template_dependents(template):
     """
-    Return descriptions of the other component templates which would be deleted along with the given template.
+    Return descriptions of the other objects (such as child templates or port mappings) which would be deleted along
+    with the given template.
     """
     dependents = []
     for relation in template._meta.related_objects:
         model = relation.related_model
-        if relation.on_delete is not models.CASCADE or not issubclass(model, ComponentTemplateModel):
+        if relation.on_delete is not models.CASCADE:
             continue
         dependents.extend(
             f'{model._meta.verbose_name} {obj}'

@@ -1,3 +1,4 @@
+import json
 import re
 from unittest.mock import MagicMock, patch
 
@@ -5,7 +6,7 @@ from django.contrib.messages import get_messages
 from django.test import override_settings
 from django.urls import reverse
 
-from core.models import Job, ObjectType
+from core.models import Job, ObjectChange, ObjectType
 from dcim.models import DeviceType, Manufacturer, ModuleType, RackType
 from ndx.choices import ImportRecordMatchChoices
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, UPGRADE_URL
@@ -887,6 +888,24 @@ class ImportRecordFieldsViewTestCase(TestCase):
         self.assertEqual(self.device_type.u_height, 2)
         self.record.refresh_from_db()
         self.assertEqual((self.record.pinned_fields, self.record.conflicts), ([], []))
+
+    def test_use_catalog_value_changelog(self):
+        self.add_permissions('dcim.change_devicetype')
+        self.assertEqual(self.record.conflicts, ['u_height'])
+        self.post({'action': 'catalog', 'field': 'u_height'})
+
+        # The record's change is logged once, from its conflicts before the change
+        changes = ObjectChange.objects.filter(
+            changed_object_type=ObjectType.objects.get_for_model(ImportRecord), changed_object_id=self.record.pk
+        )
+        self.assertEqual(changes.count(), 1)
+        change = changes.get()
+        # Snapshots may serialize the array as JSON
+        conflicts = [
+            json.loads(value) if isinstance(value, str) else value
+            for value in (change.prechange_data['conflicts'], change.postchange_data['conflicts'])
+        ]
+        self.assertEqual(conflicts, [['u_height'], []])
 
     def test_use_all_catalog_values(self):
         self.add_permissions('dcim.change_devicetype')

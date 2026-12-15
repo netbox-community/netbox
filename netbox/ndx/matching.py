@@ -37,6 +37,7 @@ __all__ = (
     'get_managed_values',
     'get_pinned_fields',
     'get_review_hash',
+    'has_model_name',
     'normalize',
     'redact_match',
     'resolve_entries',
@@ -478,12 +479,24 @@ def get_pinned_fields(record, choices):
     return sorted(pinned)
 
 
+def has_model_name(obj):
+    """
+    Return True if the object is named by a model field (as are device, module, and rack types), such that it can be
+    renamed to the catalog's model name.
+    """
+    try:
+        type(obj)._meta.get_field(KEEP_NAME_PIN)
+    except FieldDoesNotExist:
+        return False
+    return True
+
+
 def get_catalog_name(record, obj):
     """
     Return the catalog's current model name for an object tracked by an import record, if it differs from the object's
     name (and the local name has not been pinned).
     """
-    if record is None or obj is None or KEEP_NAME_PIN in record.pinned_fields:
+    if record is None or obj is None or KEEP_NAME_PIN in record.pinned_fields or not has_model_name(obj):
         return ''
     name = str(record.catalog_values.get('model') or '').strip()
     if not name or normalize(obj.model) == normalize(name):

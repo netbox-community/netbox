@@ -261,6 +261,23 @@ class RateLimitRetryTestCase(SimpleTestCase):
         self.assertEqual(mock_get.call_count, 1)
         mock_sleep.assert_not_called()
 
+    def test_retry_cached_rate_limit(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('2')
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.search(q='9300')).kind, RATE_LIMITED)
+
+        # The cached error is returned to a caller which doesn't retry
+        self.assertEqual(error_of(self.client.search(q='9300')).kind, RATE_LIMITED)
+        self.assertEqual(mock_get.call_count, 1)
+
+        # A caller which retries makes the request, waiting out the rate limit
+        mock_get.reset_mock()
+        mock_get.side_effect = [rate_limited('2'), mock_response(data={'results': []})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.assertEqual(self.client.search(q='9300'), {'results': []})
+        self.assertEqual(mock_get.call_count, 2)
+        mock_sleep.assert_called_once_with(2)
+
     def test_retry_after_seconds(self, mock_get, mock_sleep):
         limited = rate_limited('3')
         mock_get.side_effect = [limited, mock_response(data={'tier': 'paid'})]
