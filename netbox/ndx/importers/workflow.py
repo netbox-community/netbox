@@ -253,6 +253,9 @@ def get_result_message(result, obj):
     ):
         if templates:
             messages.append(message.format(count=len(templates)))
+    if len(messages) > 1:
+        # End the summary as a sentence when others follow it
+        messages[0] = f'{messages[0]}.'
     return ' '.join(str(message) for message in messages)
 
 

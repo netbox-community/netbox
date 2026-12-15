@@ -103,8 +103,8 @@ class EnrichmentPowerThermalPanel(EnrichmentPanel):
     typical_power_draw_watts = attrs.NumericAttr('typical_power_draw_watts', label=_('Typical power draw (W)'))
     max_power_draw_watts = attrs.NumericAttr('max_power_draw_watts', label=_('Maximum power draw (W)'))
     power_capacity_watts = attrs.NumericAttr('power_capacity_watts', label=_('Power capacity (W)'))
-    tdp_watts = attrs.NumericAttr('tdp_watts', label=_('TDP (W)'))
-    airflow_cfm = attrs.NumericAttr('airflow_cfm', label=_('Airflow (CFM)'))
+    tdp_watts = attrs.NumericAttr('tdp_watts', label=_('Thermal design power (W)'))
+    airflow_cfm = attrs.NumericAttr('airflow_cfm', label=_('Airflow (cubic feet per minute)'))
     cooling_type = attrs.TextAttr('cooling_type', label=_('Cooling type'))
     noise_level_dba = attrs.NumericAttr('noise_level_dba', label=_('Noise level (dBA)'))
 
@@ -117,7 +117,7 @@ class EnrichmentEnvironmentalPanel(EnrichmentPanel):
     max_operating_humidity = attrs.NumericAttr('max_operating_humidity', label=_('Maximum humidity (%)'))
     max_operating_altitude_m = attrs.NumericAttr('max_operating_altitude_m', label=_('Maximum altitude (m)'))
     ingress_protection = attrs.TextAttr('ingress_protection', label=_('Ingress protection'))
-    mtbf_hours = attrs.NumericAttr('mtbf_hours', label=_('MTBF (hours)'))
+    mtbf_hours = attrs.NumericAttr('mtbf_hours', label=_('Mean time between failures (hours)'))
 
 
 class EnrichmentPlatformPanel(EnrichmentPanel):

@@ -140,6 +140,16 @@ class ImportRecord(ChangeLoggedModel):
         """
         return self.match_method in (ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
 
+    @property
+    def is_compared(self):
+        """
+        Return True if the catalog values of the object's fields are known (i.e. it has been imported since they were
+        first recorded), such that its conflicts can be determined.
+        """
+        from ndx.matching import get_managed_values
+
+        return bool(get_managed_values(self.catalog_values))
+
     def get_conflicts(self, obj=None):
         """
         Return the fields whose local values differ from the catalog and await review.

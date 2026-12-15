@@ -42,6 +42,11 @@
       {% endif %}
     </div>
   {% endif %}
+  {% if template_changes %}
+    <div class="alert alert-info" role="alert">
+      {{ template_changes }}
+    </div>
+  {% endif %}
   {% if conflict_labels %}
     <div class="alert alert-warning" role="alert">
       {% blocktrans trimmed count counter=conflict_labels|length with fields=conflict_labels|join:", " %}

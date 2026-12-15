@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from django.views.generic import View
 
 from core.choices import JobStatusChoices
@@ -157,6 +158,7 @@ class CatalogEntryView(NDXView):
                 preview is not None and preview.match.obj is not None and
                 not can_change(request.user, preview.match.obj)
             ),
+            'template_changes': get_template_changes(preview) if preview and not match_hidden else '',
             'components': get_component_tables(importer, dtl),
             'coverage': get_coverage(entry),
             'can_import': importer is not None and can_import(request.user),
@@ -484,8 +486,11 @@ class ImportRecordView(generic.ObjectView):
                 'vendor_slug': instance.vendor_slug, 'slug': instance.slug
             }) if is_enabled() else None,
             'ndx_web_url': get_web_url(),
-            'can_import': is_enabled() and can_import(request.user),
-            'review_url': get_review_url(instance) if is_enabled() else None,
+            # Re-importing an entry updates its object
+            'can_import': is_enabled() and can_import(request.user) and (
+                instance.object is None or can_change(request.user, instance.object)
+            ),
+            'review_url': get_review_url(instance) if is_enabled() and instance.object is not None else None,
         }
 
 
@@ -499,6 +504,27 @@ class ImportRecordBulkDeleteView(generic.BulkDeleteView):
     queryset = ImportRecord.objects.all()
     filterset = filtersets.ImportRecordFilterSet
     table = tables.ImportRecordTable
+
+
+def get_template_changes(preview):
+    """
+    Summarize the changes which importing an entry makes to the component templates of its matched object.
+    """
+    totals = {
+        action: sum(component[action] for component in preview.components)
+        for action in ('add', 'update', 'rename', 'remove')
+    }
+    changes = [
+        message.format(count=totals[action]) for action, message in (
+            ('add', ngettext("adds {count} template", "adds {count} templates", totals['add'])),
+            ('update', ngettext("updates {count} template", "updates {count} templates", totals['update'])),
+            ('rename', ngettext("renames {count} template", "renames {count} templates", totals['rename'])),
+            ('remove', ngettext("removes {count} template", "removes {count} templates", totals['remove'])),
+        ) if totals[action]
+    ]
+    if not changes:
+        return ''
+    return _("Importing this entry {changes}.").format(changes=', '.join(changes))
 
 
 def get_review_url(record):
@@ -609,6 +635,9 @@ class ImportRecordRenameView(GetReturnURLMixin, BaseObjectView):
                 obj.full_clean()
                 obj.save()
                 enforce_object_permission(obj, request.user, 'change')
+                # Later catalog renames are offered again
+                if KEEP_NAME_PIN in record.pinned_fields:
+                    set_pinned_fields(record, unpin=[KEEP_NAME_PIN])
         except PermissionsViolation:
             messages.error(request, _("You do not have permission to modify {object}.").format(object=old_name))
             return redirect(return_url)

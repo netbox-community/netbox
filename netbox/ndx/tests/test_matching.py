@@ -337,6 +337,9 @@ class FieldOwnershipTestCase(ImportTestCase):
         entry['dtl']['comments'] = 'Updated'
         result = self.run_import(entry)
         self.assertEqual(result.conflicts, ['comments'])
+        self.assertTrue(result.message.endswith(
+            'Catalyst 9300. Kept the local value of 1 field which differs from the catalog.'
+        ), result.message)
         device_type.refresh_from_db()
         self.assertEqual(device_type.comments, 'Local')
         record = ImportRecord.objects.get()

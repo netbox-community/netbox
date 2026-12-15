@@ -9,6 +9,7 @@ from core.models import Job, ObjectType
 from dcim.models import DeviceType, Manufacturer, ModuleType, RackType
 from ndx.choices import ImportRecordMatchChoices
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, UPGRADE_URL
+from ndx.matching import KEEP_NAME_PIN
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping, Provenance
 from netbox.config import get_config
 from users.models import ObjectPermission
@@ -63,6 +64,35 @@ class ImportRecordTestCase(
         response = self.client.get(record.get_absolute_url())
         self.assertHttpStatus(response, 200)
         self.assertNotContains(response, 'Lifecycle')
+
+    def test_conflicts_column(self):
+        self.add_permissions('ndx.view_importrecord')
+        ImportRecord.objects.filter(ndx_id='acme/model-1').update(
+            catalog_values={'model': 'Model 1', 'comments': 'From NDX'}
+        )
+        ImportRecord.objects.filter(ndx_id='acme/model-2').update(
+            catalog_values={'model': 'Model 2', 'comments': 'From NDX'}, conflicts=['comments']
+        )
+        response = self.client.get(reverse('ndx:importrecord_list'))
+        # A record whose object hasn't been compared with the catalog is indicated as such
+        self.assertContains(response, 'Not compared', count=1)
+        self.assertContains(response, 'title="comments"')
+
+    @override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
+    def test_import_controls(self):
+        record = ImportRecord.objects.get(ndx_id='acme/model-1')
+        import_url = reverse('ndx:catalog_import')
+        review_url = reverse('ndx:catalog_entry_review', kwargs={'vendor_slug': 'acme', 'slug': 'model-1'})
+        self.add_permissions('ndx.view_importrecord', 'dcim.view_devicetype', 'dcim.add_devicetype')
+
+        # Re-importing requires permission to change the tracked object
+        response = self.client.get(record.get_absolute_url())
+        self.assertContains(response, f'href="{review_url}"')
+        self.assertNotContains(response, import_url)
+
+        self.add_permissions('dcim.change_devicetype')
+        response = self.client.get(record.get_absolute_url())
+        self.assertContains(response, import_url)
 
 
 class ManufacturerMappingTestCase(ViewTestCases.OrganizationalObjectViewTestCase):
@@ -977,6 +1007,15 @@ class ImportRecordRenameViewTestCase(TestCase):
         # The slug is unchanged
         self.assertEqual(self.device_type.slug, 'old-name')
 
+    def test_rename_unpins_name(self):
+        self.record.pinned_fields = [KEEP_NAME_PIN, 'comments']
+        self.record.save()
+        self.client.post(self.url, {'action': 'rename'})
+        self.device_type.refresh_from_db()
+        self.assertEqual(self.device_type.model, 'New Name')
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.pinned_fields, ['comments'])
+
     def test_rename_legacy_record(self):
         ImportRecord.objects.filter(pk=self.record.pk).update(match_method=ImportRecordMatchChoices.MATCH_LEGACY)
         self.client.post(self.url, {'action': 'rename'})
@@ -1251,6 +1290,21 @@ class CatalogEntryMatchNoticeTestCase(NDXViewTestCase):
 
         Manufacturer.objects.create(name='Cisco', slug='cisco')
         self.assertNotContains(self.client.get(self.url), 'Importing this entry creates the manufacturer')
+
+    def test_template_changes_notice(self):
+        # No templates are changed by creating a new object
+        self.assertNotContains(self.client.get(self.url), 'Importing this entry adds')
+
+        device_type = create_local_device_type(model='Catalyst 9300', slug='local')
+        response = self.client.get(self.url)
+        added = sum(component['add'] for component in response.context['preview'].components)
+        self.assertGreater(added, 0)
+        self.assertContains(response, f'Importing this entry adds {added} templates.')
+
+        # The notice is omitted when the matched object is hidden
+        self.remove_permissions('dcim.view_devicetype')
+        self.assertNotContains(self.client.get(self.url), 'Importing this entry adds')
+        self.assertTrue(DeviceType.objects.filter(pk=device_type.pk).exists())
 
     def test_match_notice(self):
         device_type = create_local_device_type(model='Catalyst 9300', slug='local')
