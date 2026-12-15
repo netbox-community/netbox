@@ -10,6 +10,7 @@ from strawberry_django.optimizer import OptimizerStore
 from core.graphql.mixins import ChangelogMixin
 from core.models import ObjectType as ObjectType_
 from extras.graphql.mixins import CustomFieldsMixin, JournalEntriesMixin, TagsMixin
+from netbox.graphql.optimization import get_display
 from netbox.graphql.utils import register_model_graphql_type
 from users.graphql.mixins import OwnerMixin
 
@@ -82,8 +83,8 @@ class BaseObjectType:
         return queryset
 
     @strawberry_django.field
-    def display(self) -> str:
-        return str(self)
+    def display(self, info: Info) -> str:
+        return get_display(self, info)
 
     @strawberry_django.field
     def class_type(self) -> str:

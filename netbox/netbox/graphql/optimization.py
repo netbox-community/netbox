@@ -1,6 +1,8 @@
 import uuid
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -12,6 +14,7 @@ __all__ = (
     'RestrictedGFKResolver',
     'RestrictedRelationResolver',
     'build_gfk_prefetch',
+    'get_display',
     'optimize_prefetch_queryset',
     'restrict_related_objects',
 )
@@ -198,3 +201,51 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
             batches[key] = batch
 
     return batch[1][id(instance)]
+
+
+def _get_unloaded_copy(instance: Model) -> Model:
+    """
+    Return a copy of the instance without any loaded relations, which loads them in batches with its peers.
+    """
+    clone = copy(instance)
+    clone._state.fields_cache = {}
+    clone.__dict__.pop('_prefetched_objects_cache', None)
+    clone._state.fetch_mode = FETCH_PEERS
+    return clone
+
+
+def get_display(instance: Model, info: Info) -> str:
+    """
+    Return an object's string representation for its GraphQL display field, independent of the rest of the query.
+
+    The relations which a query loads are restricted to objects the user may view, so __str__() could see a related
+    object as missing only because the query selected that relation. It is instead called on a copy of the object
+    without the loaded relations, which reads them as stored. The copies of the objects loaded by the same query are
+    peers, so each relation read by __str__() is loaded with one query for all of them.
+    """
+    user = info.context.request.user
+    # Nothing is hidden from a superuser (as in RestrictedQuerySet.restrict()), so the loaded relations are complete
+    if user and user.is_active and user.is_superuser:
+        return str(instance)
+
+    request = info.context.request
+    if not hasattr(request, '_graphql_display_copies'):
+        request._graphql_display_copies = {}
+    batches = request._graphql_display_copies
+
+    peers = instance._state.peers
+    batch = batches.get(id(peers)) if peers else None
+    if batch is None or id(instance) not in batch[1]:
+        originals = [peer for ref in peers if (peer := ref()) is not None] if peers else []
+        if not any(original is instance for original in originals):
+            originals = [instance]
+        copies = {id(original): _get_unloaded_copy(original) for original in originals}
+        refs = tuple(weakref.ref(clone) for clone in copies.values())
+        for clone in copies.values():
+            clone._state.peers = refs
+        # Keep the originals referenced, so their ids are not reused while the batch is cached
+        batch = (originals, copies)
+        if peers:
+            batches[id(peers)] = batch
+
+    return str(batch[1][id(instance)])
