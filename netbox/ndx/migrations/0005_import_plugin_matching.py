@@ -45,7 +45,7 @@ def import_plugin_data(apps, schema_editor):
             UPDATE {ImportRecord._meta.db_table} AS record
             SET catalog_values = jsonb_build_object('model', plugin.ndx_model)
             FROM {PLUGIN_IMPORT_RECORD_TABLE} AS plugin
-            WHERE plugin.ndx_id = record.ndx_id AND COALESCE(plugin.ndx_model, '') != ''
+            WHERE plugin.id = record.id AND plugin.ndx_id = record.ndx_id AND COALESCE(plugin.ndx_model, '') != ''
             """
         )
 
@@ -65,7 +65,7 @@ def import_plugin_data(apps, schema_editor):
                         SELECT jsonb_array_elements_text(COALESCE(plugin.conflicts::jsonb, '[]'))
                     )
                 FROM {PLUGIN_IMPORT_RECORD_TABLE} AS plugin
-                WHERE plugin.ndx_id = record.ndx_id
+                WHERE plugin.id = record.id AND plugin.ndx_id = record.ndx_id
                 """,
                 [list(MATCH_METHODS)],
             )

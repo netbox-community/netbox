@@ -322,10 +322,15 @@ class ImportPluginMatchingTestCase(TestCase):
             cursor.execute(PLUGIN_SCHEMA)
             if matching:
                 cursor.execute(PLUGIN_MATCHING_SCHEMA)
+            # Each record copied from the plugin retains its ID
             cursor.executemany(
                 "INSERT INTO netbox_ndx_ndximportrecord (id, ndx_id, ndx_model) VALUES (%s, %s, %s)",
-                [(1, 'cisco/model-1', 'Catalog Model 1'), (2, 'cisco/model-2', ''), (3, 'cisco/model-3', 'Model 3'),
-                 (4, 'cisco/orphan', 'Orphan')],
+                [
+                    (self.records[0].pk, 'cisco/model-1', 'Catalog Model 1'),
+                    (self.records[1].pk, 'cisco/model-2', ''),
+                    (self.records[2].pk, 'cisco/model-3', 'Model 3'),
+                    (self.records[3].pk + 1000, 'cisco/orphan', 'Orphan'),
+                ],
             )
 
     def test_mark_legacy_records(self):
@@ -362,10 +367,10 @@ class ImportPluginMatchingTestCase(TestCase):
                 """,
                 [
                     ('name', '{"model": "Stale", "u_height": 2, "airflow": "passive"}', '["u_height", "model"]',
-                     '["airflow"]', 1),
+                     '["airflow"]', self.records[0].pk),
                     # An unrecognized match method, and null values
-                    ('bogus', None, None, None, 2),
-                    ('manual', '{"u_height": 1}', '[]', '[]', 3),
+                    ('bogus', None, None, None, self.records[1].pk),
+                    ('manual', '{"u_height": 1}', '[]', '[]', self.records[2].pk),
                 ],
             )
 
@@ -390,6 +395,30 @@ class ImportPluginMatchingTestCase(TestCase):
         # A record without a counterpart in the plugin is unchanged
         record = ImportRecord.objects.get(ndx_id='cisco/model-4')
         self.assertEqual((record.match_method, record.catalog_values), ('created', {}))
+
+    def test_plugin_record_not_copied(self):
+        """
+        A plugin record which was not copied (e.g. as its object no longer existed) doesn't apply to a record
+        subsequently created for the same entry.
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(PLUGIN_SCHEMA)
+            cursor.execute(PLUGIN_MATCHING_SCHEMA)
+            cursor.execute(
+                """
+                INSERT INTO netbox_ndx_ndximportrecord (id, ndx_id, ndx_model, match_method, ndx_values, pinned_fields,
+                    conflicts)
+                VALUES (%s, 'cisco/model-1', 'Stale', 'name', '{"u_height": 2}', '["u_height"]', '["airflow"]')
+                """,
+                [self.records[3].pk + 1000],
+            )
+
+        self.run_migration(matching_migration.import_plugin_data)
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-1')
+        self.assertEqual(record.match_method, 'created')
+        self.assertEqual(record.catalog_values, {})
+        self.assertEqual((record.pinned_fields, record.conflicts), ([], []))
 
     def test_manufacturer_mappings(self):
         juniper = Manufacturer.objects.create(name='Juniper', slug='juniper')
