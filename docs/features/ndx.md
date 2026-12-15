@@ -132,6 +132,14 @@ The plugin's settings (under `PLUGINS_CONFIG['netbox_ndx']`) are not used, with 
 | `cache_timeout`, `error_cache_timeout` | Removed                                                       |
 | `populate_core_end_of_life` | Removed (an end of life date set locally is never overwritten)           |
 
+### Permissions and Management Commands
+
+* Importing an entry which matches an existing type requires permission to change that type. (The plugin also required permission to add a type.)
+* The NDX panel of an imported type is shown only to users with permission to view import records.
+* `ndx_sync --apply` requires `--user`, and the command exits with an error if the check fails or any update can't be applied.
+* The `--include-adopted` option of `ndx_report_renames` is now `--include-matched`.
+* If [netbox-branching](https://github.com/netboxlabs/netbox-branching) is configured to exempt import records from branches, changes made to an imported type within a branch update its import record when the branch is merged.
+
 ### REST API
 
 The plugin's REST API endpoints have moved from `/api/plugins/ndx/` to `/api/ndx/`, and have changed as follows:

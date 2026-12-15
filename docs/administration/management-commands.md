@@ -36,7 +36,7 @@ python3 netbox/manage.py ndx_sync [--vendor <slug>] [--apply --user <username>]
 
 ## ndx_repair_templates
 
-Remove conflicting component templates from types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries. Templates of the same type conflict when their names resolve to the same name for a device (for example, `GigabitEthernet1/0/1` and `GigabitEthernet{vc_position:1}/0/1`), which prevents devices from being created from the type. Of each set of conflicting templates, the one listed by the type's catalog entry is kept; a set of which the catalog lists none or several is reported and left unchanged, as is a template on which other templates depend. Conflicting templates are only reported unless `--apply` is passed, along with `--user` to name the user to whom the deletions are attributed.
+Remove conflicting component templates from types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries. Templates of the same type conflict when their names resolve to the same name for a device (for example, `GigabitEthernet1/0/1` and `GigabitEthernet{vc_position:1}/0/1`), which prevents devices from being created from the type. Of each set of conflicting templates, the one listed by the type's catalog entry is kept; a set of which the catalog lists none or several is reported and left unchanged, as is a template on which other templates depend. Conflicting templates are only reported unless `--apply` is passed, along with `--user` to name the user to whom the deletions are attributed. The command exits with an error if any template can't be removed; the others are removed regardless.
 
 ```
 python3 netbox/manage.py ndx_repair_templates [--apply --user <username>]
