@@ -11,10 +11,12 @@ from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
 from core.choices import DataSourceStatusChoices, JobStatusChoices
+from core.events import OBJECT_UPDATED
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
-from core.models import DataFile, DataSource, Job, ObjectChange
+from core.models import DataFile, DataSource, Job, ObjectChange, ObjectType
 from core.signals import job_end
-from extras.models import ConfigContext
+from extras.choices import EventRuleActionChoices
+from extras.models import ConfigContext, EventRule, Webhook
 from users.models import User
 
 
@@ -183,6 +185,28 @@ class SyncDataSourceJobTestCase(TestCase):
         self.assertEqual(change.user, user)
         self.assertEqual(change.prechange_data['data'], {'foo': 1})
         self.assertEqual(change.postchange_data['data'], {'foo': 2})
+
+    def test_run_enqueues_webhook_for_auto_synced_changes(self):
+        """A webhook copies the job's request, so the request must carry every attribute a real one does. Ref: #24038"""
+        config_context, path = self._create_auto_synced_config_context()
+        path.write_text('{"foo": 2}')
+        webhook = Webhook.objects.create(name='Webhook 1', payload_url='http://localhost:9000/')
+        event_rule = EventRule.objects.create(
+            name='Event Rule 1',
+            event_types=[OBJECT_UPDATED],
+            action_type=EventRuleActionChoices.WEBHOOK,
+            action_object_type=ObjectType.objects.get_for_model(Webhook),
+            action_object_id=webhook.pk,
+        )
+        event_rule.object_types.set([ObjectType.objects.get_for_model(ConfigContext)])
+        user = User.objects.create_user(username='testuser')
+        runner = _make_runner(SyncDataSourceJob, object_id=config_context.data_source.pk, user=user)
+
+        with patch('extras.event_rules.get_queue') as get_queue:
+            runner.run()
+
+        get_queue.return_value.enqueue.assert_called_once()
+        self.assertEqual(get_queue.return_value.enqueue.call_args.kwargs['request'].user, user)
 
     def test_run_raises_when_datasource_no_longer_exists(self):
         # If the DataSource was deleted between enqueue and run, the initial lookup

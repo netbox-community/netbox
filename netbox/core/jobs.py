@@ -54,6 +54,7 @@ class SyncDataSourceJob(JobRunner):
             'user': self.job.user,
             'method': 'POST',
             'path': '',
+            'path_info': '',
             'id': uuid.uuid4(),
         })
 
