@@ -440,7 +440,7 @@ _inventory_item_template_parent_resolver = RestrictedRelationResolver('parent', 
 )
 class InventoryItemTemplateType(LtreeNodeMixin, ComponentTemplateType):
     role: Annotated['InventoryItemRoleType', strawberry.lazy('dcim.graphql.types')] | None
-    manufacturer: Annotated['ManufacturerType', strawberry.lazy('dcim.graphql.types')]
+    manufacturer: Annotated['ManufacturerType', strawberry.lazy('dcim.graphql.types')] | None
 
     @strawberry_django.field(prefetch_related=_inventory_item_template_parent_resolver.prefetch, only=['parent_id'])
     def parent(self, info: Info) -> Annotated[
