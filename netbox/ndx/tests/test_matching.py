@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +12,7 @@ from ndx.catalog import annotate_matches, get_rename
 from ndx.choices import FieldChoices, ImportRecordMatchChoices
 from ndx.importers import get_importer, import_entries
 from ndx.importers.dcim import DeviceTypeImporter
+from ndx.importers.metadata import apply_catalog_values
 from ndx.importers.utils import form_changes
 from ndx.matching import KEEP_NAME_PIN, FieldState, get_catalog_name, get_field_states
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
@@ -446,16 +448,69 @@ class FieldOwnershipTestCase(ImportTestCase):
         record.pinned_fields = [KEEP_NAME_PIN]
         self.assertEqual(get_catalog_name(record, device_type), '')
 
-    def test_null_value_not_tracked(self):
+    def test_null_value_clears_unchanged_field(self):
         self.run_import(device_type_entry())
         entry = device_type_entry()
         entry['dtl']['comments'] = None
         result = self.run_import(entry)
         self.assertEqual(result.conflicts, [])
         record = ImportRecord.objects.get()
-        self.assertNotIn('comments', record.catalog_values)
+        self.assertIsNone(record.catalog_values['comments'])
         self.assertEqual(record.conflicts, [])
-        self.assertEqual(DeviceType.objects.get().comments, 'From NDX')
+        self.assertEqual(DeviceType.objects.get().comments, '')
+
+    def test_null_value_keeps_local_change(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.comments = 'Local'
+        device_type.save()
+
+        entry = device_type_entry()
+        entry['dtl']['comments'] = None
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, ['comments'])
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'Local')
+
+    def test_dropped_value_follows_catalog(self):
+        self.run_import(device_type_entry())
+        entry = device_type_entry()
+        del entry['dtl']['weight']
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        self.assertIsNone(DeviceType.objects.get().weight)
+
+        # A value supplied again is imported without flagging a conflict
+        entry['dtl']['weight'] = 10
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        self.assertEqual(DeviceType.objects.get().weight, 10)
+        self.assertEqual(ImportRecord.objects.get().conflicts, [])
+
+    def test_null_value_ignored_for_required_field(self):
+        self.run_import(device_type_entry())
+        entry = device_type_entry()
+        entry['dtl']['u_height'] = None
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.conflicts, [])
+        self.assertEqual(DeviceType.objects.get().u_height, 1)
+        self.assertNotIn('u_height', ImportRecord.objects.get().catalog_values)
+
+    def test_decimal_value_rounded(self):
+        entry = device_type_entry()
+        entry['dtl']['weight'] = 7.4
+        self.run_import(entry)
+        self.assertEqual(ImportRecord.objects.get().catalog_values['weight'], '7.40')
+
+        # The catalog value can be applied after a local change
+        device_type = DeviceType.objects.get()
+        device_type.weight = 9
+        device_type.save()
+        record = ImportRecord.objects.get()
+        apply_catalog_values(record, ['weight'], self.user)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.weight, Decimal('7.40'))
 
     def test_rejected_value_not_tracked(self):
         entry = device_type_entry()

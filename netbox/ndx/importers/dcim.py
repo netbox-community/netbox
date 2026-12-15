@@ -1,6 +1,7 @@
 import copy
 import json
 import logging
+from decimal import Decimal
 from pathlib import Path
 
 from django.core.exceptions import FieldDoesNotExist, ValidationError
@@ -384,6 +385,8 @@ class DCIMTypeImporter(Importer):
     form_class = None
     # The counter of objects which use a type
     usage_field = None
+    # Fields which keep their value when the catalog no longer supplies one
+    retained_fields = ('end_of_life', 'attribute_data')
 
     def resolve(self, entry, target=None, client=None):
         match = resolve_entry(self.model, entry, target=target)
@@ -428,19 +431,45 @@ class DCIMTypeImporter(Importer):
         Return the catalog's values for the object's fields (other than its manufacturer), as supplied to its import
         form.
         """
-        # A null value is not imported
+        # A null value is imported only for a field which may be cleared
         values = {
             name: dtl[name] for name in self.form_class.base_fields
-            if dtl.get(name) is not None and name not in EXCLUDED_PARENT_FIELDS and
-            not isinstance(dtl[name], (list, dict))
+            if name in dtl and name not in EXCLUDED_PARENT_FIELDS and not isinstance(dtl[name], (list, dict)) and
+            (dtl[name] is not None or self.is_clearable(name))
         }
         values['model'] = entry.get('model')
         if 'slug' in self.form_class.base_fields:
             values['slug'] = entry.get('slug')
-        if 'part_number' in self.form_class.base_fields and entry.get('part_number') is not None:
+        if 'part_number' in self.form_class.base_fields and 'part_number' in entry:
             # A whitespace-only part number would be mistaken for a real one
-            values['part_number'] = str(entry['part_number']).strip()
+            values['part_number'] = str(entry['part_number'] or '').strip() or None
         return values
+
+    def is_clearable(self, name):
+        """
+        Return True if the catalog may clear the given field, by supplying a null value or no longer supplying one.
+        """
+        if name in self.retained_fields:
+            return False
+        try:
+            field = self.model._meta.get_field(name)
+        except FieldDoesNotExist:
+            return False
+        return not isinstance(field, models.BooleanField) and (field.null or field.blank)
+
+    def get_catalog_values(self, entry, dtl, match):
+        """
+        Return the catalog's values for the matched object's fields (as supplied to its import form), and the import
+        record whose catalog values apply to the object.
+        """
+        values = self.get_values(entry, dtl)
+        record = self.get_tracking_record(match, to_python_values(self.model, values))
+        # A field whose value the catalog no longer supplies is treated as if its value were null
+        if record is not None:
+            for name in get_managed_values(record.catalog_values):
+                if name not in values and self.is_clearable(name):
+                    values[name] = None
+        return values, record
 
     def get_extra_values(self, entry, match, user):
         """
@@ -455,8 +484,9 @@ class DCIMTypeImporter(Importer):
         """
         Return the FieldStates of the matched object, and the catalog's values (converted to Python types).
         """
-        values = to_python_values(self.model, self.get_values(entry, dtl))
-        return get_field_states(match.obj, self.get_tracking_record(match, values), values, choices), values
+        raw_values, record = self.get_catalog_values(entry, dtl, match)
+        values = to_python_values(self.model, raw_values)
+        return get_field_states(match.obj, record, values, choices), values
 
     def get_tracking_record(self, match, values):
         """
@@ -478,8 +508,12 @@ class DCIMTypeImporter(Importer):
         else:
             # An existing object keeps its manufacturer, model, and slug, as well as any field changed locally
             states, values = self.get_field_states(entry, dtl, match, choices)
-            raw_values = self.get_values(entry, dtl)
-            record = {state.name: raw_values[state.name] for state in states if state.write}
+            raw_values = self.get_catalog_values(entry, dtl, match)[0]
+            # A null value clears the field (the form ignores a null value)
+            record = {
+                state.name: '' if raw_values.get(state.name) is None else raw_values[state.name]
+                for state in states if state.write
+            }
         record.update(self.get_extra_values(entry, match, user))
 
         obj = save_form(
@@ -845,7 +879,8 @@ def matches_template(form_class, item, instance):
 
 def to_python_values(model, values):
     """
-    Convert catalog values to the Python types of the model's fields. A value which cannot be converted is retained.
+    Convert catalog values to the Python types of the model's fields. A decimal value is rounded to the field's
+    precision, as it would be saved. A value which cannot be converted is retained.
     """
     converted = {}
     for name, value in values.items():
@@ -854,6 +889,9 @@ def to_python_values(model, values):
             converted[name] = field.to_python(value)
         except (FieldDoesNotExist, ValidationError, TypeError, ValueError):
             converted[name] = value
+            continue
+        if isinstance(field, models.DecimalField) and isinstance(converted[name], Decimal):
+            converted[name] = converted[name].quantize(Decimal(1).scaleb(-field.decimal_places))
     return converted
 
 

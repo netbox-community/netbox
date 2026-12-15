@@ -216,6 +216,8 @@ def apply_catalog_values(record, names, user):
     """
     from ndx.matching import get_field_states
 
+    from .dcim import to_python_values
+
     obj = record.object
     states = {state.name: state for state in get_field_states(obj, record)}
     if unknown := sorted(set(names) - set(states)):
@@ -227,9 +229,11 @@ def apply_catalog_values(record, names, user):
             if not user.has_perm(f'{model._meta.app_label}.change_{model._meta.model_name}'):
                 raise PermissionsViolation()
             enforce_object_permission(obj, user, 'change')
+            values = to_python_values(model, {name: record.catalog_values[name] for name in fields})
             save_form(
                 get_importer(record.entry_type).form_class,
-                {name: record.catalog_values[name] for name in fields},
+                # A null value clears the field (the form ignores a null value)
+                {name: '' if value is None else value for name, value in values.items()},
                 obj,
                 user=user,
                 protected=fields,
