@@ -72,6 +72,8 @@ haeki
 harryajc
 hblandford
 himanchalkaushale
+husse1n10
+hzshashwat
 ianb-mp
 ifoughal
 ipb-devops
@@ -142,7 +144,6 @@ rodvand
 sebb0
 sensiblecoder
 sergiolpzgmz
-shakebox
 shrinet82
 somiljain2006
 stalker-nn

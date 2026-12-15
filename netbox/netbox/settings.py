@@ -632,6 +632,10 @@ STATICFILES_DIRS = (
     # the pre-rendered site); collectstatic tolerates that.
     ('docs', _PATHS.static_docs_root),  # Prefix with /docs
 )
+STATICFILES_FINDERS = (
+    'django.contrib.staticfiles.finders.FileSystemFinder',
+    'netbox.staticfiles.AppDirectoriesFinder',
+)
 
 # Media URL
 MEDIA_URL = f'/{BASE_PATH}media/'
@@ -801,7 +805,7 @@ REST_FRAMEWORK = {
         'netbox.api.authentication.TokenAuthentication',
     ),
     'DEFAULT_FILTER_BACKENDS': (
-        'django_filters.rest_framework.DjangoFilterBackend',
+        'netbox.api.filters.NetBoxFilterBackend',
         'netbox.api.filters.OrderingFilter',
     ),
     'DEFAULT_METADATA_CLASS': 'netbox.api.metadata.BulkOperationMetadata',
