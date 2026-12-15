@@ -2770,6 +2770,9 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         cls.foreign_interface = InterfaceTemplate.objects.create(
             device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
         )
+        cls.foreign_parent = InventoryItemTemplate.objects.create(
+            device_type=other_device_type, name='Chassis', manufacturer=manufacturer, role=role
+        )
 
     @tag('regression')  # Ref: #23748
     def test_create_rejects_foreign_component(self):
@@ -2821,6 +2824,35 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         manufacturers = {row['name']: row['manufacturer'] for row in data['data']['inventory_item_template_list']}
         self.assertIsNone(manufacturers['Inventory Item Template 1'])
         self.assertEqual(manufacturers['Inventory Item Template 2'], {'name': 'Test Manufacturer 1'})
+
+    @tag('regression')  # Ref: #23896
+    def test_create_rejects_foreign_parent(self):
+        """A parent template on another device type returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitemtemplate')
+        template_count = InventoryItemTemplate.objects.count()
+        data = {
+            'device_type': DeviceType.objects.get(slug='device-type-1').pk,
+            'name': 'Optic',
+            'parent': self.foreign_parent.pk,
+        }
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        self.assertEqual(InventoryItemTemplate.objects.count(), template_count)
+
+    @tag('regression')  # Ref: #23896
+    def test_update_rejects_foreign_parent(self):
+        """A parent template on another device type returns HTTP 400 and leaves the template unchanged."""
+        self.add_permissions('dcim.change_inventoryitemtemplate')
+        template = InventoryItemTemplate.objects.get(name='Inventory Item Template 1')
+        data = {'parent': self.foreign_parent.pk}
+
+        response = self.client.patch(self._get_detail_url(template), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        template.refresh_from_db()
+        self.assertIsNone(template.parent_id)
 
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):

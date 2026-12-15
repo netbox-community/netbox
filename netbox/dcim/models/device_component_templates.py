@@ -1,6 +1,6 @@
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.indexes import GistIndex
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -1095,16 +1095,28 @@ class InventoryItemTemplate(LtreeModel, ComponentTemplateModel):
     def clean(self):
         super().clean()
 
-        if (
-            self.device_type_id
-            and (component := self.component)
-            and getattr(component, 'device_type_id', None) != self.device_type_id
-        ):
-            raise ValidationError(
-                _("Component template ({component}) must belong to the same device type.").format(
-                    component=component
-                )
-            )
+        if not self.device_type_id:
+            return
+        errors = {}
+
+        try:
+            parent = self.parent
+        except InventoryItemTemplate.DoesNotExist:
+            # Already reported by field validation
+            parent = None
+        if parent and parent.device_type_id != self.device_type_id:
+            # Name this template, as bulk edit reports the error without identifying the object
+            errors['parent'] = _(
+                "The parent of inventory item template {name} ({parent}) must belong to the same device type."
+            ).format(name=self.name, parent=parent)
+
+        if (component := self.component) and getattr(component, 'device_type_id', None) != self.device_type_id:
+            errors[NON_FIELD_ERRORS] = _(
+                "Component template ({component}) must belong to the same device type."
+            ).format(component=component)
+
+        if errors:
+            raise ValidationError(errors)
 
     def instantiate(self, parent=None, **kwargs):
         """

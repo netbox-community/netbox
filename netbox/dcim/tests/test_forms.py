@@ -2015,3 +2015,17 @@ class InventoryItemTemplateFormTestCase(TestCase):
                 form.save()
                 template.refresh_from_db()
                 self.assertEqual(template.component, component)
+
+    @tag('regression')  # Ref: #23896
+    def test_foreign_parent_rejected(self):
+        foreign_parent = InventoryItemTemplate.objects.create(
+            device_type=self.foreign_interface.device_type, name='Chassis'
+        )
+        data = {'device_type': self.device_type.pk, 'name': 'Optic', 'parent': foreign_parent.pk}
+
+        form = InventoryItemTemplateForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertEqual(
+            form.errors['parent'],
+            ['The parent of inventory item template Optic (Chassis) must belong to the same device type.']
+        )
