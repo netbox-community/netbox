@@ -1,0 +1,156 @@
+import uuid
+from collections import defaultdict
+
+from django.contrib.auth import get_user_model
+from django.core.management.base import BaseCommand, CommandError
+from django.db import router, transaction
+
+from ndx.choices import ImportRecordMatchChoices
+from ndx.client import error_of, get_client, retry_on_rate_limit
+from ndx.importers import get_importer
+from ndx.importers.dcim import ComponentTemplatesMixin, get_template_dependents, resolve_template_name
+from ndx.importers.workflow import parse_ndx_id
+from ndx.models import ImportRecord
+from ndx.utils import is_enabled
+from netbox.registry import registry
+from utilities.request import NetBoxFakeRequest, apply_request_processors
+
+
+class Command(BaseCommand):
+    help = (
+        "Remove component templates which conflict with others of the same type once their {vc_position} tokens are "
+        "resolved, from objects created by importing NDX catalog entries. Of each set of conflicting templates, the "
+        "one listed by the catalog is kept."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--apply',
+            action='store_true',
+            help="Delete the conflicting templates (otherwise, they are only reported)"
+        )
+        parser.add_argument(
+            '--user',
+            help="The user to which the deletions are attributed (required with --apply)"
+        )
+
+    def handle(self, *args, **options):
+        if not is_enabled():
+            raise CommandError("The NDX integration is not enabled. Set NDX_API_TOKEN to enable it.")
+
+        if options['apply'] and not options['user']:
+            raise CommandError("--user is required with --apply.")
+        user = None
+        if options['user']:
+            try:
+                user = get_user_model().objects.get(username=options['user'], is_active=True)
+            except get_user_model().DoesNotExist:
+                raise CommandError(f"Active user not found: {options['user']}")
+
+        client = get_client()
+        conflicts = []
+        for record, obj, importer, groups in self.find_conflicts():
+            if (parsed := parse_ndx_id(record.ndx_id)) is None:
+                self.stdout.write(self.style.WARNING(f"{record.ndx_id}: skipped (invalid NDX ID)"))
+                continue
+            # Wait out any rate limit
+            with retry_on_rate_limit():
+                entry = client.get_entry(*parsed)
+            if error := error_of(entry):
+                self.stdout.write(self.style.WARNING(f"{record.ndx_id}: skipped ({error.title})"))
+                continue
+            dtl = entry.get('dtl') or {}
+            for key, model, templates in groups:
+                names = {item.get('name') for item in dtl.get(key) or [] if isinstance(item, dict)}
+                listed = [template for template in templates if template.name in names]
+                template_names = ', '.join(template.name for template in templates)
+                if len(listed) != 1:
+                    self.stdout.write(self.style.WARNING(
+                        f"{record.ndx_id}: skipped {key} {template_names} (the catalog lists "
+                        f"{'none' if not listed else 'more than one'} of them)"
+                    ))
+                    continue
+                for template in templates:
+                    if template.pk == listed[0].pk:
+                        continue
+                    if dependents := get_template_dependents(template):
+                        self.stdout.write(self.style.WARNING(
+                            f"{record.ndx_id}: kept {key} {template.name} (removing it would also delete "
+                            f"{', '.join(dependents)})"
+                        ))
+                        continue
+                    self.stdout.write(f"{record.ndx_id}: {key} {template.name} conflicts with {listed[0].name}")
+                    conflicts.append((obj, importer, template))
+
+        if not conflicts:
+            self.stdout.write(self.style.SUCCESS("No conflicting templates to remove."))
+            return
+        if not options['apply']:
+            self.stdout.write(f"{len(conflicts)} template(s) to remove. Run with --apply to remove them.")
+            return
+
+        # Apply request processors so that changes are logged and attributed to the user
+        request = NetBoxFakeRequest({
+            'META': {},
+            'COOKIES': {},
+            'POST': {},
+            'GET': {},
+            'FILES': {},
+            'user': user,
+            'method': 'POST',
+            'path': '',
+            'id': uuid.uuid4(),
+        })
+        repaired = defaultdict(set)
+        removed = 0
+        failed = []
+        try:
+            with apply_request_processors(request):
+                for obj, importer, template in conflicts:
+                    # A failure to remove one template doesn't prevent the removal of others
+                    try:
+                        with transaction.atomic(using=router.db_for_write(type(template))):
+                            template.snapshot()
+                            template.delete()
+                    except Exception as e:
+                        self.stdout.write(self.style.ERROR(f"{obj}: failed to remove {template.name} ({e})"))
+                        failed.append(f"{obj}: {template.name}")
+                        continue
+                    removed += 1
+                    repaired[obj].add((importer, type(template)))
+        finally:
+            # Recalculate the cached template counts of each object
+            for obj, models in repaired.items():
+                for importer, model in models:
+                    if counter := registry['counter_fields'].get(model, {}).get(f'{importer.parent_field}_id'):
+                        type(obj).objects.filter(pk=obj.pk).update(
+                            **{counter: model.objects.filter(**{importer.parent_field: obj}).count()}
+                        )
+        self.stdout.write(self.style.SUCCESS(f"Removed {removed} template(s) from {len(repaired)} object(s)."))
+        if failed:
+            raise CommandError(f"Failed to remove {len(failed)} template(s): {'; '.join(failed)}")
+
+    def find_conflicts(self):
+        """
+        Yield each object created from the catalog which has conflicting component templates, as a tuple of its import
+        record, the object, its importer, and a list of the conflicting templates (as tuples of the catalog key,
+        template model, and templates).
+        """
+        records = ImportRecord.objects.filter(
+            match_method__in=(ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
+        ).order_by('ndx_id')
+        for record in records.prefetch_related('object').iterator(chunk_size=500):
+            importer = get_importer(record.entry_type)
+            if (obj := record.object) is None or not isinstance(importer, ComponentTemplatesMixin):
+                continue
+            groups = []
+            for key, form_class in importer.component_forms.items():
+                model = form_class._meta.model
+                if key == 'port-mappings':
+                    continue
+                templates = defaultdict(list)
+                for template in model.objects.filter(**{importer.parent_field: obj}).order_by('pk'):
+                    templates[resolve_template_name(template.name)].append(template)
+                groups.extend((key, model, group) for group in templates.values() if len(group) > 1)
+            if groups:
+                yield record, obj, importer, groups

@@ -331,7 +331,8 @@ class ImportJobTestCase(TestCase):
             ImportJob.enqueue_for(request, ['cisco/a'])
             self.assertEqual(enqueue.call_args.kwargs['job_timeout'], 300)
             ImportJob.enqueue_for(request, [f'cisco/{i}' for i in range(10)])
-            self.assertEqual(enqueue.call_args.kwargs['job_timeout'], 1200)
+            # Each entry is allowed time to wait for rate limits to reset
+            self.assertEqual(enqueue.call_args.kwargs['job_timeout'], 2400)
 
     def test_import_job_inactive_user(self):
         self.user.is_active = False

@@ -34,6 +34,22 @@ Check the [NetBox Data Exchange](../features/ndx.md) catalog for updates to impo
 python3 netbox/manage.py ndx_sync [--vendor <slug>] [--apply --user <username>]
 ```
 
+## ndx_repair_templates
+
+Remove conflicting component templates from types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries. Templates of the same type conflict when their names resolve to the same name for a device (for example, `GigabitEthernet1/0/1` and `GigabitEthernet{vc_position:1}/0/1`), which prevents devices from being created from the type. Of each set of conflicting templates, the one listed by the type's catalog entry is kept; a set of which the catalog lists none or several is reported and left unchanged, as is a template on which other templates depend. Conflicting templates are only reported unless `--apply` is passed, along with `--user` to name the user to whom the deletions are attributed. The command exits with an error if any template can't be removed; the others are removed regardless.
+
+```
+python3 netbox/manage.py ndx_repair_templates [--apply --user <username>]
+```
+
+## ndx_report_renames
+
+List the types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries whose model names have since been changed in the catalog. (Imported types are never renamed automatically; a type can be renamed from its NDX tab.) Pass `--vendor` to list only the types of a single vendor (identified by its catalog slug), and `--include-matched` to include existing types which were matched to catalog entries.
+
+```
+python3 netbox/manage.py ndx_report_renames [--vendor <slug>] [--include-matched]
+```
+
 ## populate_image_sizes
 
 Populate the cached file size for image attachments that predate the `image_size` field. Running this once after upgrading is recommended for deployments with many existing attachments on a remote storage backend (such as S3). It is safe to run on a live system and may be re-run; any file that cannot be read is skipped and retried on the next run.

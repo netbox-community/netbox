@@ -13,7 +13,9 @@ __all__ = (
     'EnrichmentPlatformPanel',
     'EnrichmentPowerThermalPanel',
     'ImportRecordAttributesPanel',
+    'ImportRecordFieldsPanel',
     'ImportRecordPanel',
+    'ManufacturerMappingPanel',
 )
 
 
@@ -26,7 +28,49 @@ class ImportRecordAttributesPanel(panels.ObjectAttributesPanel):
     source = attrs.ChoiceAttr('source')
     checksum = attrs.TextAttr('checksum', style='font-monospace')
     status = attrs.ChoiceAttr('status')
+    match_method = attrs.ChoiceAttr('match_method', label=_('Match method'))
+    pinned_fields = attrs.ArrayAttr('pinned_fields', label=_('Pinned fields'))
     last_imported = attrs.DateTimeAttr('last_imported', label=_('Last imported'))
+
+
+class ImportRecordFieldsPanel(panels.ObjectPanel):
+    """
+    Compares the fields of the object tracked by an import record with the catalog's values (as of the last import).
+    """
+    template_name = 'ndx/panels/import_record_fields.html'
+    title = _('Catalog Values')
+
+    def get_context(self, context):
+        from ndx.matching import get_field_states
+        from ndx.ui.fields import get_field_rows
+        from ndx.utils import can_change, can_view
+
+        ctx = super().get_context(context)
+        user = ctx['request'].user
+        record = ctx['object']
+        obj = record.object if record is not None else None
+        # The fields of an object which the user may not view are not displayed
+        if obj is not None and not can_view(user, obj):
+            obj = None
+        rows = get_field_rows(obj, get_field_states(obj, record)) if obj is not None else []
+        return {
+            **ctx,
+            'record': record,
+            'tracked_object': obj,
+            'rows': rows,
+            'differs': any(row['state'].differs for row in rows),
+            'can_change': record is not None and user.has_perm('ndx.change_importrecord') and can_change(user, record),
+            'return_url': ctx['request'].get_full_path(),
+        }
+
+    def should_render(self, context):
+        return context['tracked_object'] is not None
+
+
+class ManufacturerMappingPanel(panels.ObjectAttributesPanel):
+    title = _('Manufacturer Mapping')
+    name = attrs.TextAttr('name')
+    manufacturer = attrs.RelatedObjectAttr('manufacturer', linkify=True)
 
 
 class EnrichmentPanel(panels.ObjectAttributesPanel):
@@ -59,8 +103,8 @@ class EnrichmentPowerThermalPanel(EnrichmentPanel):
     typical_power_draw_watts = attrs.NumericAttr('typical_power_draw_watts', label=_('Typical power draw (W)'))
     max_power_draw_watts = attrs.NumericAttr('max_power_draw_watts', label=_('Maximum power draw (W)'))
     power_capacity_watts = attrs.NumericAttr('power_capacity_watts', label=_('Power capacity (W)'))
-    tdp_watts = attrs.NumericAttr('tdp_watts', label=_('TDP (W)'))
-    airflow_cfm = attrs.NumericAttr('airflow_cfm', label=_('Airflow (CFM)'))
+    tdp_watts = attrs.NumericAttr('tdp_watts', label=_('Thermal design power (W)'))
+    airflow_cfm = attrs.NumericAttr('airflow_cfm', label=_('Airflow (cubic feet per minute)'))
     cooling_type = attrs.TextAttr('cooling_type', label=_('Cooling type'))
     noise_level_dba = attrs.NumericAttr('noise_level_dba', label=_('Noise level (dBA)'))
 
@@ -73,7 +117,7 @@ class EnrichmentEnvironmentalPanel(EnrichmentPanel):
     max_operating_humidity = attrs.NumericAttr('max_operating_humidity', label=_('Maximum humidity (%)'))
     max_operating_altitude_m = attrs.NumericAttr('max_operating_altitude_m', label=_('Maximum altitude (m)'))
     ingress_protection = attrs.TextAttr('ingress_protection', label=_('Ingress protection'))
-    mtbf_hours = attrs.NumericAttr('mtbf_hours', label=_('MTBF (hours)'))
+    mtbf_hours = attrs.NumericAttr('mtbf_hours', label=_('Mean time between failures (hours)'))
 
 
 class EnrichmentPlatformPanel(EnrichmentPanel):
@@ -133,7 +177,8 @@ class ImportRecordPanel(panels.ObjectPanel):
 
         ctx = super().get_context(context)
         obj = ctx['object']
-        record = ImportRecord.objects.restrict(ctx['request'].user, 'view').filter(
+        user = ctx['request'].user
+        record = ImportRecord.objects.restrict(user, 'view').filter(
             object_type=ContentType.objects.get_for_model(obj),
             object_id=obj.pk,
         ).select_related('enrichment').first() if obj is not None else None
@@ -142,6 +187,10 @@ class ImportRecordPanel(panels.ObjectPanel):
         tier = None
         if record is not None and is_enabled() and (job := get_last_sync_job()) and isinstance(job.data, dict):
             tier = job.data.get('tier')
+        # An object which has not been imported may be found in the catalog by its part number or model name
+        catalog_search = None
+        if record is None and obj is not None and is_enabled() and user.has_perm('ndx.view_importrecord'):
+            catalog_search = getattr(obj, 'part_number', None) or obj.model
         return {
             **ctx,
             'record': record,
@@ -150,7 +199,8 @@ class ImportRecordPanel(panels.ObjectPanel):
             'ndx_web_url': get_web_url(),
             'free_tier': tier == 'free',
             'upgrade_url': UPGRADE_URL,
+            'catalog_search': catalog_search,
         }
 
     def should_render(self, context):
-        return context.get('record') is not None
+        return context.get('record') is not None or bool(context.get('catalog_search'))

@@ -10,8 +10,11 @@ __all__ = (
     'COMPONENT_TABLES',
     'COVERAGE_CATEGORIES',
     'annotate_entries',
+    'annotate_matches',
     'get_component_tables',
     'get_coverage',
+    'get_rename',
+    'redact_preview',
     'search_catalog',
 )
 
@@ -94,6 +97,74 @@ def annotate_entries(entries, user):
     for entry in entries:
         entry['import_record'] = records.get(entry['ndx_id'])
     return entries
+
+
+def annotate_matches(entries, user):
+    """
+    Attach the existing object (if any) to which each catalog entry without a (visible) import record would be
+    matched, using a fixed number of queries per type of entry. An object which the user may not view is omitted.
+    """
+    from .importers import get_importer
+    from .importers.dcim import DCIMTypeImporter
+    from .matching import redact_match, resolve_entries
+
+    groups = {}
+    for entry in entries:
+        entry['match'] = None
+        importer = get_importer(entry.get('type') or 'device-type')
+        if entry.get('import_record') is None and isinstance(importer, DCIMTypeImporter):
+            groups.setdefault(importer.model, []).append(entry)
+
+    for model, group in groups.items():
+        matches = resolve_entries(model, group)
+        pks = [match.obj.pk for match in matches if match.obj is not None]
+        visible = set(model.objects.restrict(user, 'view').filter(pk__in=pks).values_list('pk', flat=True))
+        for entry, match in zip(group, matches):
+            redact_match(match, user)
+            if match.obj is not None and match.obj.pk not in visible:
+                match.obj = None
+                match.hidden = True
+            entry['match'] = match
+    return entries
+
+
+def redact_preview(preview, user):
+    """
+    Remove the details of a matched object which the user may not view from an ImportPreview (along with any such
+    object named by the reason the match is blocked). Returns True if the matched object is hidden (in which case the
+    caller must not display it).
+    """
+    from .matching import redact_match
+    from .utils import can_view
+
+    redact_match(preview.match, user)
+    obj = preview.match.obj
+    if obj is None or can_view(user, obj):
+        return False
+    preview.states = []
+    preview.components = []
+    preview.former_name = ''
+    preview.usage = 0
+    preview.hash = ''
+    return True
+
+
+def get_rename(preview, entry):
+    """
+    Return the catalog's model name for the object matched by an ImportPreview, if the object has a different name.
+    The name is omitted if the object's local name has been pinned.
+    """
+    from .matching import KEEP_NAME_PIN, has_model_name, normalize
+
+    if (obj := preview.match.obj) is None or not has_model_name(obj):
+        return ''
+    record = preview.match.tracking
+    if record is not None and KEEP_NAME_PIN in record.pinned_fields:
+        return ''
+    name = (entry.get('model') or '').strip()
+    if preview.former_name or (record is not None and normalize(obj.model) != normalize(name)):
+        return name
+    return ''
 
 
 def get_coverage(entry):

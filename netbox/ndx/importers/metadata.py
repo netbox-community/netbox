@@ -6,13 +6,17 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
+from utilities.exceptions import PermissionsViolation
 
-from .base import ImportSkipped
-from .utils import upsert
+from .base import ImportSkipped, get_importer
+from .utils import enforce_object_permission, save_form, upsert
 
 __all__ = (
+    'apply_catalog_values',
+    'get_import_record',
     'get_other_record',
     'get_tracked_object',
+    'set_pinned_fields',
     'update_enrichment',
     'update_import_record',
 )
@@ -30,6 +34,15 @@ ENRICHMENT_FIELDS = {
     'operational': ('typical_power_draw_watts', 'max_power_draw_watts', 'noise_level_dba'),
 }
 ENRICHMENT_FLAGS = ('lifecycle', 'thermal', 'environmental', 'operational', 'platform', 'snmp')
+
+
+def get_import_record(ndx_id):
+    """
+    Return the import record for a catalog entry, if any.
+    """
+    from ndx.models import ImportRecord
+
+    return ImportRecord.objects.filter(ndx_id=ndx_id).first()
 
 
 def get_tracked_object(importer, ndx_id):
@@ -91,6 +104,8 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
                     'checksum': checksum,
                     'status': status,
                     'last_imported': timezone.now(),
+                    'match_method': result.match_method,
+                    **result.record_fields,
                 },
                 warnings=result.warnings,
             )
@@ -180,3 +195,52 @@ def update_provenance(enrichment, provenance, result):
 
     # Remove provenance for fields the catalog no longer lists
     Provenance.objects.filter(enrichment=enrichment).exclude(field__in=fields).delete()
+
+
+def set_pinned_fields(record, pin=(), unpin=()):
+    """
+    Pin and/or unpin fields of an import record, and update its conflicts.
+    """
+    record.snapshot()
+    record.pinned_fields = sorted((set(record.pinned_fields) | set(pin)) - set(unpin))
+    record.refresh_conflicts()
+    record.full_clean()
+    record.save()
+
+
+def apply_catalog_values(record, names, user):
+    """
+    Replace the local values of the given fields of an import record's object with the catalog's values (as of the last
+    import), and unpin the fields. Raises ValueError for a field whose catalog value is unknown, PermissionsViolation if
+    the user may not modify the object, or ValidationError if a value is invalid.
+    """
+    from ndx.matching import get_field_states
+    from ndx.signals import importing
+
+    from .dcim import to_python_values
+
+    obj = record.object
+    states = {state.name: state for state in get_field_states(obj, record)}
+    if unknown := sorted(set(names) - set(states)):
+        raise ValueError(_("Unknown fields: {fields}").format(fields=', '.join(unknown)))
+
+    model = type(obj)
+    with transaction.atomic(using=router.db_for_write(model)):
+        if fields := [name for name in names if not states[name].equal]:
+            if not user.has_perm(f'{model._meta.app_label}.change_{model._meta.model_name}'):
+                raise PermissionsViolation()
+            enforce_object_permission(obj, user, 'change')
+            values = to_python_values(model, {name: record.catalog_values[name] for name in fields})
+            # The record's conflicts are updated (once) below
+            with importing():
+                save_form(
+                    get_importer(record.entry_type).form_class,
+                    # A null value clears the field (the form ignores a null value)
+                    {name: '' if value is None else value for name, value in values.items()},
+                    obj,
+                    user=user,
+                    protected=fields,
+                    label=model._meta.verbose_name,
+                )
+            enforce_object_permission(obj, user, 'change')
+        set_pinned_fields(record, unpin=names)

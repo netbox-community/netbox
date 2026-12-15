@@ -1,0 +1,65 @@
+{% load helpers %}
+{% load i18n %}
+{% with match=preview.match model_name=importer.model|meta:"verbose_name" %}
+  {% if match.blocked %}
+    <div class="alert alert-danger" role="alert">{{ match.blocked }}</div>
+  {% elif match.ambiguous %}
+    <div class="alert alert-warning" role="alert">
+      {% trans "Several existing objects match this entry. Review the entry to select one." %}
+    </div>
+  {% elif match_hidden %}
+    <div class="alert alert-info" role="alert">
+      {% blocktrans trimmed %}
+        This entry matches an existing {{ model_name }} which you do not have permission to view.
+      {% endblocktrans %}
+    </div>
+  {% elif match.obj and not match.linked %}
+    <div class="alert alert-info" role="alert">
+      {% blocktrans trimmed with object=match.obj|linkify method=match.method_label|lower %}
+        This entry matches the existing {{ model_name }} {{ object }} (by {{ method }}). Importing it updates the
+        {{ model_name }}, retaining its name.
+      {% endblocktrans %}
+    </div>
+  {% elif not match.obj and not preview.manufacturer_exists and perms.ndx.add_manufacturermapping %}
+    <div class="alert alert-info" role="alert">
+      {% blocktrans trimmed with manufacturer=entry.manufacturer %}
+        Importing this entry creates the manufacturer <strong>{{ manufacturer }}</strong>.
+      {% endblocktrans %}
+      <a href="{% url 'ndx:manufacturermapping_add' %}?name={{ entry.manufacturer|urlencode }}&return_url={{ request.get_full_path|urlencode }}">
+        {% trans "Map it to an existing manufacturer" %}
+      </a>
+    </div>
+  {% endif %}
+  {% if rename %}
+    <div class="alert alert-info" role="alert">
+      {% blocktrans trimmed with object=match.obj name=rename %}
+        {{ object }} has been renamed to <strong>{{ name }}</strong> in the catalog.
+      {% endblocktrans %}
+      {% if match.owned %}
+        {% trans "It can be renamed from its NDX tab." %}
+      {% else %}
+        {% trans "Its local name is retained, as it was not created by importing the catalog entry." %}
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if template_changes %}
+    <div class="alert alert-info" role="alert">
+      {{ template_changes }}
+    </div>
+  {% endif %}
+  {% if conflict_labels %}
+    <div class="alert alert-warning" role="alert">
+      {% blocktrans trimmed count counter=conflict_labels|length with fields=conflict_labels|join:", " %}
+        The local value of {{ counter }} field differs from the catalog: {{ fields }}.
+      {% plural %}
+        The local values of {{ counter }} fields differ from the catalog: {{ fields }}.
+      {% endblocktrans %}
+      {% trans "Local values are kept unless otherwise selected under review." %}
+    </div>
+  {% endif %}
+  {% if update_denied and not match_hidden %}
+    <div class="alert alert-secondary" role="alert">
+      {% blocktrans trimmed %}You do not have permission to modify this {{ model_name }}.{% endblocktrans %}
+    </div>
+  {% endif %}
+{% endwith %}

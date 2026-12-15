@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from core.choices import JobStatusChoices
 from ndx.choices import ImportRecordStatusChoices
+from ndx.client import retry_on_rate_limit
 from ndx.importers import ImportAborted, import_entries
 from ndx.jobs import SyncJob, format_sync_summary
 from ndx.models import ImportRecord
@@ -60,7 +61,6 @@ class Command(BaseCommand):
         ndx_ids = list(records.values_list('ndx_id', flat=True))
         self.stdout.write(f"Applying {len(ndx_ids)} update(s)...")
 
-        # Apply request processors so that changes are logged and attributed to the user
         request = NetBoxFakeRequest({
             'META': {},
             'COOKIES': {},
@@ -72,7 +72,8 @@ class Command(BaseCommand):
             'path': '',
             'id': uuid.uuid4(),
         })
-        with apply_request_processors(request):
+        # Apply request processors so that changes are logged and attributed to the user, and wait out any rate limits
+        with apply_request_processors(request), retry_on_rate_limit():
             try:
                 results = import_entries(ndx_ids, user, callback=self.write_result)
             except ImportAborted as e:

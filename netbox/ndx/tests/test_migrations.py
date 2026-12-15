@@ -12,11 +12,12 @@ from django.test import TestCase
 from core.models import Job
 from dcim.models import DeviceType, Manufacturer, RackType, Site
 from ndx.checks import check_plugin_version
-from ndx.models import Enrichment, ImportRecord, Provenance
+from ndx.models import Enrichment, ImportRecord, ManufacturerMapping, Provenance
 from users.models import ObjectPermission
 
 migration = import_module('ndx.migrations.0002_import_plugin_data')
 cleanup_migration = import_module('ndx.migrations.0003_plugin_cleanup')
+matching_migration = import_module('ndx.migrations.0005_import_plugin_matching')
 
 # Plugin tables as of netbox_ndx v0.11.0
 PLUGIN_SCHEMA = """
@@ -46,6 +47,19 @@ CREATE TABLE netbox_ndx_ndxprovenance (
 );
 """
 
+# Columns added to the plugin's import records in v0.12.0, and the plugin's manufacturer mapping table
+PLUGIN_MATCHING_SCHEMA = """
+ALTER TABLE netbox_ndx_ndximportrecord
+    ADD COLUMN match_method varchar(50), ADD COLUMN ndx_values jsonb, ADD COLUMN pinned_fields jsonb,
+    ADD COLUMN conflicts jsonb;
+"""
+PLUGIN_MANUFACTURER_MAP_SCHEMA = """
+CREATE TABLE netbox_ndx_ndxmanufacturermap (
+    id bigint PRIMARY KEY, created timestamptz NULL, last_updated timestamptz NULL, custom_field_data jsonb,
+    ndx_manufacturer varchar(100), manufacturer_id bigint
+);
+"""
+
 
 def create_plugin_tables(migration_name=migration.PLUGIN_MIN_MIGRATION[1]):
     """
@@ -72,6 +86,15 @@ ENRICHMENT_VALUES = {
 class ImportPluginDataTestCase(TestCase):
 
     def run_migration(self):
+        # The columns added by ndx.0004 (after this migration) have no database defaults
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                ALTER TABLE ndx_importrecord
+                    ALTER COLUMN match_method SET DEFAULT 'legacy',
+                    ALTER COLUMN catalog_values SET DEFAULT '{}',
+                    ALTER COLUMN pinned_fields SET DEFAULT '{}',
+                    ALTER COLUMN conflicts SET DEFAULT '{}'
+            """)
         migration.import_plugin_data(apps, SimpleNamespace(connection=connection))
 
     def test_no_plugin_tables(self):
@@ -268,3 +291,195 @@ class PluginCleanupTestCase(TestCase):
             set(Job.objects.values_list('pk', flat=True)),
             {jobs['NDX Catalog Sync'].pk, completed.pk},
         )
+
+
+class ImportPluginMatchingTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
+        cls.device_types = [
+            DeviceType.objects.create(manufacturer=cls.manufacturer, model=f'Model {i}', slug=f'model-{i}')
+            for i in range(1, 5)
+        ]
+        cls.records = [
+            ImportRecord.objects.create(
+                object_type=ContentType.objects.get_for_model(DeviceType), object_id=device_type.pk,
+                ndx_id=f'cisco/model-{i}', entry_type='device-type', vendor_slug='cisco',
+                last_imported='2025-01-01T00:00:00Z',
+            )
+            for i, device_type in enumerate(cls.device_types, start=1)
+        ]
+
+    def run_migration(self, function):
+        function(apps, SimpleNamespace(connection=connection))
+
+    def create_plugin_records(self, matching=True):
+        """
+        Create the plugin's import records for the first three records (and one with no counterpart in NetBox).
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(PLUGIN_SCHEMA)
+            if matching:
+                cursor.execute(PLUGIN_MATCHING_SCHEMA)
+            # Each record copied from the plugin retains its ID
+            cursor.executemany(
+                "INSERT INTO netbox_ndx_ndximportrecord (id, ndx_id, ndx_model) VALUES (%s, %s, %s)",
+                [
+                    (self.records[0].pk, 'cisco/model-1', 'Catalog Model 1'),
+                    (self.records[1].pk, 'cisco/model-2', ''),
+                    (self.records[2].pk, 'cisco/model-3', 'Model 3'),
+                    (self.records[3].pk + 1000, 'cisco/orphan', 'Orphan'),
+                ],
+            )
+
+    def test_mark_legacy_records(self):
+        self.assertEqual(set(ImportRecord.objects.values_list('match_method', flat=True)), {'created'})
+        self.run_migration(matching_migration.mark_legacy_records)
+        self.assertEqual(set(ImportRecord.objects.values_list('match_method', flat=True)), {'legacy'})
+
+    def test_no_plugin_tables(self):
+        self.run_migration(matching_migration.import_plugin_data)
+        self.assertFalse(ManufacturerMapping.objects.exists())
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/model-1').catalog_values, {})
+
+    def test_plugin_without_matching_columns(self):
+        self.create_plugin_records(matching=False)
+        self.run_migration(matching_migration.import_plugin_data)
+
+        # The catalog's model name is retained for each record which has one
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/model-1').catalog_values, {'model': 'Catalog Model 1'})
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/model-2').catalog_values, {})
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/model-3').catalog_values, {'model': 'Model 3'})
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/model-4').catalog_values, {})
+        record = ImportRecord.objects.get(ndx_id='cisco/model-1')
+        self.assertEqual((record.match_method, record.pinned_fields, record.conflicts), ('created', [], []))
+        self.assertEqual(ImportRecord.objects.count(), 4)
+
+    def test_plugin_with_matching_columns(self):
+        self.create_plugin_records()
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                """
+                UPDATE netbox_ndx_ndximportrecord
+                SET match_method = %s, ndx_values = %s::jsonb, pinned_fields = %s::jsonb, conflicts = %s::jsonb
+                WHERE id = %s
+                """,
+                [
+                    ('name', '{"model": "Stale", "u_height": 2, "airflow": "passive"}', '["u_height", "model"]',
+                     '["airflow"]', self.records[0].pk),
+                    # An unrecognized match method, and null values
+                    ('bogus', None, None, None, self.records[1].pk),
+                    ('manual', '{"u_height": 1}', '[]', '[]', self.records[2].pk),
+                ],
+            )
+
+        self.run_migration(matching_migration.import_plugin_data)
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-1')
+        self.assertEqual(record.match_method, 'name')
+        # The plugin's model name takes precedence over any in its catalog values
+        self.assertEqual(record.catalog_values, {'model': 'Catalog Model 1', 'u_height': 2, 'airflow': 'passive'})
+        self.assertEqual(record.pinned_fields, ['u_height', 'model'])
+        self.assertEqual(record.conflicts, ['airflow'])
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-2')
+        self.assertEqual(record.match_method, 'legacy')
+        self.assertEqual(record.catalog_values, {})
+        self.assertEqual((record.pinned_fields, record.conflicts), ([], []))
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-3')
+        self.assertEqual(record.match_method, 'manual')
+        self.assertEqual(record.catalog_values, {'model': 'Model 3', 'u_height': 1})
+
+        # A record without a counterpart in the plugin is unchanged
+        record = ImportRecord.objects.get(ndx_id='cisco/model-4')
+        self.assertEqual((record.match_method, record.catalog_values), ('created', {}))
+
+    def test_plugin_record_not_copied(self):
+        """
+        A plugin record which was not copied (e.g. as its object no longer existed) doesn't apply to a record
+        subsequently created for the same entry.
+        """
+        with connection.cursor() as cursor:
+            cursor.execute(PLUGIN_SCHEMA)
+            cursor.execute(PLUGIN_MATCHING_SCHEMA)
+            cursor.execute(
+                """
+                INSERT INTO netbox_ndx_ndximportrecord (id, ndx_id, ndx_model, match_method, ndx_values, pinned_fields,
+                    conflicts)
+                VALUES (%s, 'cisco/model-1', 'Stale', 'name', '{"u_height": 2}', '["u_height"]', '["airflow"]')
+                """,
+                [self.records[3].pk + 1000],
+            )
+
+        self.run_migration(matching_migration.import_plugin_data)
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-1')
+        self.assertEqual(record.match_method, 'created')
+        self.assertEqual(record.catalog_values, {})
+        self.assertEqual((record.pinned_fields, record.conflicts), ([], []))
+
+    def test_manufacturer_mappings(self):
+        juniper = Manufacturer.objects.create(name='Juniper', slug='juniper')
+        ManufacturerMapping.objects.create(name='ACME Corp', manufacturer=self.manufacturer)
+        with connection.cursor() as cursor:
+            cursor.execute(PLUGIN_SCHEMA)
+            cursor.execute(PLUGIN_MANUFACTURER_MAP_SCHEMA)
+            cursor.executemany(
+                """
+                INSERT INTO netbox_ndx_ndxmanufacturermap (id, created, last_updated, ndx_manufacturer, manufacturer_id)
+                VALUES (%s, '2025-01-01T00:00:00Z', '2025-02-01T00:00:00Z', %s, %s)
+                """,
+                [
+                    (1, 'Juniper Networks', juniper.pk),
+                    # Already mapped (ignoring case)
+                    (2, 'Acme Corp', juniper.pk),
+                    # The manufacturer has been deleted
+                    (3, 'Missing', 999999),
+                    # Differ only by case: only the first is copied
+                    (4, 'Widgets', self.manufacturer.pk),
+                    (5, 'WIDGETS', juniper.pk),
+                    (6, 'Gadgets', self.manufacturer.pk),
+                ],
+            )
+
+        self.run_migration(matching_migration.import_plugin_data)
+
+        self.assertEqual(
+            list(ManufacturerMapping.objects.order_by('name').values_list('name', 'manufacturer__name')),
+            [('ACME Corp', 'Cisco'), ('Gadgets', 'Cisco'), ('Juniper Networks', 'Juniper'), ('Widgets', 'Cisco')],
+        )
+        mapping = ManufacturerMapping.objects.get(name='Juniper Networks')
+        self.assertEqual(mapping.created.year, 2025)
+        self.assertEqual(mapping.last_updated.month, 2)
+
+        # The migration is repeatable
+        self.run_migration(matching_migration.import_plugin_data)
+        self.assertEqual(ManufacturerMapping.objects.count(), 4)
+
+    def test_migrate_permissions(self):
+        plugin_ct = ContentType.objects.create(app_label='netbox_ndx', model='ndxmanufacturermap')
+        other_ct = ContentType.objects.create(app_label='netbox_ndx', model='ndximportrecord')
+        permission = ObjectPermission.objects.create(name='Mappings', actions=['view'])
+        permission.object_types.set([plugin_ct, other_ct])
+        constrained = ObjectPermission.objects.create(name='Constrained', actions=['view'], constraints={'id': 1})
+        constrained.object_types.set([plugin_ct])
+        unrelated = ObjectPermission.objects.create(name='Unrelated', actions=['view'])
+        unrelated.object_types.set([other_ct])
+
+        # A permission with constraints is reported
+        with self.assertLogs('netbox.ndx.migrations', 'WARNING') as logs:
+            self.run_migration(matching_migration.migrate_permissions)
+        self.assertIn('Constrained', logs.output[0])
+
+        mapping_ct = ContentType.objects.get_for_model(ManufacturerMapping)
+        self.assertEqual(set(permission.object_types.all()), {plugin_ct, other_ct, mapping_ct})
+        self.assertEqual(set(constrained.object_types.all()), {plugin_ct})
+        self.assertEqual(set(unrelated.object_types.all()), {other_ct})
+
+    def test_migrate_permissions_without_plugin(self):
+        permission = ObjectPermission.objects.create(name='Sites', actions=['view'])
+        permission.object_types.set([ContentType.objects.get_for_model(Site)])
+        self.run_migration(matching_migration.migrate_permissions)
+        self.assertEqual(permission.object_types.count(), 1)

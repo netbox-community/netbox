@@ -3,6 +3,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
+from dcim.models import Manufacturer
 from netbox.filtersets import ChangeLoggedModelFilterSet
 from utilities.filters import MultiValueContentTypeFilter
 from utilities.filtersets import register_filterset
@@ -13,6 +14,7 @@ from .models import *
 __all__ = (
     'EnrichmentFilterSet',
     'ImportRecordFilterSet',
+    'ManufacturerMappingFilterSet',
 )
 
 
@@ -42,6 +44,18 @@ class ImportRecordFilterSet(ChangeLoggedModelFilterSet):
         exclude=True,
         label=_('Has enrichment'),
     )
+    match_method = django_filters.MultipleChoiceFilter(
+        choices=ImportRecordMatchChoices,
+        distinct=False,
+    )
+    has_conflicts = django_filters.BooleanFilter(
+        method='filter_has_conflicts',
+        label=_('Has conflicts'),
+    )
+    pinned_fields = django_filters.CharFilter(
+        method='filter_pinned_fields',
+        label=_('Pinned field'),
+    )
 
     class Meta:
         model = ImportRecord
@@ -57,6 +71,16 @@ class ImportRecordFilterSet(ChangeLoggedModelFilterSet):
             Q(ndx_id__icontains=value) |
             Q(vendor_slug__icontains=value)
         )
+
+    def filter_has_conflicts(self, queryset, name, value):
+        if value is None:
+            return queryset
+        return queryset.exclude(conflicts=[]) if value else queryset.filter(conflicts=[])
+
+    def filter_pinned_fields(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(pinned_fields__contains=[value])
 
 
 @register_filterset
@@ -90,4 +114,37 @@ class EnrichmentFilterSet(ChangeLoggedModelFilterSet):
             Q(import_record__ndx_id__icontains=value) |
             Q(nos__icontains=value) |
             Q(nos_family__icontains=value)
+        )
+
+
+@register_filterset
+class ManufacturerMappingFilterSet(ChangeLoggedModelFilterSet):
+    q = django_filters.CharFilter(
+        method='search',
+        label=_('Search'),
+    )
+    manufacturer_id = django_filters.ModelMultipleChoiceFilter(
+        field_name='manufacturer',
+        queryset=Manufacturer.objects.all(),
+        distinct=False,
+        label=_('Manufacturer (ID)'),
+    )
+    manufacturer = django_filters.ModelMultipleChoiceFilter(
+        field_name='manufacturer__slug',
+        queryset=Manufacturer.objects.all(),
+        distinct=False,
+        to_field_name='slug',
+        label=_('Manufacturer (slug)'),
+    )
+
+    class Meta:
+        model = ManufacturerMapping
+        fields = ('id', 'name')
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value) |
+            Q(manufacturer__name__icontains=value)
         )

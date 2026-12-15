@@ -2,6 +2,11 @@
 {% load i18n %}
 
 {% block extra_controls %}
+  {% if review_url %}
+    <a href="{{ review_url }}" class="btn btn-outline-secondary">
+      <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i> {% trans "Review" %}
+    </a>
+  {% endif %}
   {% if can_import %}
     <form action="{% url 'ndx:catalog_import' %}" method="post">
       {% csrf_token %}

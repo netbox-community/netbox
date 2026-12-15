@@ -2,17 +2,19 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from core.models import ObjectType
-from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
+from dcim.models import Manufacturer
+from ndx.choices import ImportRecordMatchChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
 from ndx.importers import get_importers
-from ndx.models import ImportRecord
+from ndx.models import ImportRecord, ManufacturerMapping
 from netbox.forms.mixins import SavedFiltersMixin
 from utilities.forms import BOOLEAN_WITH_BLANK_CHOICES, FilterForm, add_blank_choice
-from utilities.forms.fields import ContentTypeMultipleChoiceField
+from utilities.forms.fields import ContentTypeMultipleChoiceField, DynamicModelMultipleChoiceField
 from utilities.forms.rendering import FieldSet
 
 __all__ = (
     'CatalogFilterForm',
     'ImportRecordFilterForm',
+    'ManufacturerMappingFilterForm',
 )
 
 
@@ -25,7 +27,7 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
     fieldsets = (
         FieldSet('q', 'filter_id'),
         FieldSet('entry_type', 'object_type_id', 'vendor_slug', 'source', name=_('Catalog Entry')),
-        FieldSet('status', 'has_enrichment', name=_('Status')),
+        FieldSet('status', 'match_method', 'has_conflicts', 'has_enrichment', name=_('Status')),
     )
     entry_type = forms.MultipleChoiceField(
         label=_('Entry type'),
@@ -51,12 +53,37 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
         choices=ImportRecordStatusChoices,
         required=False
     )
+    match_method = forms.MultipleChoiceField(
+        label=_('Match method'),
+        choices=ImportRecordMatchChoices,
+        required=False
+    )
+    has_conflicts = forms.NullBooleanField(
+        label=_('Has conflicts'),
+        required=False,
+        widget=forms.Select(
+            choices=BOOLEAN_WITH_BLANK_CHOICES
+        )
+    )
     has_enrichment = forms.NullBooleanField(
         label=_('Has enrichment'),
         required=False,
         widget=forms.Select(
             choices=BOOLEAN_WITH_BLANK_CHOICES
         )
+    )
+
+
+class ManufacturerMappingFilterForm(SavedFiltersMixin, FilterForm):
+    model = ManufacturerMapping
+    fieldsets = (
+        FieldSet('q', 'filter_id'),
+        FieldSet('manufacturer_id', name=_('Manufacturer')),
+    )
+    manufacturer_id = DynamicModelMultipleChoiceField(
+        label=_('Manufacturer'),
+        queryset=Manufacturer.objects.all(),
+        required=False
     )
 
 
