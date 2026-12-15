@@ -1,4 +1,6 @@
 import sys
+import uuid
+from contextlib import ExitStack
 from datetime import timedelta
 from importlib import import_module
 
@@ -14,6 +16,7 @@ from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
 from netbox.search.backends import search_backend
 from utilities.proxy import resolve_proxies
+from utilities.request import NetBoxFakeRequest, apply_request_processors
 
 from .choices import DataSourceStatusChoices, JobIntervalChoices, ObjectChangeActionChoices
 from .models import DataSource
@@ -38,13 +41,35 @@ class SyncDataSourceJob(JobRunner):
 
         return job
 
+    def _get_request(self):
+        """
+        Return a request representing the job's user, for the request processors applied during the sync.
+        """
+        return NetBoxFakeRequest({
+            'META': {},
+            'COOKIES': {},
+            'POST': {},
+            'GET': {},
+            'FILES': {},
+            'user': self.job.user,
+            'method': 'POST',
+            'path': '',
+            'id': uuid.uuid4(),
+        })
+
     def run(self, *args, **kwargs):
         datasource = DataSource.objects.get(pk=self.job.object_id)
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
 
         try:
-            self.logger.info(f"Syncing data source {datasource}")
-            datasource.sync()
+            with ExitStack() as stack:
+                # Change logging of auto-synced objects needs the user who started the sync (#24038). A scheduled
+                # sync has no user, and change logging fails on a request without one.
+                if self.job.user:
+                    with self._fail_on_refusal():
+                        stack.enter_context(apply_request_processors(self._get_request(), propagate_abort=True))
+                self.logger.info(f"Syncing data source {datasource}")
+                datasource.sync()
 
             # Update the search cache for DataFiles belonging to this source
             self.logger.debug("Updating search cache for data files")

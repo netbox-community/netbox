@@ -1,16 +1,21 @@
+import tempfile
 import uuid
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import requests
 from django.conf import settings
+from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
 from core.choices import DataSourceStatusChoices, JobStatusChoices
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
-from core.models import DataFile, DataSource, Job
+from core.models import DataFile, DataSource, Job, ObjectChange
 from core.signals import job_end
+from extras.models import ConfigContext
+from users.models import User
 
 
 def _make_runner(cls, **job_attrs):
@@ -140,6 +145,44 @@ class SyncDataSourceJobTestCase(TestCase):
         self.datasource.refresh_from_db()
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.FAILED)
         cache.assert_not_called()
+
+    def _create_auto_synced_config_context(self):
+        """Create a local DataSource backing an auto-synced ConfigContext, and return the context and its file path."""
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        path = Path(temp_dir.name) / 'context.json'
+        path.write_text('{"foo": 1}')
+
+        datasource = DataSource.objects.create(name='Auto Sync Source', type='local', source_url=temp_dir.name)
+        datasource.sync()
+        config_context = ConfigContext(
+            name='Auto Sync Context',
+            data_file=datasource.datafiles.get(path='context.json'),
+            auto_sync_enabled=True,
+        )
+        config_context.clean()
+        config_context.save()
+
+        return config_context, path
+
+    def test_run_logs_auto_synced_changes_for_job_user(self):
+        """Without a request, plugins cannot see the user's permissions and no change record is written. Ref: #24038"""
+        config_context, path = self._create_auto_synced_config_context()
+        path.write_text('{"foo": 2}')
+        user = User.objects.create_user(username='testuser')
+        runner = _make_runner(SyncDataSourceJob, object_id=config_context.data_source.pk, user=user)
+
+        runner.run()
+
+        config_context.refresh_from_db()
+        self.assertEqual(config_context.data, {'foo': 2})
+        change = ObjectChange.objects.get(
+            changed_object_type=ContentType.objects.get_for_model(ConfigContext),
+            changed_object_id=config_context.pk,
+        )
+        self.assertEqual(change.user, user)
+        self.assertEqual(change.prechange_data['data'], {'foo': 1})
+        self.assertEqual(change.postchange_data['data'], {'foo': 2})
 
     def test_run_raises_when_datasource_no_longer_exists(self):
         # If the DataSource was deleted between enqueue and run, the initial lookup
