@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from dcim.models import DeviceType, InterfaceTemplate, Manufacturer, ModuleType, ModuleTypeProfile, RackType
@@ -762,6 +763,7 @@ class RetiredEntryTestCase(ImportTestCase):
         self.assertEqual(depths, [depth])
 
 
+@override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
 class RepairTemplatesTestCase(ImportTestCase):
 
     def test_invalid_ndx_id(self):

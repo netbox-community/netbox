@@ -11,6 +11,7 @@ from ndx.importers import get_importer
 from ndx.importers.dcim import ComponentTemplatesMixin, get_template_dependents, resolve_template_name
 from ndx.importers.workflow import parse_ndx_id
 from ndx.models import ImportRecord
+from ndx.utils import is_enabled
 from netbox.registry import registry
 from utilities.request import NetBoxFakeRequest, apply_request_processors
 
@@ -34,6 +35,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not is_enabled():
+            raise CommandError("The NDX integration is not enabled. Set NDX_API_TOKEN to enable it.")
+
         if options['apply'] and not options['user']:
             raise CommandError("--user is required with --apply.")
         user = None
@@ -98,20 +102,33 @@ class Command(BaseCommand):
             'id': uuid.uuid4(),
         })
         repaired = defaultdict(set)
-        with apply_request_processors(request):
-            for obj, importer, template in conflicts:
-                with transaction.atomic(using=router.db_for_write(type(template))):
-                    template.snapshot()
-                    template.delete()
-                repaired[obj].add((importer, type(template)))
-        # Recalculate the cached template counts of each object
-        for obj, models in repaired.items():
-            for importer, model in models:
-                if counter := registry['counter_fields'].get(model, {}).get(f'{importer.parent_field}_id'):
-                    type(obj).objects.filter(pk=obj.pk).update(
-                        **{counter: model.objects.filter(**{importer.parent_field: obj}).count()}
-                    )
-        self.stdout.write(self.style.SUCCESS(f"Removed {len(conflicts)} template(s) from {len(repaired)} object(s)."))
+        removed = 0
+        failed = []
+        try:
+            with apply_request_processors(request):
+                for obj, importer, template in conflicts:
+                    # A failure to remove one template doesn't prevent the removal of others
+                    try:
+                        with transaction.atomic(using=router.db_for_write(type(template))):
+                            template.snapshot()
+                            template.delete()
+                    except Exception as e:
+                        self.stdout.write(self.style.ERROR(f"{obj}: failed to remove {template.name} ({e})"))
+                        failed.append(f"{obj}: {template.name}")
+                        continue
+                    removed += 1
+                    repaired[obj].add((importer, type(template)))
+        finally:
+            # Recalculate the cached template counts of each object
+            for obj, models in repaired.items():
+                for importer, model in models:
+                    if counter := registry['counter_fields'].get(model, {}).get(f'{importer.parent_field}_id'):
+                        type(obj).objects.filter(pk=obj.pk).update(
+                            **{counter: model.objects.filter(**{importer.parent_field: obj}).count()}
+                        )
+        self.stdout.write(self.style.SUCCESS(f"Removed {removed} template(s) from {len(repaired)} object(s)."))
+        if failed:
+            raise CommandError(f"Failed to remove {len(failed)} template(s): {'; '.join(failed)}")
 
     def find_conflicts(self):
         """

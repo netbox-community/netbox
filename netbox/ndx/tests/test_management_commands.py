@@ -163,6 +163,7 @@ class NDXReportRenamesCommandTestCase(TestCase):
         self.assertIn('3 object(s) have been renamed', output)
 
 
+@override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
 class NDXRepairTemplatesCommandTestCase(TestCase):
     CONFLICTING = ('Gi0/0/1', 'Gi{vc_position}/0/1')
 
@@ -237,6 +238,33 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         with self.assertRaisesMessage(CommandError, 'Active user not found: admin'):
             self.call('--apply', '--user', 'admin')
         self.assertEqual(self.get_names(device_type), sorted(self.CONFLICTING))
+        self.client.get_entry.assert_not_called()
+
+    def test_apply_continues_after_failure(self):
+        device_type = self.create_device_type()
+        other = self.create_device_type('other')
+        DeviceType.objects.filter(pk__in=(device_type.pk, other.pk)).update(interface_template_count=99)
+        delete = InterfaceTemplate.delete
+
+        def fail_for_model(template, *args, **kwargs):
+            if template.device_type_id == device_type.pk:
+                raise ValueError('Deletion failed')
+            return delete(template, *args, **kwargs)
+
+        with patch.object(InterfaceTemplate, 'delete', fail_for_model):
+            with self.assertRaisesMessage(CommandError, 'Failed to remove 1 template(s): model: Gi0/0/1'):
+                self.call('--apply', '--user', 'admin')
+
+        self.assertEqual(self.get_names(device_type), sorted(self.CONFLICTING))
+        self.assertEqual(self.get_names(other), ['Gi{vc_position}/0/1'])
+        other.refresh_from_db()
+        self.assertEqual(other.interface_template_count, 1)
+
+    @override_settings(NDX_API_TOKEN=None)
+    def test_disabled(self):
+        self.create_device_type()
+        with self.assertRaisesMessage(CommandError, 'The NDX integration is not enabled'):
+            self.call()
         self.client.get_entry.assert_not_called()
 
     def test_no_conflicts(self):
