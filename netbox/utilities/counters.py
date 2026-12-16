@@ -83,20 +83,6 @@ def _sum_buffered_deltas(buffer, alias):
     return deltas
 
 
-def _pop_buffered_deltas(buffer, alias):
-    """
-    Remove the given buffer's callbacks from the transaction and return the sum of the deltas they hold.
-    """
-    deltas = _sum_buffered_deltas(buffer, alias)
-    connection = transaction.get_connection(alias)
-    # Note: this rewrites run_on_commit, an undocumented Django internal which may change between releases
-    connection.run_on_commit = [
-        entry for entry in connection.run_on_commit
-        if not (isinstance(entry[1], _SavepointDeltas) and entry[1].buffer is buffer)
-    ]
-    return deltas
-
-
 def _flush_counter_updates(deltas, using):
     """
     Write the buffered deltas, issuing one UPDATE per parent row. Rows are visited in a fixed order so that
@@ -143,18 +129,11 @@ def buffer_counter_updates(using=None):
     stack.append(buffer)
     try:
         yield
-    except BaseException:
-        if len(stack) == 1:
-            _pop_buffered_deltas(buffer, alias)
-        raise
     finally:
         stack.pop()
-    if stack:
-        return
-    deltas = _pop_buffered_deltas(buffer, alias)
-    # Note: needs_rollback is a Django internal; transaction.get_rollback() is the public equivalent
-    if not transaction.get_connection(alias).needs_rollback:
-        _flush_counter_updates(deltas, alias)
+    # The buffer's callbacks are left registered with the transaction; they are no-ops, and no later block shares it
+    if not stack and not transaction.get_rollback(using=alias):
+        _flush_counter_updates(_sum_buffered_deltas(buffer, alias), alias)
 
 
 def flush_counter_updates(using=None):
@@ -163,8 +142,7 @@ def flush_counter_updates(using=None):
     Has no effect outside a buffer_counter_updates() block.
     """
     alias = using or DEFAULT_DB_ALIAS
-    # Note: needs_rollback is a Django internal; transaction.get_rollback() is the public equivalent
-    if not (stack := _get_buffer_stack(alias)) or transaction.get_connection(alias).needs_rollback:
+    if not (stack := _get_buffer_stack(alias)) or transaction.get_rollback(using=alias):
         return
     buffer = stack[0]
     deltas = _sum_buffered_deltas(buffer, alias)
