@@ -103,9 +103,9 @@ intake policy](https://github.com/netbox-community/netbox/wiki/Issue-Intake-Poli
 
 ### Submitting a Vouch Request
 
-We use [Vouch](https://github.com/mitchellh/vouch) to manage who can submit pull requests. If you aren't yet listed as a [vouched contributor](https://github.com/netbox-community/netbox/blob/main/.github/VOUCHED.td), start a discussion in the [**Vouch Request**](https://github.com/netbox-community/netbox/discussions/new?category=vouch-request) category. Once a maintainer approves it, you can start submitting pull requests.
+With AI tools making it easy to produce large amounts of low-effort content, we've started using [Vouch](https://github.com/mitchellh/vouch) to avoid low-quality AI contributions. We're looking for people who will put real thought into their work and follow our guidelines.
 
-With AI tools making it easy to produce large amounts of low-effort content, we've become more careful about who we vouch for. We're looking for people who will put real thought into their work and follow our guidelines. Here's what we look for:
+If you aren't yet listed as a [vouched contributor](https://github.com/netbox-community/netbox/blob/main/.github/VOUCHED.td), start a discussion in the [**Vouch Request**](https://github.com/netbox-community/netbox/discussions/new?category=vouch-request) category. Once a maintainer approves it, you can start submitting pull requests. Here's what we look for:
 
 * **You use NetBox.** We're primarily looking for NetBox users to contribute, since that hands-on experience is what helps you understand how a change will affect the people who depend on it. If you're new to NetBox, spend some time working with it first; you're welcome to submit a request later.
 * **You have a specific issue in mind.** Link to the issue you'd like to work on. General requests like "I'd like to contribute to the project" will be declined.
