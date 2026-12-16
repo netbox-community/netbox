@@ -15,9 +15,11 @@ from rest_framework.settings import api_settings
 from core.models import ObjectType
 from core.signals import clear_events
 from extras.models import ExportTemplate
+from extras.utils import has_custom_validators
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.serializers.bulk import get_bulk_update_serializer_class
 from netbox.jobs import AsyncAPIJob
+from utilities.counters import buffer_counter_updates, flush_counter_updates
 from utilities.exceptions import AbortRequest, RQWorkerNotRunningException
 from utilities.request import copy_safe_request
 from utilities.rqworker import any_workers_for_queue
@@ -438,6 +440,31 @@ class ExportTemplatesMixin:
         return super().list(request, *args, **kwargs)
 
 
+@contextmanager
+def defer_object_validation(view):
+    """
+    Have the view skip the permission check it makes on each object it saves. A batch checks its objects together
+    once they have all been saved (see get_unpermitted_pks()), as constraints may reference cached counters.
+    """
+    view._defer_object_validation = True
+    try:
+        yield
+    finally:
+        view._defer_object_validation = False
+
+
+def get_unpermitted_pks(view, pks, using=None):
+    """
+    Write any buffered counter updates, then return those of the given PKs which are not matched by the view's
+    queryset, in the order given. Used to check a batch of saved objects against its final counts.
+    """
+    flush_counter_updates(using=using)
+    if not pks:
+        return []
+    permitted = set(view.queryset.filter(pk__in=pks).values_list('pk', flat=True))
+    return [pk for pk in pks if pk not in permitted]
+
+
 class BulkCreateModelMixin:
     """
     Support the creation of multiple objects using the list endpoint for a model. Accepts a POST action with a list
@@ -487,10 +514,17 @@ class BulkCreateModelMixin:
         with which to report them (None if there were none).
         """
         created_pks = []
+        indexes = {}
         errors = []
         error_statuses = set()
         using = router.db_for_write(self.queryset.model)
-        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+            defer_object_validation(self),
+        ):
+            flush_each = has_custom_validators(self.queryset.model)
             # Validate and save each object in turn, rather than validating the entire batch up front, so that
             # validation which depends on the state left by prior saves is evaluated correctly.
             for i, item in enumerate(data):
@@ -509,6 +543,9 @@ class BulkCreateModelMixin:
                     })
                     error_statuses.add(status.HTTP_400_BAD_REQUEST)
                     continue
+                if flush_each:
+                    # Custom validation may reference the counters changed by prior items
+                    flush_counter_updates(using=using)
                 serializer = self.get_serializer(data=item)
                 if not serializer.is_valid():
                     errors.append({'index': i, 'errors': serializer.errors})
@@ -531,6 +568,13 @@ class BulkCreateModelMixin:
                     error_statuses.add(status.HTTP_403_FORBIDDEN)
                 else:
                     created_pks.append(serializer.instance.pk)
+                    indexes[serializer.instance.pk] = i
+            # Enforce object-level permissions once the batch is complete, as constraints may reference the
+            # counters of a parent shared by its objects
+            for pk in get_unpermitted_pks(self, created_pks, using):
+                errors.append({'index': indexes[pk], 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}})
+                error_statuses.add(status.HTTP_403_FORBIDDEN)
+            errors.sort(key=lambda error: error['index'])
             if errors:
                 transaction.set_rollback(True, using=using)
         return created_pks, errors, resolve_bulk_error_status(error_statuses)
@@ -638,6 +682,8 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
         with (
             transaction.atomic(using=using),
             discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+            defer_object_validation(self),
             # Lock the objects before retrieving them, so that concurrent updates to the same objects
             # are applied one after the other
             self.lock_objects(self.queryset.model._default_manager.filter(pk__in=update_data.keys())),
@@ -653,10 +699,14 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
             # Validate and save each object in turn so subsequent validations see the DB
             # state left by prior saves (e.g. two items renamed to the same name: the second
             # will fail validation rather than raising an integrity error on save).
+            flush_each = has_custom_validators(self.queryset.model)
             for obj in objects:
                 data = update_data.get(obj.id)
                 if hasattr(obj, 'snapshot'):
                     obj.snapshot()
+                if flush_each:
+                    # Custom validation may reference the counters changed by prior items
+                    flush_counter_updates(using=using)
                 serializer = self.get_serializer(obj, data=data, partial=partial)
                 if not serializer.is_valid():
                     errors.append({'id': obj.pk, 'errors': serializer.errors})
@@ -682,6 +732,17 @@ class BulkUpdateModelMixin(ObjectLockingMixin):
                     error_statuses.add(status.HTTP_403_FORBIDDEN)
                 else:
                     updated_pks.append(obj.pk)
+            # Enforce object-level permissions once the batch is complete, as constraints may reference the
+            # counters of a parent shared by its objects
+            if unpermitted_pks := set(get_unpermitted_pks(self, updated_pks, using)):
+                updated_pks = [pk for pk in updated_pks if pk not in unpermitted_pks]
+                errors.extend(
+                    {'id': pk, 'errors': {'__all__': [PERMISSION_DENIED_MESSAGE]}} for pk in unpermitted_pks
+                )
+                error_statuses.add(status.HTTP_403_FORBIDDEN)
+                # Report the errors in the order of the objects, with any not found listed first
+                positions = {obj.pk: position for position, obj in enumerate(objects)}
+                errors.sort(key=lambda error: positions.get(error.get('id'), -1))
             if errors:
                 transaction.set_rollback(True, using=using)
         return updated_pks, errors, resolve_bulk_error_status(error_statuses)
@@ -790,7 +851,11 @@ class BulkDestroyModelMixin:
         total = 0
         error_statuses = set()
         using = router.db_for_write(self.queryset.model)
-        with transaction.atomic(using=using), discard_events_on_rollback(self, using=using):
+        with (
+            transaction.atomic(using=using),
+            discard_events_on_rollback(self, using=using),
+            buffer_counter_updates(using=using),
+        ):
             for obj in objects:
                 total += 1
                 if hasattr(obj, 'snapshot'):
@@ -838,12 +903,16 @@ class BulkDestroyModelMixin:
 
 
 class ObjectValidationMixin:
+    # Set while a batch is being saved (see defer_object_validation())
+    _defer_object_validation = False
 
     def _validate_objects(self, instance):
         """
         Check that the provided instance or list of instances are matched by the current queryset. This confirms that
         any newly created or modified objects abide by the attributes granted by any applicable ObjectPermissions.
         """
+        # Permission constraints may reference cached counters
+        flush_counter_updates(using=router.db_for_write(self.queryset.model))
         if type(instance) is list:
             # Check that all instances are still included in the view's queryset
             conforming_count = self.queryset.filter(pk__in=[obj.pk for obj in instance]).count()
