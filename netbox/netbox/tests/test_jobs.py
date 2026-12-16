@@ -12,6 +12,8 @@ from django.utils import timezone
 from django_pg_utils import advisory_lock
 from django_rq import get_queue
 from redis.exceptions import ConnectionError as RedisConnectionError
+from rq.intermediate_queue import IntermediateQueue
+from rq.job import JobStatus
 
 from core.choices import JobStatusChoices
 from core.events import JOB_COMPLETED, JOB_FAILED
@@ -828,7 +830,7 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
 
         with (
             simulate_autocommit('netbox.jobs'),
-            patch.object(Job, '_is_rq_job_present', autospec=True, side_effect=claim),
+            patch.object(Job, '_rq_job_is_live', autospec=True, side_effect=claim),
         ):
             job = TestSystemJobRunner.enqueue_once(interval=60)
 
@@ -959,6 +961,102 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertNotEqual(replacement, pending)
         self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
         self.assertIsNotNone(queue.fetch_job(str(replacement.job_id)))
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    @tag('regression')  # Ref: #24037
+    def test_enqueue_once_replaces_pending_system_job_dequeued_but_never_started(self):
+        """A pending system job whose queued RQ job left its queue without starting is replaced."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        queue.connection.lpop(queue.key)
+        self.assertEqual(queue.fetch_job(str(pending.job_id)).get_status(), JobStatus.QUEUED)
+
+        with simulate_autocommit('netbox.jobs'), self.captureOnCommitCallbacks(execute=True):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, pending)
+        self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
+        self.assertEqual(queue.job_ids, [str(replacement.job_id)])
+
+    @tag('regression')  # Ref: #24037
+    def test_enqueue_once_replaces_pending_system_job_ended_in_rq(self):
+        """A pending system job whose RQ job ended without running it is replaced."""
+        for rq_status in (JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED, JobStatus.FINISHED):
+            with self.subTest(rq_status=rq_status):
+                self.clear_rq_queues()
+                TestSystemJobRunner.get_jobs().delete()
+                with self.captureOnCommitCallbacks(execute=True):
+                    pending = TestSystemJobRunner.enqueue_once(interval=60)
+                queue = get_queue(pending.queue_name)
+                rq_job = queue.fetch_job(str(pending.job_id))
+                queue.remove(rq_job)
+                rq_job.set_status(rq_status)
+
+                with simulate_autocommit('netbox.jobs'), self.captureOnCommitCallbacks(execute=True):
+                    replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+                self.assertNotEqual(replacement, pending)
+                self.assertRaises(Job.DoesNotExist, pending.refresh_from_db)
+                self.assertEqual(queue.job_ids, [str(replacement.job_id)])
+
+    @tag('regression')  # Ref: #24037
+    def test_enqueue_once_replaces_overdue_scheduled_system_job_failed_in_rq(self):
+        """An overdue scheduled system job whose RQ job failed is replaced."""
+        with self.captureOnCommitCallbacks(execute=True):
+            scheduled = TestSystemJobRunner.enqueue_once(interval=60, schedule_at=self.get_schedule_at())
+        Job.objects.filter(pk=scheduled.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        queue = get_queue(scheduled.queue_name)
+        rq_job = queue.fetch_job(str(scheduled.job_id))
+        queue.scheduled_job_registry.remove(rq_job)
+        rq_job.set_status(JobStatus.FAILED)
+
+        job = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(job, scheduled)
+        self.assertRaises(Job.DoesNotExist, scheduled.refresh_from_db)
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_pending_system_job_being_started(self):
+        """A pending system job whose RQ job a worker is starting or running is reused."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        rq_job = queue.fetch_job(str(pending.job_id))
+
+        with self.subTest('intermediate queue'):
+            # A single-queue worker moves the job to the intermediate queue before marking it started
+            queue.connection.rpoplpush(queue.key, queue.intermediate_queue_key)
+            with simulate_autocommit('netbox.jobs'):
+                self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+
+        with self.subTest('started'):
+            queue.connection.delete(queue.intermediate_queue_key)
+            rq_job.set_status(JobStatus.STARTED)
+            with simulate_autocommit('netbox.jobs'):
+                self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
+
+        self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+
+    def test_enqueue_once_reuses_pending_system_job_started_during_rq_lookup(self):
+        """A pending system job whose RQ job a worker starts between the queue lookups is reused."""
+        with self.captureOnCommitCallbacks(execute=True):
+            pending = TestSystemJobRunner.enqueue_once(interval=60)
+        queue = get_queue(pending.queue_name)
+        rq_job = queue.fetch_job(str(pending.job_id))
+        queue.connection.rpoplpush(queue.key, queue.intermediate_queue_key)
+
+        def start(intermediate_queue):
+            # The worker marks the job started and drops it from the intermediate queue
+            queue.connection.delete(queue.intermediate_queue_key)
+            rq_job.set_status(JobStatus.STARTED)
+            return []
+
+        with (
+            simulate_autocommit('netbox.jobs'),
+            patch.object(IntermediateQueue, 'get_job_ids', autospec=True, side_effect=start),
+        ):
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
         self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
 
     def test_enqueue_once_reuses_running_system_job_missing_from_rq(self):

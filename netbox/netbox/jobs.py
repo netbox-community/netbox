@@ -278,9 +278,10 @@ class JobRunner(ABC):
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
 
-        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
-        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit. Recovery
-        uses this call's arguments and may replace a system job whose enqueue callback has not yet run.
+        Pending system jobs whose RQ tasks are missing or will never run are recovered when this is called in
+        autocommit mode, as at worker startup. Within a caller's transaction, their enqueue callbacks may still be
+        waiting for commit. Recovery uses this call's arguments and may replace a system job whose enqueue callback
+        has not yet run.
 
         For additional parameters see `enqueue()`.
 
@@ -303,12 +304,13 @@ class JobRunner(ABC):
             # A lagging read replica could hide a job committed moments ago and cause a duplicate.
             jobs = jobs.using(using)
         job = jobs.first()
-        # A waiting system job whose RQ entry was lost, e.g. by a Redis reset or a failed enqueue, would never run.
+        # A waiting system job whose RQ task was lost (e.g. by a Redis reset or a failed enqueue), failed, or was
+        # dequeued but never started would never run.
         is_stale = (
             job is not None and is_system_job and (
                 (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
                 (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
-            ) and not job._is_rq_job_present()
+            ) and not job._rq_job_is_live()
         )
         if is_stale:
             # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.

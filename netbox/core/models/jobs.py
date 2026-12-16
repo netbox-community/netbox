@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rq.exceptions import InvalidJobOperation
+from rq.job import JobStatus
 
 from core.choices import JobNotificationChoices, JobStatusChoices
 from core.dataclasses import JobLogEntry
@@ -197,16 +198,32 @@ class Job(models.Model):
 
         return f"{int(minutes)} minutes, {seconds:.2f} seconds"
 
-    def _is_rq_job_present(self):
+    def _rq_job_is_live(self):
         """
-        Return whether this job's RQ entry exists, including scheduled, queued, and retained entries.
-        For a pending or scheduled job, absence can indicate a lost task, but callers must account
-        for enqueue callbacks deferred until transaction commit. Presence alone does not establish
-        that the task will run.
+        Return whether this job's RQ task may still run, i.e. it exists and has not ended or left its queue unstarted.
+        For a pending or scheduled job, a task that is not live can indicate a lost task, but callers must account
+        for enqueue callbacks deferred until transaction commit.
         """
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         queue = django_rq.get_queue(rq_queue_name)
-        return queue.fetch_job(str(self.job_id)) is not None
+        rq_job = queue.fetch_job(str(self.job_id))
+        if rq_job is None:
+            return False
+        status = rq_job.get_status(refresh=False)
+        # A single-queue worker holds the task on the intermediate queue until it marks it started
+        if status == JobStatus.QUEUED and (
+            queue.get_job_position(rq_job) is None and
+            rq_job.id not in queue.intermediate_queue.get_job_ids()
+        ):
+            # A worker may have started the task since. One that has taken it but not yet started it still looks
+            # lost, but Job.start() will not claim a replaced job, so the task cannot run twice.
+            try:
+                status = rq_job.get_status()
+            except InvalidJobOperation:
+                return False
+            if status == JobStatus.QUEUED:
+                return False
+        return status not in (JobStatus.FINISHED, JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
 
     def delete(self, *args, **kwargs):
         # Use the stored queue name, or fall back to get_queue_for_model for legacy jobs
