@@ -8,6 +8,7 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef, Subquery
+from django.http import QueryDict
 from django.utils import timezone
 from packaging import version
 
@@ -48,8 +49,8 @@ class SyncDataSourceJob(JobRunner):
         return NetBoxFakeRequest({
             'META': {},
             'COOKIES': {},
-            'POST': {},
-            'GET': {},
+            'POST': QueryDict(),
+            'GET': QueryDict(),
             'FILES': {},
             'user': self.job.user,
             'method': 'POST',
