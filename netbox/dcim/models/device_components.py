@@ -1996,15 +1996,16 @@ class InventoryItem(LtreeModel, ComponentModel, TrackingModelMixin):
             first_child = self.get_children().first()
             if first_child and first_child.device_id != self.device_id:
                 errors[NON_FIELD_ERRORS] = _("Cannot move an inventory item with dependent children")
-
-            # When moving an InventoryItem to another device, remove any associated component
-            if self.component and self.component.device_id != self.device_id:
-                self.component = None
         elif self.component and self.component.device_id != self.device_id:
             errors['device'] = _("Cannot assign inventory item to component on another device")
 
         if errors:
             raise ValidationError(errors)
+
+        # When moving an InventoryItem to another device, remove any associated component. This runs only
+        # once the move has passed validation, so a rejected move leaves the instance unchanged.
+        if not self._state.adding and self.component and self.component.device_id != self.device_id:
+            self.component = None
 
     def get_status_color(self):
         return InventoryItemStatusChoices.colors.get(self.status)

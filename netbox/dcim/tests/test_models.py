@@ -4805,6 +4805,31 @@ class InventoryItemTestCase(TestCase):
             item.full_clean()
         self.assertEqual(cm.exception.error_dict['parent'][0].code, 'invalid')
 
+    def test_move_to_another_device(self):
+        """
+        Moving a saved item to another device reports a parent left behind and dependent children together, and
+        keeps the item's component when the move is rejected. A valid move drops the component.
+        """
+        parent = InventoryItem.objects.create(device=self.device, name='Chassis')
+        interface = Interface.objects.create(device=self.device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        item = InventoryItem.objects.create(device=self.device, name='Module', parent=parent, component=interface)
+        InventoryItem.objects.create(device=self.device, name='Optic', parent=item)
+
+        item.device = self.other_device
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(set(cm.exception.message_dict), {'parent', NON_FIELD_ERRORS})
+        self.assertEqual(
+            cm.exception.message_dict[NON_FIELD_ERRORS], ['Cannot move an inventory item with dependent children']
+        )
+        self.assertEqual(item.component, interface)
+
+        # Without a parent or children, the move is valid and the component is removed
+        loose_item = InventoryItem.objects.create(device=self.device, name='Fan', component=interface)
+        loose_item.device = self.other_device
+        loose_item.full_clean()
+        self.assertIsNone(loose_item.component)
+
 
 class InventoryItemTemplateTestCase(TestCase):
 
