@@ -187,7 +187,7 @@ class SyncDataSourceJobTestCase(TestCase):
         self.assertEqual(change.postchange_data['data'], {'foo': 2})
 
     def test_run_enqueues_webhook_for_auto_synced_changes(self):
-        """A webhook copies the job's request, so the request must carry every attribute a real one does. Ref: #24038"""
+        """A webhook copies the job's request, and copy_safe_request() failed on a missing path_info. Ref: #24038"""
         config_context, path = self._create_auto_synced_config_context()
         path.write_text('{"foo": 2}')
         webhook = Webhook.objects.create(name='Webhook 1', payload_url='http://localhost:9000/')
