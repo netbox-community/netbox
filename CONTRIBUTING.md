@@ -40,13 +40,13 @@ NetBox users are welcome to participate in either role, on stage or in the crowd
 
 ## :robot: Using AI Tools
 
-Using AI to help write code is pretty much a given these days, and that's fine with us. But every issue, comment, and pull request here is read by a real person, and reviewing AI output that nobody has checked takes a lot of time for very little value. Use AI to work better, not just faster.
+Using AI to help write code is pretty much a given these days, and that's fine with us. But every issue, comment, and pull request here is read by a real person, and reviewing AI output that nobody has checked takes a lot of time for very little value. Use AI to work better, not just faster, and please review our [AI policy](AI_POLICY.md) before contributing.
 
 * **You're responsible for what you submit.** It doesn't matter whether you or an AI tool wrote it. Read it, test it, and edit it before you submit, and be ready to explain any part of it in your own words.
 * **Write issues and comments yourself.** Grammar and spelling don't matter. We'd much rather hear from you than from a chatbot. Pull request descriptions can be AI-assisted, as long as you've reviewed and edited them.
 * **Follow our guidelines.** AI tools don't know how we do things. Check your work against our [developer docs](https://netboxlabs.com/docs/netbox/development/) and this guide.
 
-A good rule of thumb: if it's obvious that something came straight from an AI tool, it needs more work. Issues, pull requests, and comments that clearly haven't been edited by their author may be closed without further discussion. See our full [AI policy](AI_POLICY.md) for details.
+A good rule of thumb: if it's obvious that something came straight from an AI tool, it needs more work. Issues, pull requests, and comments that clearly haven't been edited by their author may be closed without further discussion.
 
 ## :bug: Reporting Bugs
 
