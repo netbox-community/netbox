@@ -413,12 +413,37 @@ class JobTestCase(TestCase):
         mock_get_queue.reset_mock()
 
         # Delete the job
-        job.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            job.delete()
+            mock_get_queue.assert_not_called()
 
         # Verify the correct queue was used for cancellation
         mock_get_queue.assert_called_with(custom_queue)
         mock_queue.fetch_job.assert_called_with(str(job.job_id))
         mock_rq_job.cancel.assert_called_once()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_delete_rollback_keeps_task(self, mock_get_queue):
+        """Rolling back a job deletion preserves its RQ task."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        pk = job.pk
+        with self.captureOnCommitCallbacks(execute=True), transaction.atomic():
+            job.delete()
+            transaction.set_rollback(True)
+
+        self.assertTrue(Job.objects.filter(pk=pk).exists())
+        mock_get_queue.assert_not_called()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_delete_with_deferred_fields(self, mock_get_queue):
+        """Deleting a partially loaded job cancels its RQ task."""
+        job_id = str(self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER).job_id)
+        job = Job.objects.only('pk').get(job_id=job_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            job.delete()
+
+        mock_get_queue.return_value.fetch_job.assert_called_once_with(job_id)
+        mock_get_queue.return_value.fetch_job.return_value.cancel.assert_called_once()
 
     @patch('core.models.jobs.django_rq.get_queue')
     def test_enqueue_reuses_tasks_client(self, mock_get_queue):

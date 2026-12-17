@@ -274,6 +274,7 @@ class JobRunner(ABC):
         Like `enqueue()`, this method adds a new `Job` to the job queue. However, if there's already a job of this
         class scheduled for `instance`, the existing job will be updated if necessary. This ensures that a particular
         schedule is only set up once at any given time, i.e. multiple calls to this method are idempotent.
+        If validation fails or the replacement transaction rolls back, the existing job and its RQ task are preserved.
 
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
@@ -292,7 +293,7 @@ class JobRunner(ABC):
         """
         is_system_job = cls in registry['system_jobs']
         using = router.db_for_write(Job)
-        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        # Enqueue callbacks may be pending on either the default or the Job write connection.
         can_recover_pending = (
             is_system_job and
             transaction.get_autocommit() and
@@ -312,23 +313,27 @@ class JobRunner(ABC):
                 (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
             ) and not job._rq_job_is_live()
         )
-        if is_stale:
-            # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
-            with transaction.atomic(using=using):
+        with ExitStack() as stack:
+            if is_stale:
+                # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
+                stack.enter_context(transaction.atomic(using=using))
                 job = Job.objects.using(using).select_for_update().filter(
                     pk=job.pk, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
                 ).first()
                 if job and job.status != JobStatusChoices.STATUS_RUNNING:
-                    # Not Job.delete(), whose RQ cancel would call Redis while the row is locked.
+                    # Skip cancellation because the RQ task is missing or inactive
                     Job.objects.using(using).filter(pk=job.pk).delete()
                     job = None
 
-        if job:
-            if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
-                return job
-            job.delete()
+            if job:
+                if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+                    return job
+                if not is_stale:
+                    # Preserve the existing job if its replacement fails
+                    stack.enter_context(transaction.atomic(using=using))
+                job.delete(using=using)
 
-        return cls.enqueue(instance=instance, schedule_at=schedule_at, interval=interval, *args, **kwargs)
+            return cls.enqueue(instance=instance, schedule_at=schedule_at, interval=interval, *args, **kwargs)
 
 
 class AsyncViewJob(JobRunner):
