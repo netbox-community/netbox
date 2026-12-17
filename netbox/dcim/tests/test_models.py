@@ -4753,6 +4753,84 @@ class InventoryItemCycleTestCase(TestCase):
             a.full_clean()
 
 
+class InventoryItemTestCase(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        site = Site.objects.create(name='Site 1', slug='site-1')
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Device Type 1', slug='device-type-1')
+        role = DeviceRole.objects.create(name='Role 1', slug='role-1')
+        cls.device = Device.objects.create(name='Device 1', device_type=device_type, role=role, site=site)
+        cls.other_device = Device.objects.create(name='Device 2', device_type=device_type, role=role, site=site)
+
+    @tag('regression')  # Ref: #24025
+    def test_parent_must_belong_to_device(self):
+        """
+        A new item is held to the same rule as an existing one, which can't be edited while its parent is on
+        another device.
+        """
+        own_parent = InventoryItem.objects.create(device=self.device, name='Chassis')
+        InventoryItem(device=self.device, name='Optic', parent=own_parent).full_clean()
+
+        foreign_parent = InventoryItem.objects.create(device=self.other_device, name='Chassis')
+        item = InventoryItem(device=self.device, name='Optic', parent=foreign_parent)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(
+            cm.exception.message_dict['parent'], ['Parent inventory item does not belong to the same device.']
+        )
+
+        # A foreign component is reported along with a foreign parent
+        foreign_interface = Interface.objects.create(
+            device=self.other_device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
+        )
+        item = InventoryItem(device=self.device, name='Optic', parent=foreign_parent, component=foreign_interface)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(set(cm.exception.message_dict), {'parent', 'device'})
+
+        # Without a device, report only the missing field, not a mismatch
+        for kwargs in ({'parent': foreign_parent}, {'component': foreign_interface}):
+            with self.subTest(field=next(iter(kwargs))):
+                item = InventoryItem(name='Optic', **kwargs)
+                with self.assertRaises(ValidationError) as cm:
+                    item.full_clean()
+                self.assertEqual(set(cm.exception.error_dict), {'device'})
+                self.assertEqual(cm.exception.error_dict['device'][0].code, 'null')
+
+        # A parent that doesn't exist is reported as an invalid choice
+        item = InventoryItem(device=self.device, name='Optic', parent_id=foreign_parent.pk + 1000)
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(cm.exception.error_dict['parent'][0].code, 'invalid')
+
+    def test_move_to_another_device(self):
+        """
+        Moving a saved item to another device reports a parent left behind and dependent children together, and
+        keeps the item's component when the move is rejected. A valid move drops the component.
+        """
+        parent = InventoryItem.objects.create(device=self.device, name='Chassis')
+        interface = Interface.objects.create(device=self.device, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED)
+        item = InventoryItem.objects.create(device=self.device, name='Module', parent=parent, component=interface)
+        InventoryItem.objects.create(device=self.device, name='Optic', parent=item)
+
+        item.device = self.other_device
+        with self.assertRaises(ValidationError) as cm:
+            item.full_clean()
+        self.assertEqual(set(cm.exception.message_dict), {'parent', NON_FIELD_ERRORS})
+        self.assertEqual(
+            cm.exception.message_dict[NON_FIELD_ERRORS], ['Cannot move an inventory item with dependent children']
+        )
+        self.assertEqual(item.component, interface)
+
+        # Without a parent or children, the move is valid and the component is removed
+        loose_item = InventoryItem.objects.create(device=self.device, name='Fan', component=interface)
+        loose_item.device = self.other_device
+        loose_item.full_clean()
+        self.assertIsNone(loose_item.component)
+
+
 class InventoryItemTemplateTestCase(TestCase):
 
     @tag('regression')  # Ref: #23818

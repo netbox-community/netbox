@@ -6285,6 +6285,23 @@ class InventoryItemTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+    @tag('regression')  # Ref: #24025
+    def test_create_rejects_foreign_parent(self):
+        """A parent item on another device returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitem')
+        device = Device.objects.get(name='Device 1')
+        other_device = Device.objects.create(
+            device_type=device.device_type, role=device.role, name='Device 2', site=device.site
+        )
+        foreign_parent = InventoryItem.objects.create(device=other_device, name='Chassis')
+        item_count = InventoryItem.objects.count()
+        data = {'device': device.pk, 'name': 'Optic', 'parent': foreign_parent.pk}
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        self.assertEqual(InventoryItem.objects.count(), item_count)
+
 
 class InventoryItemRoleTestCase(APIViewTestCases.APIViewTestCase):
     model = InventoryItemRole

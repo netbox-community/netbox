@@ -4,7 +4,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelatio
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GistIndex
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ObjectDoesNotExist, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
@@ -1976,27 +1976,36 @@ class InventoryItem(LtreeModel, ComponentModel, TrackingModelMixin):
     def clean(self):
         super().clean()
 
+        # A missing device is already reported by field validation
+        if not self.device_id:
+            return
+        errors = {}
+
+        # The parent must belong to the same device, whether creating an InventoryItem or moving it
+        try:
+            parent = self.parent
+        except InventoryItem.DoesNotExist:
+            # Already reported by field validation
+            parent = None
+        if parent and parent.device_id != self.device_id:
+            errors['parent'] = _("Parent inventory item does not belong to the same device.")
+
         # Validation for moving InventoryItems
         if not self._state.adding:
-            # Cannot move an InventoryItem to another device if it has a parent
-            if self.parent and self.parent.device != self.device:
-                raise ValidationError({
-                    "parent": _("Parent inventory item does not belong to the same device.")
-                })
-
             # Prevent moving InventoryItems with children
             first_child = self.get_children().first()
-            if first_child and first_child.device != self.device:
-                raise ValidationError(_("Cannot move an inventory item with dependent children"))
+            if first_child and first_child.device_id != self.device_id:
+                errors[NON_FIELD_ERRORS] = _("Cannot move an inventory item with dependent children")
+        elif self.component and self.component.device_id != self.device_id:
+            errors['device'] = _("Cannot assign inventory item to component on another device")
 
-            # When moving an InventoryItem to another device, remove any associated component
-            if self.component and self.component.device != self.device:
-                self.component = None
-        else:
-            if self.component and self.component.device != self.device:
-                raise ValidationError({
-                    "device": _("Cannot assign inventory item to component on another device")
-                })
+        if errors:
+            raise ValidationError(errors)
+
+        # When moving an InventoryItem to another device, remove any associated component. This runs only
+        # once the move has passed validation, so a rejected move leaves the instance unchanged.
+        if not self._state.adding and self.component and self.component.device_id != self.device_id:
+            self.component = None
 
     def get_status_color(self):
         return InventoryItemStatusChoices.colors.get(self.status)
