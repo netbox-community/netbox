@@ -519,6 +519,13 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         routing.enable()
         self.addCleanup(routing.disable)
 
+    def schedule_job(self, runner=TestJobRunner):
+        with self.captureOnCommitCallbacks(execute=True):
+            job = runner.enqueue_once(schedule_at=self.get_schedule_at(), interval=60)
+        queue = get_queue(job.queue_name)
+        self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+        return job, queue
+
     def test_enqueue(self):
         instance = DataSource()
         for i in range(1, 3):
@@ -571,6 +578,150 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertEqual(job2.interval, 60)
         self.assertRaises(Job.DoesNotExist, job1.refresh_from_db)
         self.assertEqual(TestJobRunner.get_jobs(instance).count(), 1)
+
+    @tag('regression')  # Ref: #23997
+    def test_enqueue_once_invalid_replacement(self):
+        """An invalid replacement preserves the existing job and its RQ task."""
+        job, queue = self.schedule_job()
+        for kwargs, exception in (
+            ({'interval': 0}, ValidationError),
+            ({'interval': 120, 'immediate': True}, ValueError),
+        ):
+            with self.subTest(**kwargs):
+                with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                    with self.assertRaises(exception):
+                        TestJobRunner.enqueue_once(schedule_at=job.scheduled, **kwargs)
+
+                self.assertEqual(callbacks, [])
+                existing = TestJobRunner.get_jobs().get()
+                self.assertEqual(existing.pk, job.pk)
+                self.assertEqual(existing.job_id, job.job_id)
+                self.assertEqual(existing.status, JobStatusChoices.STATUS_SCHEDULED)
+                self.assertEqual(existing.scheduled, job.scheduled)
+                self.assertEqual(existing.interval, job.interval)
+                self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+                self.assertEqual(queue.fetch_job(str(job.job_id)).get_status(), JobStatus.SCHEDULED)
+
+    def test_enqueue_once_invalid_stale_replacement(self):
+        """An invalid replacement preserves a stale system job."""
+        stale = Job.objects.create(
+            name=TestSystemJobRunner.name,
+            status=JobStatusChoices.STATUS_SCHEDULED,
+            interval=60,
+            scheduled=timezone.now() - timedelta(days=1),
+            job_id=uuid.uuid4(),
+        )
+        with self.assertRaises(ValidationError):
+            TestSystemJobRunner.enqueue_once(interval=0)
+
+        self.assertEqual(TestSystemJobRunner.get_jobs().get(), stale)
+
+    def test_enqueue_once_replacement_rollback(self):
+        job, queue = self.schedule_job()
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            with transaction.atomic():
+                replacement = TestJobRunner.enqueue_once(schedule_at=job.scheduled, interval=120)
+                transaction.set_rollback(True)
+
+        self.assertEqual(callbacks, [])
+        self.assertEqual(TestJobRunner.get_jobs().get(), job)
+        self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+        self.assertIsNone(queue.fetch_job(str(replacement.job_id)))
+
+    def test_enqueue_once_replacement_commit(self):
+        job, queue = self.schedule_job()
+        with self.captureOnCommitCallbacks(execute=True):
+            replacement = TestJobRunner.enqueue_once(schedule_at=job.scheduled, interval=120)
+            self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+            self.assertIsNone(queue.fetch_job(str(replacement.job_id)))
+
+        self.assertEqual(TestJobRunner.get_jobs().get(), replacement)
+        self.assertNotIn(str(job.job_id), queue.scheduled_job_registry)
+        self.assertIn(str(replacement.job_id), queue.scheduled_job_registry)
+
+    def test_enqueue_once_failed_cancellation_still_publishes_replacement(self):
+        job, queue = self.schedule_job()
+        with (
+            patch.object(type(queue), 'fetch_job', side_effect=RedisConnectionError('Connection lost')) as fetch,
+            self.assertLogs('netbox.jobs', level='ERROR') as logs,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            replacement = TestJobRunner.enqueue_once(schedule_at=job.scheduled, interval=120)
+
+        fetch.assert_called_once_with(str(job.job_id))
+        self.assertIn(str(job.job_id), logs.output[0])
+        self.assertIn(queue.name, logs.output[0])
+        self.assertEqual(TestJobRunner.get_jobs().get(), replacement)
+        self.assertIn(str(replacement.job_id), queue.scheduled_job_registry)
+
+    def test_enqueue_once_immediate_replacement(self):
+        """An immediate replacement runs synchronously and defers cancellation until commit."""
+        job, queue = self.schedule_job()
+        with self.captureOnCommitCallbacks(execute=True):
+            replacement = TestJobRunner.enqueue_once(immediate=True)
+            self.assertEqual(replacement.status, JobStatusChoices.STATUS_COMPLETED)
+            self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+
+        self.assertNotIn(str(job.job_id), queue.scheduled_job_registry)
+        self.assertIsNone(queue.fetch_job(str(replacement.job_id)))
+
+    @tag('regression')  # Ref: #23997
+    def test_enqueue_once_immediate_replacement_commits_before_running(self):
+        """An immediate replacement is visible while running and records database errors."""
+        self.route_jobs()
+        for stale in (False, True):
+            with self.subTest(stale=stale):
+                original = Job.objects.create(
+                    name=TestSystemJobRunner.name,
+                    job_id=uuid.uuid4(),
+                    interval=60,
+                    scheduled=self.get_schedule_at(-1 if stale else 1),
+                    status=JobStatusChoices.STATUS_SCHEDULED,
+                )
+                observed = []
+
+                def run(runner, **kwargs):
+                    jobs = Job.objects.using(DEFAULT_DB_ALIAS)
+                    observed.append(jobs.filter(pk=runner.job.pk).values_list('status', flat=True).first())
+                    with connections[ROUTED_ALIAS].cursor() as cursor:
+                        cursor.execute('SELECT 1 / 0')
+
+                with patch.object(TestSystemJobRunner, 'run', autospec=True, side_effect=run):
+                    replacement = TestSystemJobRunner.enqueue_once(immediate=True)
+
+                self.assertEqual(observed, [JobStatusChoices.STATUS_RUNNING])
+                self.assertFalse(Job.objects.filter(pk=original.pk).exists())
+                replacement.refresh_from_db()
+                self.assertEqual(replacement.status, JobStatusChoices.STATUS_ERRORED)
+                self.assertIn('DataError', replacement.error)
+                self.assertIn('Traceback', replacement.log_entries[-1]['message'])
+
+    def test_enqueue_once_routed_replacement_rollback(self):
+        """Rolling back a routed replacement preserves the original schedule."""
+        self.route_jobs()
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic(using=ROUTED_ALIAS):
+                replacement = TestSystemJobRunner.enqueue_once(schedule_at=job.scheduled, interval=120)
+                transaction.set_rollback(True, using=ROUTED_ALIAS)
+
+        self.assertEqual(TestSystemJobRunner.get_jobs().get(), job)
+        self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+        self.assertIsNone(queue.fetch_job(str(replacement.job_id)))
+
+    def test_enqueue_once_routed_replacement_commit(self):
+        """A routed replacement is published, and the original task canceled, only once it commits."""
+        self.route_jobs()
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic(using=ROUTED_ALIAS):
+                replacement = TestSystemJobRunner.enqueue_once(schedule_at=job.scheduled, interval=120)
+                self.assertIn(str(job.job_id), queue.scheduled_job_registry)
+                self.assertIsNone(queue.fetch_job(str(replacement.job_id)))
+
+        self.assertEqual(TestSystemJobRunner.get_jobs().get(), replacement)
+        self.assertNotIn(str(job.job_id), queue.scheduled_job_registry)
+        self.assertIn(str(replacement.job_id), queue.scheduled_job_registry)
 
     def test_enqueue_once_replaces_stale_scheduled_system_job(self):
         """
@@ -782,7 +933,7 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
 
     def test_enqueue_once_recovers_pending_system_job_after_rq_lookup(self):
-        """RQ is looked up before the recovery savepoint, the deletion runs inside it, and the replacement after it."""
+        """The RQ lookup precedes the transaction that deletes and replaces the stale job."""
         Job.objects.create(name=TestSystemJobRunner.name, interval=60, job_id=uuid.uuid4())
         queue = get_queue('default')
         fetch_job = type(queue).fetch_job
@@ -818,7 +969,7 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
             pre_delete.disconnect(record_deletion, sender=Job)
             post_save.disconnect(record_insertion, sender=Job)
 
-        self.assertEqual(events, [('lookup', 0), ('delete', 1), ('insert', 0)])
+        self.assertEqual(events, [('lookup', 0), ('delete', 1), ('insert', 1)])
 
     def test_enqueue_once_keeps_pending_system_job_claimed_during_rq_lookup(self):
         """A claim landing between the RQ lookup and the row lock keeps the job, and no replacement is enqueued."""
