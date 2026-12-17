@@ -202,9 +202,9 @@ class Job(models.Model):
 
     def _rq_job_is_live(self):
         """
-        Return whether this job's RQ task may still run, i.e. it exists and has not ended or left its queue unstarted.
-        For a pending or scheduled job, a task that is not live can indicate a lost task, but callers must account
-        for enqueue callbacks deferred until transaction commit.
+        Return whether this job's RQ task may still run.
+
+        A missing task may still be awaiting transaction commit. Callers must account for deferred enqueue callbacks.
         """
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         queue = django_rq.get_queue(rq_queue_name)
@@ -212,6 +212,14 @@ class Job(models.Model):
         if rq_job is None:
             return False
         status = rq_job.get_status(refresh=False)
+        if status == JobStatus.SCHEDULED and rq_job.id not in queue.scheduled_job_registry:
+            # The scheduler may have queued the task since we fetched it.
+            try:
+                status = rq_job.get_status()
+            except InvalidJobOperation:
+                return False
+            if status == JobStatus.SCHEDULED:
+                return False
         # A single-queue worker holds the task on the intermediate queue until it marks it started
         if status == JobStatus.QUEUED and (
             queue.get_job_position(rq_job) is None and
@@ -226,6 +234,15 @@ class Job(models.Model):
             if status == JobStatus.QUEUED:
                 return False
         return status not in (JobStatus.FINISHED, JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
+
+    def _delete_scheduled_rq_job(self):
+        """
+        Delete this job's RQ task if it is still scheduled.
+        """
+        rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
+        rq_job = django_rq.get_queue(rq_queue_name).fetch_job(str(self.job_id))
+        if rq_job and rq_job.get_status(refresh=False) == JobStatus.SCHEDULED:
+            rq_job.delete(remove_from_queue=False)
 
     def delete(self, using=None, *args, **kwargs):
         using = using or router.db_for_write(self.__class__, instance=self)
