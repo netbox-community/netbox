@@ -5,6 +5,7 @@ from functools import partial
 
 import django_rq
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
@@ -20,6 +21,7 @@ from rq.job import JobStatus
 from core.choices import JobNotificationChoices, JobStatusChoices
 from core.dataclasses import JobLogEntry
 from core.events import JOB_COMPLETED, JOB_ERRORED, JOB_FAILED
+from core.exceptions import JobFailed
 from core.models import ObjectType
 from core.signals import job_end, job_start
 from extras.models import Notification
@@ -252,9 +254,21 @@ class Job(models.Model):
                 # Job may raise this exception from get_status() if missing from Redis
                 pass
 
+    def _user_was_deleted(self):
+        """
+        Return whether the job references a deleted user.
+        """
+        if self.user_id is None:
+            return False
+        # Check the write database to avoid stale results from a read replica
+        using = router.db_for_write(self.__class__, instance=self)
+        return not get_user_model().objects.using(using).filter(pk=self.user_id).exists()
+
     def start(self):
         """
         Claim a pending or scheduled job for execution. Return True if claimed, otherwise False.
+
+        Raise JobFailed before sending job_start if the job's user has been deleted.
         """
         using = router.db_for_write(self.__class__, instance=self)
         started = timezone.now()
@@ -269,6 +283,9 @@ class Job(models.Model):
 
         self.started = started
         self.status = JobStatusChoices.STATUS_RUNNING
+        if self._user_was_deleted():
+            self.error = str(_('The requesting user no longer exists.'))
+            raise JobFailed()
 
         # Send signal
         job_start.send(self)
@@ -277,9 +294,10 @@ class Job(models.Model):
 
     def terminate(self, status=JobStatusChoices.STATUS_COMPLETED, error=None, *, dispatch=True):
         """
-        Mark the job as completed, optionally specifying a particular termination status. With dispatch=False, the
-        owner's notification and job_end are left to a later _dispatch_termination() call. A deleted job raises
-        NotUpdated rather than being re-created.
+        Record the job's outcome, execution time, data and log entries.
+
+        Set dispatch=False to defer notifications and the job_end signal.
+        Raise NotUpdated if the job has been deleted.
         """
         if status not in JobStatusChoices.TERMINAL_STATE_CHOICES:
             raise ValueError(
@@ -295,7 +313,8 @@ class Job(models.Model):
         self.completed = timezone.now()
         if self.started:
             self.execution_time = self.completed - self.started
-        self.save(force_update=True)
+        # Avoid restoring stale fields from the queued job (see #23981)
+        self.save(update_fields=('status', 'error', 'completed', 'execution_time', 'data', 'log_entries'))
 
         if dispatch:
             self._dispatch_termination()
@@ -305,6 +324,9 @@ class Job(models.Model):
         """
         Notify the owner (if any) of the job's outcome and send job_end.
         """
+        if self._user_was_deleted():
+            # Prevent job_end receivers from accessing a deleted user
+            self.user = None
         if self.user and self.notifications != JobNotificationChoices.NOTIFICATION_NEVER:
             if (
                 self.notifications == JobNotificationChoices.NOTIFICATION_ALWAYS or

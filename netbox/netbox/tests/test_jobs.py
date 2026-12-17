@@ -19,7 +19,7 @@ from core.choices import JobStatusChoices
 from core.events import JOB_COMPLETED, JOB_FAILED
 from core.exceptions import JobFailed
 from core.models import DataSource, Job
-from core.signals import job_end
+from core.signals import job_end, job_start
 from dcim.models import Site
 from dcim.views import SiteBulkEditView
 from extras.models import Notification
@@ -102,6 +102,7 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
 
     def test_handle(self):
         job = TestJobRunner.enqueue(immediate=True)
+        job.refresh_from_db()
 
         # Check job status
         self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
@@ -217,6 +218,89 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
                 dispatch.assert_not_called()
                 successors = Job.objects.filter(name=job.name).values_list('status', 'interval')
                 self.assertEqual(list(successors), [(JobStatusChoices.STATUS_SCHEDULED, 60)] if interval else [])
+
+    @tag('regression')  # Ref: #23981
+    def test_handle_deleted_user(self):
+        """A Job whose user was deleted before or during its run ends without a successor or notification."""
+        for interval in (None, 60):
+            for when in ('before', 'during'):
+                with self.subTest(interval=interval, when=when):
+                    user = User.objects.create_user(username='job-owner')
+                    with self.captureOnCommitCallbacks(execute=True):
+                        job = TestJobRunner.enqueue(user=user, interval=interval)
+
+                    # The queued task keeps a copy of the Job with its original user
+                    with patch.object(TestJobRunner, 'run') as run, disable_logging():
+                        if when == 'before':
+                            user.delete()
+                        else:
+                            run.side_effect = user.delete
+                        self.run_rq_jobs()
+
+                    job.refresh_from_db()
+                    self.assertTrue(get_queue(job.queue_name).fetch_job(str(job.job_id)).is_finished)
+                    self.assertIsNone(job.user_id)
+                    self.assertIsNotNone(job.completed)
+                    if when == 'before':
+                        run.assert_not_called()
+                        self.assertEqual(job.status, JobStatusChoices.STATUS_FAILED)
+                        self.assertIn('no longer exists', job.error)
+                    else:
+                        run.assert_called_once()
+                        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+                    if interval:
+                        self.assertIn('no longer exists', job.log_entries[-1]['message'])
+                    active = TestJobRunner.get_jobs().filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
+                    self.assertFalse(active.exists())
+                    self.assertFalse(Notification.objects.filter(object_id=job.pk).exists())
+
+    @tag('regression')  # Ref: #23981
+    def test_handle_deleted_user_skips_job_start(self):
+        """A Job loaded before its user was deleted fails without sending job_start."""
+        user = User.objects.create_user(username='job-owner')
+        job = Job.objects.create(name=TestJobRunner.name, job_id=uuid.uuid4(), user=user)
+        stale_job = Job.objects.get(pk=job.pk)
+        User.objects.filter(pk=user.pk).delete()
+
+        with (
+            patch.object(TestJobRunner, 'run') as run,
+            patch.object(job_start, 'send', wraps=job_start.send) as send_start,
+            disable_warnings('netbox.jobs'),
+        ):
+            TestJobRunner.handle(stale_job)
+
+        run.assert_not_called()
+        send_start.assert_not_called()
+        stale_job.refresh_from_db()
+        self.assertEqual(stale_job.status, JobStatusChoices.STATUS_FAILED)
+        self.assertIn('no longer exists', stale_job.error)
+
+    @tag('regression')  # Ref: #23981
+    def test_handle_deleted_user_refreshed_during_run(self):
+        """Refreshing a job after its user is deleted does not allow it to be rescheduled."""
+        user = User.objects.create_user(username='job-owner')
+        job = TestJobRunner.enqueue(interval=60, user=user)
+        saved_users = []
+
+        def delete_user_and_refresh():
+            User.objects.filter(pk=user.pk).delete()
+            job.refresh_from_db(fields=['user'])
+
+        def record_user(sender, instance, **kwargs):
+            saved_users.append(instance.user)
+
+        post_save.connect(record_user, sender=Job)
+        try:
+            with patch.object(TestJobRunner, 'run', side_effect=delete_user_and_refresh), disable_logging():
+                TestJobRunner.handle(job)
+        finally:
+            post_save.disconnect(record_user, sender=Job)
+
+        self.assertEqual(saved_users, [None])
+        self.assertFalse(TestJobRunner.get_jobs().exclude(pk=job.pk).exists())
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+        self.assertIn('no longer exists', job.log_entries[-1]['message'])
 
     def test_handle_non_waiting_job(self):
         """A running or terminated Job neither runs nor reschedules and keeps its row."""
@@ -397,6 +481,26 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         self.assertFalse(Job.objects.filter(pk=job.pk).exists())
         dispatch.assert_not_called()
 
+    @tag('regression')  # Ref: #23981
+    def test_handle_user_deleted_during_rejected_reschedule(self):
+        """A rejected reschedule does not restore a user deleted during rescheduling."""
+        user = User.objects.create_user(username='job-owner')
+        job = TestJobRunner.enqueue(interval=60, user=user)
+
+        def delete_user_and_reject(*args, **kwargs):
+            User.objects.filter(pk=user.pk).delete()
+            raise ValidationError('Simulated validation error')
+
+        with (
+            patch.object(TestJobRunner, 'run'),
+            patch.object(TestJobRunner, 'enqueue', side_effect=delete_user_and_reject),
+            disable_logging(),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertIsNone(job.user_id)
+
     def test_handle_terminates_job_when_reschedule_fails(self):
         """An unexpected reschedule failure still ends the job once, then propagates."""
         user = User.objects.create_user(username='job-owner')
@@ -482,6 +586,28 @@ class JobRunnerTestCase(BaseJobRunnerTestCase):
         self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
         self.assertIsNone(job.completed)
         self.assertIn('Simulated validation error', job.log_entries[-1]['message'])
+
+    @tag('regression')  # Ref: #23981
+    def test_handle_keeps_deleted_user_reason_after_interrupt(self):
+        """An interrupted job retains the reason it could not be rescheduled."""
+        user = User.objects.create_user(username='job-owner')
+        job = TestJobRunner.enqueue(interval=60, user=user)
+
+        def delete_user_and_exit():
+            User.objects.filter(pk=user.pk).delete()
+            raise SystemExit
+
+        with (
+            patch.object(TestJobRunner, 'run', side_effect=delete_user_and_exit),
+            disable_logging(),
+            self.assertRaises(SystemExit),
+        ):
+            TestJobRunner.handle(job)
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
+        self.assertIn('no longer exists', job.log_entries[-1]['message'])
+        self.assertFalse(TestJobRunner.get_jobs().exclude(pk=job.pk).exists())
 
     def test_handle_terminal_save_error(self):
         """A failed terminal save propagates and sends no notification or job_end."""
