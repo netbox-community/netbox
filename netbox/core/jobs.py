@@ -10,7 +10,7 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
 
-from core.exceptions import JobFailed
+from core.exceptions import JobFailed, SyncError
 from core.models import Job, ObjectChange
 from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
@@ -46,6 +46,7 @@ class SyncDataSourceJob(JobRunner):
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
 
         try:
+            sync_error = None
             with ExitStack() as stack:
                 # Change logging of auto-synced objects needs the request that started the sync (#24038). A scheduled
                 # sync has none, and runs without request processors.
@@ -53,7 +54,13 @@ class SyncDataSourceJob(JobRunner):
                     with self._fail_on_refusal():
                         stack.enter_context(apply_request_processors(request, propagate_abort=True))
                 self.logger.info(f"Syncing data source {datasource}")
-                datasource.sync()
+                try:
+                    datasource.sync()
+                except SyncError as e:
+                    # Objects auto-synced before the failure stay saved, so let event_tracking flush their events
+                    sync_error = e
+            if sync_error:
+                raise sync_error
 
             # Update the search cache for DataFiles belonging to this source
             self.logger.debug("Updating search cache for data files")

@@ -134,7 +134,11 @@ class DataSourceSyncView(GetReturnURLMixin, BaseObjectView):
     def post(self, request, pk):
         datasource = get_object_or_404(self.queryset, pk=pk)
         # Enqueue the sync job
-        job = SyncDataSourceJob.enqueue(instance=datasource, user=request.user, request=copy_safe_request(request))
+        job = SyncDataSourceJob.enqueue(
+            instance=datasource,
+            user=request.user,
+            request=copy_safe_request(request, include_files=False),
+        )
         messages.success(
             request,
             _("Queued job #{id} to sync {datasource}").format(id=job.pk, datasource=datasource)

@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from core.choices import DataSourceStatusChoices, JobStatusChoices
 from core.events import OBJECT_UPDATED
-from core.exceptions import JobFailed
+from core.exceptions import JobFailed, SyncError
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
 from core.models import DataFile, DataSource, Job, ObjectChange, ObjectType
 from core.signals import job_end
@@ -179,8 +179,9 @@ class SyncDataSourceJobTestCase(TestCase):
         request.id = uuid.uuid4()
         return copy_safe_request(request)
 
+    @tag('regression')  # Ref: #24038
     def test_run_logs_auto_synced_changes_for_requesting_user(self):
-        """Without a request, plugins cannot see the user's permissions and no change record is written. Ref: #24038"""
+        """Without a request, plugins cannot see the user's permissions and no change record is written."""
         config_context, path = self._create_auto_synced_config_context()
         path.write_text('{"foo": 2}')
         user = User.objects.create_user(username='testuser')
@@ -201,7 +202,7 @@ class SyncDataSourceJobTestCase(TestCase):
         self.assertEqual(change.postchange_data['data'], {'foo': 2})
 
     def test_run_without_request_writes_no_change_record(self):
-        """A scheduled sync has no request, and change logging would fail without a user. Ref: #24038"""
+        """A scheduled sync has no request, so there is no user to attribute a change to. Ref: #24038"""
         config_context, path = self._create_auto_synced_config_context()
         path.write_text('{"foo": 2}')
         runner = _make_runner(SyncDataSourceJob, object_id=config_context.data_source.pk, user=None)
@@ -215,8 +216,9 @@ class SyncDataSourceJobTestCase(TestCase):
             changed_object_id=config_context.pk,
         ).exists())
 
+    @tag('regression')  # Ref: #24038
     def test_run_applies_request_processors_to_original_request(self):
-        """Request processors, such as a plugin selecting the active branch, see the request as received. Ref: #24038"""
+        """Request processors, such as a plugin selecting the active branch, see the request as received."""
         request = self._sync_request(User.objects.create_user(username='testuser'))
         seen = []
 
@@ -235,8 +237,9 @@ class SyncDataSourceJobTestCase(TestCase):
 
         self.assertEqual(seen, [request])
 
+    @tag('regression')  # Ref: #24038
     def test_run_logs_reason_when_request_processor_refuses(self):
-        """JobFailed carries no message, so the generic handler logged an empty reason. Ref: #24038"""
+        """JobFailed carries no message, so the reason must come from job.error."""
         request = self._sync_request(User.objects.create_user(username='testuser'))
 
         @contextmanager
@@ -257,8 +260,48 @@ class SyncDataSourceJobTestCase(TestCase):
         self.datasource.refresh_from_db()
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.FAILED)
 
+    @tag('regression')  # Ref: #24038
+    def test_run_enqueues_webhooks_for_synced_objects_when_another_fails(self):
+        """event_tracking drops queued events when its block raises, but the objects that synced stay committed."""
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        good, bad = Path(temp_dir.name) / 'good.json', Path(temp_dir.name) / 'bad.json'
+        good.write_text('{"foo": 1}')
+        bad.write_text('{"foo": 1}')
+        datasource = DataSource.objects.create(name='Partial Source', type='local', source_url=temp_dir.name)
+        datasource.sync()
+        for name in ('good.json', 'bad.json'):
+            config_context = ConfigContext(
+                name=name, data_file=datasource.datafiles.get(path=name), auto_sync_enabled=True
+            )
+            config_context.clean()
+            config_context.save()
+        good.write_text('{"foo": 2}')
+        bad.write_text('{not json')
+        webhook = Webhook.objects.create(name='Webhook 1', payload_url='http://localhost:9000/')
+        event_rule = EventRule.objects.create(
+            name='Event Rule 1',
+            event_types=[OBJECT_UPDATED],
+            action_type=EventRuleActionChoices.WEBHOOK,
+            action_object_type=ObjectType.objects.get_for_model(Webhook),
+            action_object_id=webhook.pk,
+        )
+        event_rule.object_types.set([ObjectType.objects.get_for_model(ConfigContext)])
+        user = User.objects.create_user(username='testuser')
+        runner = _make_runner(SyncDataSourceJob, object_id=datasource.pk, user=user)
+
+        with patch('extras.event_rules.get_queue') as get_queue:
+            with self.assertRaises(SyncError):
+                runner.run(request=self._sync_request(user))
+
+        self.assertEqual(ConfigContext.objects.get(name='good.json').data, {'foo': 2})
+        get_queue.return_value.enqueue.assert_called_once()
+        datasource.refresh_from_db()
+        self.assertEqual(datasource.status, DataSourceStatusChoices.FAILED)
+
+    @tag('regression')  # Ref: #24038
     def test_run_enqueues_webhook_for_auto_synced_changes(self):
-        """Event rules fire for auto-synced changes, carrying the request that started the sync. Ref: #24038"""
+        """Event rules carry the request that started the sync."""
         config_context, path = self._create_auto_synced_config_context()
         path.write_text('{"foo": 2}')
         webhook = Webhook.objects.create(name='Webhook 1', payload_url='http://localhost:9000/')
