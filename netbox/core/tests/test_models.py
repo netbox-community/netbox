@@ -574,6 +574,15 @@ class JobTestCase(TestCase):
         self.assertEqual(job.name, 'Renamed')
         self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
 
+    def test_user_was_deleted_reads_write_database(self):
+        """The deleted-user check reads the Job's write database, never a read replica."""
+        user = User.objects.create_user(username='pinned-user')
+        job = self._make_job(user, JobNotificationChoices.NOTIFICATION_NEVER)
+        User.objects.filter(pk=user.pk).delete()
+
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(User)]):
+            self.assertTrue(job._user_was_deleted())
+
     @patch('core.models.jobs.job_end')
     def test_terminate_notification_always(self, mock_job_end):
         """
@@ -657,6 +666,7 @@ class JobTestCase(TestCase):
         Notification.objects.filter(pk=notification.pk).update(created=previous_time)
 
         job.name = 'Renamed Job'
+        job.save(update_fields=('name',))
         job.terminate()
 
         notification.refresh_from_db()
@@ -686,6 +696,45 @@ class JobTestCase(TestCase):
         self.assertEqual(notification.event_type, JOB_FAILED)
         mock_job_end.send.assert_called_once_with(job)
 
+    @tag('regression')  # Ref: #23981
+    @patch('core.models.jobs.job_end')
+    def test_terminate_user_deleted_before_dispatch(self, mock_job_end):
+        """Deferred dispatch excludes deleted users from notifications and job_end."""
+        user = User.objects.create_user(username='notification-deleted-user')
+        job = self._make_job(user, JobNotificationChoices.NOTIFICATION_ALWAYS)
+        job.terminate(dispatch=False)
+        # Simulate deletion by another process while the worker retains its cached user.
+        User.objects.filter(pk=user.pk).delete()
+
+        job._dispatch_termination()
+
+        self.assertIsNone(job.user_id)
+        self.assertFalse(Notification.objects.filter(object_id=job.pk).exists())
+        mock_job_end.send.assert_called_once_with(job)
+
+    @tag('regression')  # Ref: #23981
+    @patch('core.models.jobs.job_end')
+    def test_terminate_locks_user_before_job(self, mock_job_end):
+        """Termination locks the user before the job to match the deletion order."""
+        user = User.objects.create_user(username='job-owner')
+        cases = {
+            JobNotificationChoices.NOTIFICATION_ALWAYS: ['lock', 'save', 'lock'],
+            JobNotificationChoices.NOTIFICATION_NEVER: ['save'],
+        }
+        for notifications, expected in cases.items():
+            with self.subTest(notifications=notifications):
+                job = self._make_job(user, notifications)
+                with CaptureQueriesContext(connection) as context:
+                    job.terminate()
+
+                steps = []
+                for query in context.captured_queries:
+                    if query['sql'].startswith('UPDATE "core_job"'):
+                        steps.append('save')
+                    elif 'FROM "users_user"' in query['sql'] and query['sql'].endswith('FOR NO KEY UPDATE'):
+                        steps.append('lock')
+                self.assertEqual(steps, expected)
+
     @patch('core.models.jobs.job_end')
     def test_terminate_deleted_job(self, mock_job_end):
         """A deleted Job is not re-created on termination."""
@@ -699,6 +748,19 @@ class JobTestCase(TestCase):
         mock_job_end.send.assert_not_called()
 
     @patch('core.models.jobs.job_end')
+    def test_terminate_preserves_other_fields(self, mock_job_end):
+        """Terminating a stale copy of a Job writes only its outcome, data and log."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        stale_job = Job.objects.get(pk=job.pk)
+        Job.objects.filter(pk=job.pk).update(name='Renamed')
+
+        stale_job.terminate()
+
+        job.refresh_from_db()
+        self.assertEqual(job.name, 'Renamed')
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+
+    @patch('core.models.jobs.job_end')
     def test_execution_time_set_on_terminate(self, mock_job_end):
         """
         terminate() should set execution_time to (completed - started) for a started job.
@@ -708,6 +770,7 @@ class JobTestCase(TestCase):
         job.save()
 
         job.terminate(status=JobStatusChoices.STATUS_COMPLETED)
+        job.refresh_from_db()
 
         self.assertIsNotNone(job.execution_time)
         self.assertEqual(job.execution_time, job.completed - job.started)

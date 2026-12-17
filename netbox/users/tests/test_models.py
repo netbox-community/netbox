@@ -3,12 +3,14 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
+from django.db import DEFAULT_DB_ALIAS, NotSupportedError, OperationalError, connection, connections, transaction
+from django.db.models.signals import pre_delete
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
 from users.choices import TokenVersionChoices
 from users.constants import TOKEN_CHARSET, TOKEN_DEFAULT_LENGTH
-from users.models import ObjectPermission, Token, User
+from users.models import Group, ObjectPermission, Token, User
 from utilities.testing import create_test_user
 
 
@@ -129,6 +131,89 @@ class TokenTestCase(TestCase):
             value = Token.generate(length=length)
             self.assertEqual(len(value), length, f"Expected length {length}, got {len(value)}")
             self.assertTrue(all(c in TOKEN_CHARSET for c in value))
+
+
+class UserTestCase(TestCase):
+
+    @tag('regression')  # Ref: #23981
+    def test_delete_locks_user(self):
+        """Instance and queryset deletions lock users before processing related objects."""
+        # Deletions commit on a second connection, so that the default one can probe their locks
+        second = connections[DEFAULT_DB_ALIAS].copy('second')
+        connections['second'] = second
+        self.addCleanup(connections.__delitem__, 'second')
+        self.addCleanup(second.close)
+        group = Group.objects.db_manager('second').create(name='Deleted users')
+        self.addCleanup(Group.objects.using('second').filter(pk=group.pk).delete)
+        locks = []
+
+        def probe_locks(sender, instance, **kwargs):
+            # A mode that conflicts with a lock held by the deletion raises lock_not_available (55P03)
+            for mode in ('SHARE', 'KEY SHARE'):
+                try:
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            f'SELECT 1 FROM {User._meta.db_table} WHERE id = %s FOR {mode} NOWAIT', [instance.pk]
+                        )
+                        transaction.set_rollback(True)
+                except OperationalError as error:
+                    locks.append(error.__cause__.sqlstate)
+                else:
+                    locks.append(None)
+
+        pre_delete.connect(probe_locks, sender=User)
+        self.addCleanup(pre_delete.disconnect, probe_locks, sender=User)
+
+        with self.subTest(queryset=False):
+            user = User.objects.db_manager('second').create_user(username='deleted-user')
+            self.addCleanup(User.objects.using('second').filter(pk=user.pk).delete)
+            pk = user.pk
+            user.delete()
+            self.assertFalse(User.objects.using('second').filter(pk=pk).exists())
+            self.assertEqual(locks, ['55P03', None])
+
+        with self.subTest(queryset=True):
+            locks.clear()
+            user = User.objects.db_manager('second').create_user(username='deleted-group-member')
+            self.addCleanup(User.objects.using('second').filter(pk=user.pk).delete)
+            user.groups.add(group)
+            users = User.objects.using('second').filter(groups=group).distinct()
+            self.assertEqual(list(users), [user])
+            users.delete()
+            self.assertFalse(users.exists())
+            self.assertEqual(locks, ['55P03', None])
+
+    @tag('regression')  # Ref: #23981
+    def test_delete_rejects_unsupported_querysets(self):
+        """Unsupported deletes raise Django's standard errors before executing any queries."""
+        users = User.objects.filter(username='unsupported')
+        cases = {
+            'sliced': (users[:1], TypeError, "Cannot use 'limit' or 'offset' with delete()."),
+            'values': (users.values('pk'), TypeError, 'Cannot call delete() after .values() or .values_list()'),
+            'union': (
+                users.union(users), NotSupportedError, 'Calling QuerySet.delete() after union() is not supported.'
+            ),
+            'distinct_fields': (
+                users.order_by('pk').distinct('pk'), TypeError, 'Cannot call delete() after .distinct(*fields).'
+            ),
+        }
+        for name, (queryset, exception, message) in cases.items():
+            with self.subTest(queryset=name):
+                with self.assertNumQueries(0), self.assertRaisesMessage(exception, message):
+                    queryset.delete()
+
+    @tag('regression')  # Ref: #23981
+    def test_delete_select_for_update_queryset(self):
+        """A queryset that already selects users for update can still delete them."""
+        user = User.objects.create_user(username='locked-user')
+        User.objects.filter(pk=user.pk).select_for_update().distinct().delete()
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+
+    def test_delete_alters_data(self):
+        """Deletion stays hidden from templates and managers, as Django's delete() methods are."""
+        self.assertTrue(User.delete.alters_data)
+        self.assertTrue(User.objects.all().delete.alters_data)
+        self.assertFalse(hasattr(User.objects, 'delete'))
 
 
 class UserConfigTestCase(TestCase):

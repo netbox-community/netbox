@@ -131,6 +131,7 @@ class JobRunner(ABC):
         skipped = False
         status = None
         error = None
+        queued_user_id = job.user_id
 
         try:
             if not job.start():
@@ -167,7 +168,7 @@ class JobRunner(ABC):
                             if cls in registry['system_jobs']:
                                 # Held through the terminal save, so overlapping runs cannot both skip rescheduling
                                 stack.enter_context(advisory_lock(ADVISORY_LOCK_KEYS['job-schedules']))
-                            cls._reschedule(job, **kwargs)
+                            cls._reschedule(job, queued_user_id, **kwargs)
                     finally:
                         if status is not None:
                             # Prevent recreation of a job deleted while running without aborting an outer transaction
@@ -185,58 +186,74 @@ class JobRunner(ABC):
                     job._dispatch_termination()
 
     @classmethod
-    def _reschedule(cls, job, **kwargs):
+    def _reschedule(cls, job, queued_user_id, /, **kwargs):
         """
         Schedule the next occurrence of a periodic job. For a system job, the caller must hold the schedule lock.
         """
         logger = logging.getLogger('netbox.jobs')
 
-        # Determine the new scheduled time. Cannot be earlier than one minute in the future.
-        new_scheduled_time = max(
-            (job.scheduled or job.started) + timedelta(minutes=job.interval),
-            timezone.now() + timedelta(minutes=1)
-        )
-        if job.object and getattr(job.object, 'python_class', None):
-            kwargs['job_timeout'] = job.object.python_class.job_timeout
+        # Keep the user from being deleted until the next occurrence is saved
+        with transaction.atomic(using=router.db_for_write(job.__class__, instance=job)):
+            # A refresh during the run turns a deleted user into None
+            if (queued_user_id is not None and job.user_id is None) or job._user_was_deleted(lock=True):
+                message = _('Recurring job not rescheduled because the requesting user no longer exists.')
+                logger.warning(f"Job {job}: {message}")
+                job.log(logging.makeLogRecord({
+                    'levelno': logging.WARNING,
+                    'levelname': 'WARNING',
+                    'msg': message,
+                }))
+                cls._save_log_entries(job)
+                return
 
-        try:
-            # Only system jobs are deduplicated, as scheduled scripts may run parallel schedules (see #22232)
-            if cls in registry['system_jobs']:
-                successor_exists = Job.objects.filter(
-                    name=cls.name,
-                    object_id__isnull=True,
-                    status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES,
-                    interval=job.interval,
-                ).exclude(pk=job.pk).exists()
-                if successor_exists:
-                    return
-            cls.enqueue(
-                instance=job.object,
-                name=job.name,
-                user=job.user,
-                schedule_at=new_scheduled_time,
-                interval=job.interval,
-                notifications=job.notifications,
-                **kwargs,
+            # Determine the new scheduled time. Cannot be earlier than one minute in the future.
+            new_scheduled_time = max(
+                (job.scheduled or job.started) + timedelta(minutes=job.interval),
+                timezone.now() + timedelta(minutes=1)
             )
-        except ValidationError as e:
-            # Keep the run's outcome when invalid configuration blocks the reschedule (see #22872)
-            message = _("Recurring job not rescheduled due to invalid configuration: {error}").format(
-                error='; '.join(e.messages)
-            )
-            logger.error(f"Job {job}: {message}")
-            job.log(logging.makeLogRecord({
-                'levelno': logging.ERROR,
-                'levelname': 'ERROR',
-                'msg': message,
-            }))
-            # An interruption can skip termination, so save the error now without re-creating a deleted job
-            using = router.db_for_write(job.__class__, instance=job)
+            if job.object and getattr(job.object, 'python_class', None):
+                kwargs['job_timeout'] = job.object.python_class.job_timeout
+
             try:
-                with transaction.atomic(using=using):
-                    job.save(using=using, force_update=True)
-            except Job.NotUpdated:
-                pass
+                # Only system jobs are deduplicated, as scheduled scripts may run parallel schedules (see #22232)
+                if cls in registry['system_jobs']:
+                    successor_exists = Job.objects.filter(
+                        name=cls.name,
+                        object_id__isnull=True,
+                        status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES,
+                        interval=job.interval,
+                    ).exclude(pk=job.pk).exists()
+                    if successor_exists:
+                        return
+                cls.enqueue(
+                    instance=job.object,
+                    name=job.name,
+                    user=job.user,
+                    schedule_at=new_scheduled_time,
+                    interval=job.interval,
+                    notifications=job.notifications,
+                    **kwargs,
+                )
+            except ValidationError as e:
+                # Keep the run's outcome when invalid configuration blocks the reschedule (see #22872)
+                message = _("Recurring job not rescheduled due to invalid configuration: {error}").format(
+                    error='; '.join(e.messages)
+                )
+                logger.error(f"Job {job}: {message}")
+                job.log(logging.makeLogRecord({
+                    'levelno': logging.ERROR,
+                    'levelname': 'ERROR',
+                    'msg': message,
+                }))
+                cls._save_log_entries(job)
+
+    @staticmethod
+    def _save_log_entries(job):
+        """
+        Persist log entries in case execution is interrupted before termination.
+        """
+        using = router.db_for_write(job.__class__, instance=job)
+        Job.objects.using(using).filter(pk=job.pk).update(log_entries=job.log_entries)
 
     @classmethod
     def get_jobs(cls, instance=None):

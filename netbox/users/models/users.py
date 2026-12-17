@@ -12,7 +12,7 @@ from django.contrib.auth.models import (
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
-from django.db import models
+from django.db import models, router, transaction
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -75,7 +75,33 @@ class Group(models.Model):
         return (self.name,)
 
 
-class UserManager(DjangoUserManager.from_queryset(RestrictedQuerySet)):
+class UserQuerySet(RestrictedQuerySet):
+
+    def delete(self):
+        # Let RestrictedQuerySet reject unsupported deletes before acquiring locks
+        if self.query.combinator or self.query.is_sliced or self.query.distinct_fields or self._fields is not None:
+            return super().delete()
+
+        using = self._db or router.db_for_write(self.model, **self._hints)
+        with transaction.atomic(using=using):
+            keys = self.values('pk')
+            # Keep the caller's select_for_update() out of the subquery, where DISTINCT rejects it
+            keys.query.select_for_update = False
+            users = self.model.objects.using(using).filter(pk__in=keys).order_by('pk')
+
+            # Lock users in primary key order before collecting related objects
+            pks = list(users.select_for_update(no_key=True).values_list('pk', flat=True))
+            # Delete only the locked users, even if the filter now matches more
+            deleted = super(UserQuerySet, self.using(using).filter(pk__in=pks)).delete()
+
+        self._result_cache = None
+        return deleted
+
+    delete.alters_data = True
+    delete.queryset_only = True
+
+
+class UserManager(DjangoUserManager.from_queryset(UserQuerySet)):
 
     def create_user(self, username, email=None, password=None, **extra_fields):
         extra_fields.setdefault('is_superuser', False)
@@ -184,6 +210,15 @@ class User(AbstractBaseUser, PermissionsMixin):
         model = self._meta.model
         if model.objects.exclude(pk=self.pk).filter(username__iexact=self.username).exists():
             raise ValidationError(_("A user with this username already exists."))
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(self.__class__, instance=self)
+        with transaction.atomic(using=using):
+            # Wait for pending job writes before collecting related objects
+            self.__class__.objects.using(using).filter(pk=self.pk).select_for_update(no_key=True).exists()
+            return super().delete(using=using, keep_parents=keep_parents)
+
+    delete.alters_data = True
 
     def get_full_name(self):
         """

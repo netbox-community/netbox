@@ -5,6 +5,7 @@ from functools import partial
 
 import django_rq
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
@@ -20,6 +21,7 @@ from rq.job import JobStatus
 from core.choices import JobNotificationChoices, JobStatusChoices
 from core.dataclasses import JobLogEntry
 from core.events import JOB_COMPLETED, JOB_ERRORED, JOB_FAILED
+from core.exceptions import JobFailed
 from core.models import ObjectType
 from core.signals import job_end, job_start
 from extras.models import Notification
@@ -254,9 +256,36 @@ class Job(models.Model):
                 "Failed to cancel RQ job %s on queue %s after deletion", rq_job_id, rq_queue_name
             )
 
+    def _user_was_deleted(self, *, lock=False):
+        """
+        Return whether the job references a deleted user.
+
+        Set lock=True to prevent deletion until the current transaction ends.
+        """
+        if self.user_id is None:
+            return False
+        # Check the write database to avoid stale results from a read replica
+        using = router.db_for_write(self.__class__, instance=self)
+        users = get_user_model().objects.using(using).filter(pk=self.user_id)
+        if lock:
+            # Allow other transactions to create foreign key references to the user
+            users = users.select_for_update(no_key=True)
+        return not users.exists()
+
+    def _should_notify(self):
+        """
+        Return whether the job's outcome calls for a notification to its user.
+        """
+        return self.notifications != JobNotificationChoices.NOTIFICATION_NEVER and (
+            self.notifications == JobNotificationChoices.NOTIFICATION_ALWAYS or
+            self.status != JobStatusChoices.STATUS_COMPLETED
+        )
+
     def start(self):
         """
         Claim a pending or scheduled job for execution. Return True if claimed, otherwise False.
+
+        Raise JobFailed before sending job_start if the job's user has been deleted.
         """
         using = router.db_for_write(self.__class__, instance=self)
         started = timezone.now()
@@ -271,6 +300,9 @@ class Job(models.Model):
 
         self.started = started
         self.status = JobStatusChoices.STATUS_RUNNING
+        if self._user_was_deleted():
+            self.error = str(_('The requesting user no longer exists.'))
+            raise JobFailed()
 
         # Send signal
         job_start.send(self)
@@ -279,9 +311,10 @@ class Job(models.Model):
 
     def terminate(self, status=JobStatusChoices.STATUS_COMPLETED, error=None, *, dispatch=True):
         """
-        Mark the job as completed, optionally specifying a particular termination status. With dispatch=False, the
-        owner's notification and job_end are left to a later _dispatch_termination() call. A deleted job raises
-        NotUpdated rather than being re-created.
+        Record the job's outcome, execution time, data and log entries.
+
+        Set dispatch=False to defer notifications and the job_end signal.
+        Raise NotUpdated if the job has been deleted.
         """
         if status not in JobStatusChoices.TERMINAL_STATE_CHOICES:
             raise ValueError(
@@ -297,7 +330,15 @@ class Job(models.Model):
         self.completed = timezone.now()
         if self.started:
             self.execution_time = self.completed - self.started
-        self.save(force_update=True)
+        # Avoid restoring stale fields from the queued job (see #23981)
+        update_fields = ('status', 'error', 'completed', 'execution_time', 'data', 'log_entries')
+        if dispatch and self._should_notify():
+            with transaction.atomic(using=router.db_for_write(self.__class__, instance=self)):
+                # Lock the user before the job, in the order a user deletion takes them
+                self._user_was_deleted(lock=True)
+                self.save(update_fields=update_fields)
+        else:
+            self.save(update_fields=update_fields)
 
         if dispatch:
             self._dispatch_termination()
@@ -307,13 +348,16 @@ class Job(models.Model):
         """
         Notify the owner (if any) of the job's outcome and send job_end.
         """
-        if self.user and self.notifications != JobNotificationChoices.NOTIFICATION_NEVER:
-            if (
-                self.notifications == JobNotificationChoices.NOTIFICATION_ALWAYS or
-                self.status != JobStatusChoices.STATUS_COMPLETED
-            ):
+        notify = self._should_notify()
+        using = router.db_for_write(self.__class__, instance=self)
+        # Lock the user and save the notification on the same connection, so that they commit together
+        with transaction.atomic(using=using):
+            if self._user_was_deleted(lock=notify):
+                # Prevent job_end receivers from accessing a deleted user
+                self.user = None
+            elif self.user and notify:
                 # A Job may be terminated more than once, so update any earlier notification in place
-                Notification.objects.update_or_create(
+                Notification.objects.using(using).update_or_create(
                     object_type=ObjectType.objects.get_for_model(self),
                     object_id=self.pk,
                     user=self.user,
