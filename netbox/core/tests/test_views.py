@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -86,8 +87,9 @@ class DataSourceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
         self.assertHttpStatus(response, 200)
         self.assertContains(response, f'<form action="{url}" method="post" data-disable-on-submit>')
 
+    @tag('regression')  # Ref: #24038
     def test_sync_enqueues_job_with_request(self):
-        """The job applies request processors, such as branch selection, to the request that started it. Ref: #24038"""
+        """The job applies request processors, such as branch selection, to the request that started it."""
         self.add_permissions('core.sync_datasource')
         datasource = DataSource.objects.first()
         url = reverse('core:datasource_sync', kwargs={'pk': datasource.pk})

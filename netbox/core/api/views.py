@@ -59,7 +59,11 @@ class DataSourceViewSet(NetBoxModelViewSet):
             raise PermissionDenied(_("This user does not have permission to synchronize this data source."))
 
         # Enqueue the sync job
-        SyncDataSourceJob.enqueue(instance=datasource, user=request.user, request=copy_safe_request(request))
+        SyncDataSourceJob.enqueue(
+            instance=datasource,
+            user=request.user,
+            request=copy_safe_request(request, include_files=False),
+        )
 
         # Return the full representation only if the user may view the DataSource, as it includes backend
         # parameters (e.g. credentials).
