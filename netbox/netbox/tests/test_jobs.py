@@ -957,12 +957,10 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         self.assertEqual(job, scheduled)
         self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
 
-    def test_enqueue_once_reuses_stale_scheduled_non_system_job(self):
-        """
-        Staleness replacement is limited to system jobs. A past-due non-system scheduled job
-        (e.g. a DataSource sync) may legitimately await its turn and must be reused.
-        """
-        scheduled = Job.objects.create(
+    @tag('regression')  # Ref: #23636
+    def test_enqueue_once_replaces_stale_scheduled_non_system_job(self):
+        """A non-system job scheduled in the past without an RQ task is replaced."""
+        stale = Job.objects.create(
             name=TestJobRunner.name,
             status=JobStatusChoices.STATUS_SCHEDULED,
             interval=60,
@@ -972,7 +970,8 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
 
         job = TestJobRunner.enqueue_once(interval=60)
 
-        self.assertEqual(job, scheduled)
+        self.assertNotEqual(job, stale)
+        self.assertRaises(Job.DoesNotExist, stale.refresh_from_db)
         self.assertEqual(TestJobRunner.get_jobs().count(), 1)
 
     def test_enqueue_once_reuses_pending_job_with_no_schedule(self):
@@ -1249,6 +1248,15 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
             self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), pending)
         self.assertEqual(TestSystemJobRunner.get_jobs().using(DEFAULT_DB_ALIAS).count(), 1)
 
+    def test_enqueue_once_reuses_non_system_job_hidden_from_read_replica(self):
+        """A non-system job that a lagging read replica cannot show yet is still reused."""
+        pending = TestJobRunner.enqueue_once(interval=60)
+        self.route_jobs(ReplicaJobRouter())
+        self.assertFalse(TestJobRunner.get_jobs().exists())
+
+        self.assertEqual(TestJobRunner.enqueue_once(interval=60), pending)
+        self.assertEqual(TestJobRunner.get_jobs().using(DEFAULT_DB_ALIAS).count(), 1)
+
     def test_enqueue_once_keeps_pending_system_job_when_rq_lookup_fails(self):
         """A failed RQ lookup propagates and keeps the pending job."""
         with self.captureOnCommitCallbacks(execute=True):
@@ -1331,7 +1339,7 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
 
     @tag('regression')  # Ref: #24037
     def test_enqueue_once_replaces_overdue_scheduled_system_job_failed_in_rq(self):
-        """An overdue scheduled system job whose RQ job failed is replaced."""
+        """An overdue scheduled system job whose RQ job failed is replaced, and the failed RQ job is kept."""
         with self.captureOnCommitCallbacks(execute=True):
             scheduled = TestSystemJobRunner.enqueue_once(interval=60, schedule_at=self.get_schedule_at())
         Job.objects.filter(pk=scheduled.pk).update(scheduled=timezone.now() - timedelta(days=1))
@@ -1340,11 +1348,89 @@ class EnqueueTestCase(BaseJobRunnerTestCase):
         queue.scheduled_job_registry.remove(rq_job)
         rq_job.set_status(JobStatus.FAILED)
 
-        job = TestSystemJobRunner.enqueue_once(interval=60)
+        with self.captureOnCommitCallbacks(execute=True):
+            job = TestSystemJobRunner.enqueue_once(interval=60)
 
         self.assertNotEqual(job, scheduled)
         self.assertRaises(Job.DoesNotExist, scheduled.refresh_from_db)
         self.assertEqual(TestSystemJobRunner.get_jobs().count(), 1)
+        self.assertEqual(queue.fetch_job(str(scheduled.job_id)).get_status(), JobStatus.FAILED)
+
+    @tag('regression')  # Ref: #23636
+    def test_enqueue_once_replaces_unregistered_scheduled_system_job(self):
+        """An overdue system job whose RQ task left the scheduled registry without being queued is replaced."""
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        Job.objects.filter(pk=job.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        queue.scheduled_job_registry.remove(str(job.job_id))
+        self.assertEqual(queue.fetch_job(str(job.job_id)).get_status(), JobStatus.SCHEDULED)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, job)
+        self.assertRaises(Job.DoesNotExist, job.refresh_from_db)
+        self.assertEqual(queue.job_ids, [str(replacement.job_id)])
+        self.assertIsNone(queue.fetch_job(str(job.job_id)))
+
+    def test_enqueue_once_reuses_system_job_queued_during_rq_lookup(self):
+        """A task the scheduler queues after its status was read is still live."""
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        Job.objects.filter(pk=job.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        snapshot = queue.fetch_job(str(job.job_id))
+        queue.scheduled_job_registry.remove(snapshot.id)
+        queue.enqueue_job(queue.fetch_job(snapshot.id))
+
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            patch.object(type(queue), 'fetch_job', return_value=snapshot),
+        ):
+            self.assertEqual(TestSystemJobRunner.enqueue_once(interval=60), job)
+        self.assertEqual(queue.job_ids, [snapshot.id])
+
+    def test_enqueue_once_replaces_system_job_dequeued_during_rq_lookup(self):
+        """A task queued by the scheduler during the lookup and taken by a worker without starting is not live."""
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        Job.objects.filter(pk=job.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        snapshot = queue.fetch_job(str(job.job_id))
+        queue.scheduled_job_registry.remove(snapshot.id)
+        queue.enqueue_job(queue.fetch_job(snapshot.id))
+        queue.connection.lpop(queue.key)
+
+        with patch.object(type(queue), 'fetch_job', return_value=snapshot):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, job)
+        self.assertRaises(Job.DoesNotExist, job.refresh_from_db)
+
+    def test_enqueue_once_replaces_scheduled_system_job_deleted_during_rq_lookup(self):
+        """A scheduled task deleted after its status was read is not live."""
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        Job.objects.filter(pk=job.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        snapshot = queue.fetch_job(str(job.job_id))
+        queue.scheduled_job_registry.remove(snapshot.id, delete_job=True)
+
+        with patch.object(type(queue), 'fetch_job', return_value=snapshot):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        self.assertNotEqual(replacement, job)
+        self.assertRaises(Job.DoesNotExist, job.refresh_from_db)
+
+    def test_enqueue_once_failed_task_cleanup_still_publishes_replacement(self):
+        """A failing cleanup of the replaced job's RQ task does not prevent publishing the replacement."""
+        job, queue = self.schedule_job(TestSystemJobRunner)
+        Job.objects.filter(pk=job.pk).update(scheduled=timezone.now() - timedelta(days=1))
+        queue.scheduled_job_registry.remove(str(job.job_id))
+        error = RedisConnectionError('Simulated Redis error')
+
+        with (
+            patch.object(Job, '_delete_scheduled_rq_job', autospec=True, side_effect=error) as cleanup,
+            disable_logging(),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            replacement = TestSystemJobRunner.enqueue_once(interval=60)
+
+        cleanup.assert_called_once_with(job)
+        self.assertEqual(queue.job_ids, [str(replacement.job_id)])
 
     def test_enqueue_once_reuses_pending_system_job_being_started(self):
         """A pending system job whose RQ job a worker is starting or running is reused."""

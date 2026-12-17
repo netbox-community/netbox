@@ -6,11 +6,13 @@ import requests
 from django.conf import settings
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
+from django_rq import get_queue
 
 from core.choices import DataSourceStatusChoices, JobStatusChoices
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
 from core.models import DataFile, DataSource, Job
 from core.signals import job_end
+from utilities.testing.mixins import RQQueueTestMixin
 
 
 def _make_runner(cls, **job_attrs):
@@ -35,7 +37,7 @@ class HousekeepingRunnerMixin:
         return _make_runner(SystemHousekeepingJob)
 
 
-class SyncDataSourceJobTestCase(TestCase):
+class SyncDataSourceJobTestCase(RQQueueTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.datasource = DataSource.objects.create(
@@ -161,6 +163,90 @@ class SyncDataSourceJobTestCase(TestCase):
     def test_handle_removes_schedule_when_disabled_on_end(self):
         """Disabling the data source as its sync ends leaves no schedule."""
         self.assertEqual(self.handle_recurring_sync(enabled=False), [])
+
+    @tag('regression')  # Ref: #23636
+    def test_save_recovers_lost_schedule(self):
+        """Saving the data source replaces an overdue sync whose RQ task was lost."""
+        for delete_task in (False, True):
+            with self.subTest(delete_task=delete_task):
+                source = DataSource.objects.create(name=f'Source {delete_task}', type='local')
+                source.sync_interval = 60
+                with self.captureOnCommitCallbacks(execute=True):
+                    scheduled = SyncDataSourceJob.enqueue(
+                        instance=source, interval=60, schedule_at=timezone.now() - timedelta(minutes=5)
+                    )
+                queue = get_queue(scheduled.queue_name)
+                jobs = SyncDataSourceJob.get_jobs(source)
+
+                # An overdue sync still in the scheduled registry is kept
+                source.save()
+                self.assertEqual(jobs.get(), scheduled)
+
+                # Remove only the registry entry, as in the issue, or the whole task
+                task_id = str(scheduled.job_id)
+                queue.scheduled_job_registry.remove(task_id, delete_job=delete_task)
+                if delete_task:
+                    self.assertIsNone(queue.fetch_job(task_id))
+                else:
+                    self.assertIsNotNone(queue.fetch_job(task_id))
+                with self.captureOnCommitCallbacks(execute=True):
+                    source.save()
+                    replacement = jobs.get()
+                    source.save()
+
+                self.assertEqual(jobs.get(), replacement)
+                self.assertNotEqual(replacement, scheduled)
+                self.assertEqual(replacement.status, JobStatusChoices.STATUS_PENDING)
+                self.assertEqual(replacement.interval, 60)
+                self.assertIn(str(replacement.job_id), queue.job_ids)
+                self.assertIsNone(queue.fetch_job(task_id))
+
+    def test_save_keeps_sync_claimed_during_rq_lookup(self):
+        """Saving the data source keeps an overdue sync that a worker claims during the RQ lookup."""
+        self.datasource.sync_interval = 60
+        scheduled = SyncDataSourceJob.enqueue(
+            instance=self.datasource, interval=60, schedule_at=timezone.now() - timedelta(minutes=5)
+        )
+
+        def claim(job):
+            self.assertTrue(Job.objects.get(pk=job.pk).start())
+            return False
+
+        with patch.object(Job, '_rq_job_is_live', autospec=True, side_effect=claim):
+            self.datasource.save()
+
+        current = SyncDataSourceJob.get_jobs(self.datasource).get()
+        self.assertEqual(current, scheduled)
+        self.assertEqual(current.status, JobStatusChoices.STATUS_RUNNING)
+
+    @tag('regression')  # Ref: #23636
+    def test_save_keeps_successor_created_during_rq_lookup(self):
+        """A sync finishing during the RQ lookup keeps its successor and a manual sync queued after it."""
+        self.datasource.sync_interval = 60
+        scheduled = SyncDataSourceJob.enqueue(
+            instance=self.datasource, interval=60, schedule_at=timezone.now() - timedelta(minutes=5)
+        )
+        manual = []
+
+        def finish_sync(job):
+            with patch.object(SyncDataSourceJob, 'run'):
+                SyncDataSourceJob.handle(Job.objects.get(pk=job.pk))
+            manual.append(SyncDataSourceJob.enqueue(instance=self.datasource))
+            return False
+
+        with patch.object(Job, '_rq_job_is_live', autospec=True, side_effect=finish_sync):
+            self.datasource.save()
+
+        scheduled.refresh_from_db()
+        self.assertEqual(scheduled.status, JobStatusChoices.STATUS_COMPLETED)
+        waiting = SyncDataSourceJob.get_jobs(self.datasource).filter(
+            status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
+        )
+        self.assertCountEqual(
+            waiting.values_list('status', 'interval'),
+            [(JobStatusChoices.STATUS_SCHEDULED, 60), (JobStatusChoices.STATUS_PENDING, None)],
+        )
+        self.assertTrue(waiting.filter(pk=manual[0].pk).exists())
 
 
 class SystemHousekeepingRunTestCase(HousekeepingRunnerMixin, TestCase):
