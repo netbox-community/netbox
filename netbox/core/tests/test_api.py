@@ -159,6 +159,19 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(list(data_source.tags.values_list('slug', flat=True)), [])
 
+    @tag('regression')  # Ref: #24038
+    def test_sync_ignores_request_body(self):
+        """Copying DRF's request for the job parses its body, which this action never reads."""
+        self.add_permissions('core.sync_datasource')
+        data_source = DataSource.objects.first()
+        url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
+
+        with patch('core.api.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(url, data='{not json', content_type='application/json', **self.header)
+
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(sync_job.enqueue.call_args.kwargs['request'].user, self.user)
+
     @override_settings(EXEMPT_VIEW_PERMISSIONS=[])
     def test_sync(self):
         """
