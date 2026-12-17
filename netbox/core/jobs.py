@@ -1,5 +1,4 @@
 import sys
-import uuid
 from contextlib import ExitStack
 from datetime import timedelta
 from importlib import import_module
@@ -8,16 +7,16 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef, Subquery
-from django.http import QueryDict
 from django.utils import timezone
 from packaging import version
 
+from core.exceptions import JobFailed
 from core.models import Job, ObjectChange
 from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
 from netbox.search.backends import search_backend
 from utilities.proxy import resolve_proxies
-from utilities.request import NetBoxFakeRequest, apply_request_processors
+from utilities.request import apply_request_processors
 
 from .choices import DataSourceStatusChoices, JobIntervalChoices, ObjectChangeActionChoices
 from .models import DataSource
@@ -42,40 +41,28 @@ class SyncDataSourceJob(JobRunner):
 
         return job
 
-    def _get_request(self):
-        """
-        Return a request representing the job's user, for the request processors applied during the sync.
-        """
-        return NetBoxFakeRequest({
-            'META': {},
-            'COOKIES': {},
-            'POST': QueryDict(),
-            'GET': QueryDict(),
-            'FILES': {},
-            'user': self.job.user,
-            'method': 'POST',
-            'path': '',
-            'path_info': '',
-            'id': uuid.uuid4(),
-        })
-
-    def run(self, *args, **kwargs):
+    def run(self, *args, request=None, **kwargs):
         datasource = DataSource.objects.get(pk=self.job.object_id)
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
 
         try:
             with ExitStack() as stack:
-                # Change logging of auto-synced objects needs the user who started the sync (#24038). A scheduled
-                # sync has no user, and change logging fails on a request without one.
-                if self.job.user:
+                # Change logging of auto-synced objects needs the request that started the sync (#24038). A scheduled
+                # sync has none, and runs without request processors.
+                if request is not None:
                     with self._fail_on_refusal():
-                        stack.enter_context(apply_request_processors(self._get_request(), propagate_abort=True))
+                        stack.enter_context(apply_request_processors(request, propagate_abort=True))
                 self.logger.info(f"Syncing data source {datasource}")
                 datasource.sync()
 
             # Update the search cache for DataFiles belonging to this source
             self.logger.debug("Updating search cache for data files")
             search_backend.cache(datasource.datafiles.iterator())
+
+        except JobFailed:
+            self.logger.error(f"Data source sync refused: {self.job.error}")
+            DataSource.objects.filter(pk=datasource.pk).update(status=DataSourceStatusChoices.FAILED)
+            raise
 
         except Exception as e:
             self.logger.error(f"Error syncing data source: {e}")
