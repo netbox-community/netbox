@@ -27,7 +27,7 @@ from extras.querysets import ConfigContextModelQuerySet
 from netbox.choices import ColorChoices
 from netbox.config import ConfigItem
 from netbox.models import NestedLtreeGroupModel, OrganizationalModel, PrimaryModel
-from netbox.models.deletion import release_update_fields, run_protection_rules
+from netbox.models.deletion import model_is_managed, release_update_fields, run_protection_rules
 from netbox.models.features import ContactsMixin, ImageAttachmentsMixin
 from netbox.models.mixins import WeightMixin
 from utilities.data import normalize_update_fields
@@ -1428,7 +1428,10 @@ class VirtualChassis(PrimaryModel):
                     self.master = None
                     super().save(using=using, update_fields=release_update_fields(self, ['master']))
                     self.__dict__.pop('_prechange_snapshot', None)
-                for device in Device.objects.using(using).filter(virtual_chassis=self.pk):
+                members = Device.objects.using(using).filter(virtual_chassis=self.pk)
+                if not model_is_managed(Device, using):
+                    members = members.none()
+                for device in members:
                     device.snapshot()
                     device.virtual_chassis = None
                     device.vc_position = None
@@ -1630,6 +1633,8 @@ class MACAddress(PrimaryModel):
         for instance in instances:
             instance.is_primary
         for model in (apps.get_model('dcim', 'Interface'), apps.get_model('virtualization', 'VMInterface')):
+            if not model_is_managed(model, collector.using):
+                continue
             for interface in model.objects.using(collector.using).filter(primary_mac_address__in=pks):
                 interface.snapshot()
                 interface.primary_mac_address = None

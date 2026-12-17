@@ -6,7 +6,7 @@ from django.db.models.signals import post_delete, post_save, pre_delete, pre_sav
 from django.dispatch import receiver
 
 from dcim.choices import CableEndChoices, LinkStatusChoices
-from netbox.models.deletion import release_update_fields
+from netbox.models.deletion import model_is_managed, release_update_fields
 from netbox.search.backends import search_backend
 from utilities.querysets import chunked_update
 from virtualization.models import VMInterface
@@ -500,6 +500,8 @@ def clear_primary_mac_address(instance, using, origin=None, **kwargs):
     if getattr(origin, 'model', type(origin)) is not MACAddress:
         return
     for model in (Interface, VMInterface):
+        if not model_is_managed(model, using):
+            continue
         if interface := model.objects.using(using).filter(primary_mac_address=instance.pk).first():
             interface.snapshot()
             interface.primary_mac_address = None

@@ -20,7 +20,7 @@ from ipam.querysets import IPRangeQuerySet, PrefixQuerySet
 from ipam.validators import DNSValidator
 from netbox.config import get_config
 from netbox.models import OrganizationalModel, PrimaryModel
-from netbox.models.deletion import release_update_fields
+from netbox.models.deletion import model_is_managed, release_update_fields
 from netbox.models.features import ContactsMixin
 
 __all__ = (
@@ -1223,6 +1223,8 @@ class IPAddress(ContactsMixin, PrimaryModel):
             (apps.get_model('dcim', 'VirtualDeviceContext'), ('primary_ip4', 'primary_ip6')),
             (apps.get_model('virtualization', 'VirtualMachine'), ('primary_ip4', 'primary_ip6')),
         ):
+            if not model_is_managed(model, collector.using):
+                continue
             query = Q()
             for field_name in field_names:
                 query |= Q(**{f'{field_name}__in': pks})

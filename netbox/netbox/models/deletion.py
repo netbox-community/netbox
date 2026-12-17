@@ -10,6 +10,13 @@ from django.utils.translation import gettext as _
 logger = logging.getLogger("netbox.models.deletion")
 
 
+def model_is_managed(model, using):
+    """
+    Return True if the model's table belongs to the database a deletion is running in.
+    """
+    return router.allow_migrate_model(using, model)
+
+
 def run_protection_rules(instance):
     """
     Run any deletion protection rules for an object ahead of releasing the references to it, so that the rules see
@@ -68,7 +75,28 @@ class CountOnly:
         return iter(())
 
 
-class ConfirmCollector(Collector):
+class ScopedCollector(Collector):
+    """
+    Extends Django's Collector to skip related objects whose model is not managed in the database from which they are
+    being deleted.
+    """
+
+    def collect(self, objs, source=None, *args, **kwargs):
+        # A cascade (from a ForeignKey or GenericRelation) passes the model being deleted as the source
+        if source is not None:
+            model = getattr(objs, 'model', None) or (type(objs[0]) if objs else None)
+            if model is not None and not model_is_managed(model, self.using):
+                return None
+        return super().collect(objs, source, *args, **kwargs)
+
+    def add_field_update(self, field, value, objs):
+        # SET_NULL, SET_DEFAULT, and SET()
+        if not model_is_managed(field.model, self.using):
+            return
+        super().add_field_update(field, value, objs)
+
+
+class ConfirmCollector(ScopedCollector):
     """
     A display-only Collector used to enumerate the objects that would be deleted along with a
     given object, for rendering the delete confirmation page. It behaves like Django's stock
@@ -111,7 +139,7 @@ class ConfirmCollector(Collector):
         return super().collect(objs, source=source, *args, **kwargs)
 
 
-class CustomCollector(Collector):
+class CustomCollector(ScopedCollector):
     """
     Override Django's stock Collector to handle GenericRelations and ensure proper ordering of cascading deletions.
     """
