@@ -198,6 +198,8 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
             response = self.client.post(url, **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         sync_job.enqueue.assert_called_once()
+        # The job applies request processors to the request that started it (#24038)
+        self.assertEqual(sync_job.enqueue.call_args.kwargs['request'].user, self.user)
         self.assertEqual(sorted(response.data), self.brief_fields)
 
         # With view permission, the full representation is returned
