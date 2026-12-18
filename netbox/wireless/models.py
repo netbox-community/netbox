@@ -233,7 +233,7 @@ class WirelessLink(WirelessAuthenticationBase, DistanceMixin, PrimaryModel):
         Interface.objects.filter(pk__in=(self.interface_a_id, self.interface_b_id)).exclude(
             wireless_link=self
         ).update(wireless_link=self)
-        # Tracing identifies the far end by identity, so pass the instances held by this link
+        # Point the cached interfaces at this link; the queryset update above did not touch them
         for interface in (self.interface_a, self.interface_b):
             interface.wireless_link = self
             create_cablepaths([interface])

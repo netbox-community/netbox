@@ -1161,9 +1161,10 @@ class CablePath(models.Model):
                     )
                     remote_terminations = [ct.termination for ct in remote_cable_terminations]
             else:
-                # WirelessLink
+                # WirelessLink: compare PKs, not instances
                 remote_terminations = [
-                    link.interface_b if link.interface_a is terminations[0] else link.interface_a for link in links
+                    link.interface_b if link.interface_a_id == terminations[0].pk else link.interface_a
+                    for link in links
                 ]
 
             logger.debug(f'[Path segment #{segment}] Remote terminations: {remote_terminations}')

@@ -4099,6 +4099,21 @@ class LegacyCablePathTestCase(BaseCablePathTestCase):
         self.assertPathExists((interface2, cable2, rearport1), is_complete=False)
         self.assertEqual(CablePath.objects.count(), 2)
 
+    def test_326_trace_paths_command_retraces_wireless_link(self):
+        """
+        [IF1] --WL1-- [IF2], with all paths rebuilt by the trace_paths management command. Refs: #24054
+        """
+        interface1 = Interface.objects.create(device=self.device, name='Interface 1', type='ieee802.11ac')
+        interface2 = Interface.objects.create(device=self.device, name='Interface 2', type='ieee802.11ac')
+        wirelesslink1 = WirelessLink(interface_a=interface1, interface_b=interface2, ssid='Link 1')
+        wirelesslink1.save()
+
+        call_command('trace_paths', force=True, no_input=True, stdout=StringIO())
+
+        self.assertCurrentPathExists((interface1, wirelesslink1, interface2), is_complete=True, is_active=True)
+        self.assertCurrentPathExists((interface2, wirelesslink1, interface1), is_complete=True, is_active=True)
+        self.assertEqual(CablePath.objects.count(), 2)
+
     def test_401_exclude_midspan_devices(self):
         """
         [IF1] --C1-- [FP1][Test Device][RP1] --C2-- [RP2][Test Device][FP2] --C3-- [IF2]
