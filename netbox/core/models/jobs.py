@@ -225,14 +225,23 @@ class Job(models.Model):
                 return False
         return status not in (JobStatus.FINISHED, JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
 
-    def delete(self, *args, **kwargs):
+    def delete(self, using=None, *args, **kwargs):
+        using = using or router.db_for_write(self.__class__, instance=self)
         # Use the stored queue name, or fall back to get_queue_for_model for legacy jobs
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         rq_job_id = str(self.job_id)
 
-        super().delete(*args, **kwargs)
+        super().delete(using, *args, **kwargs)
 
-        # Cancel the RQ job using the stored queue name
+        # Defer cancellation until commit so a rollback preserves the task.
+        # A cancellation failure must not prevent a replacement from being enqueued.
+        transaction.on_commit(partial(self._cancel_rq_job, rq_queue_name, rq_job_id), using=using, robust=True)
+
+    @staticmethod
+    def _cancel_rq_job(rq_queue_name, rq_job_id):
+        """
+        Cancel an RQ task if it still exists.
+        """
         queue = django_rq.get_queue(rq_queue_name)
         job = queue.fetch_job(rq_job_id)
 
@@ -386,11 +395,12 @@ class Job(models.Model):
         # Schedule the job to run at a specific date & time.
         elif schedule_at:
             callback = partial(queue.enqueue_at, schedule_at, func, job_id=str(job.job_id), job=job, **kwargs)
-            transaction.on_commit(callback)
+            # Publish once the Job's write commits, which may be routed, and then the caller's default transaction
+            transaction.on_commit(partial(transaction.on_commit, callback), using=job._state.db)
 
         # Schedule the job to run asynchronously at this first available opportunity.
         else:
             callback = partial(queue.enqueue, func, job_id=str(job.job_id), job=job, **kwargs)
-            transaction.on_commit(callback)
+            transaction.on_commit(partial(transaction.on_commit, callback), using=job._state.db)
 
         return job
