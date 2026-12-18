@@ -2189,6 +2189,47 @@ class GraphQLAPITestCase(APITestCase):
         count_queries(1)
         self.assertEqual(count_queries(2), count_queries(5))
 
+    def test_graphql_display_fhrp_ip_addresses_batched(self):
+        """
+        The display values of FHRP groups and their assignments include each group's first IP address, which is loaded
+        with a fixed number of queries per list whether or not the query selects the group's IP addresses.
+        """
+        # The user may not view the IP addresses which the display values include
+        self.add_permissions('ipam.view_fhrpgroup', 'ipam.view_fhrpgroupassignment')
+        device = create_test_device('Device 1')
+        cases = (
+            (FHRPGroup, 'fhrp_group_list', ''),
+            (FHRPGroup, 'fhrp_group_list', 'ip_addresses { address }'),
+            (FHRPGroupAssignment, 'fhrp_group_assignment_list', ''),
+            (FHRPGroupAssignment, 'fhrp_group_assignment_list', 'group { ip_addresses { address } }'),
+        )
+        url = reverse('graphql')
+
+        def count_queries(model, list_field, selection, group_count):
+            for i in range(FHRPGroup.objects.count(), group_count):
+                group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=i + 1)
+                IPAddress.objects.create(address=f'192.0.2.{i + 1}/24', assigned_object=group)
+                interface = Interface.objects.create(device=device, name=f'eth{i}', type='1000baset')
+                FHRPGroupAssignment.objects.create(group=group, interface=interface, priority=100)
+            query = f'{{ {list_field} {{ display {selection} }} }}'
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            data = json.loads(response.content)
+            self.assertIsNone(data.get('errors'))
+            self.assertEqual(
+                [row['display'] for row in data['data'][list_field]],
+                [str(obj) for obj in model.objects.all()],
+            )
+            return len(queries)
+
+        for model, list_field, selection in cases:
+            with self.cleanupSubTest(list_field=list_field, selection=selection):
+                count_queries(model, list_field, selection, 1)
+                self.assertEqual(
+                    count_queries(model, list_field, selection, 2),
+                    count_queries(model, list_field, selection, 5),
+                )
+
 
 class GraphQLQueryLoggerTestCase(APITestCase):
 

@@ -224,20 +224,24 @@ def _get_unloaded_copy(instance: Model) -> Model:
     return clone
 
 
-def get_display(instance: Model, info: Info) -> str:
+def get_display(instance: Model, info: Info, prefetch: Sequence[str] = ()) -> str:
     """
     Return the object's string representation independently of the fields selected in the GraphQL query.
 
     Evaluate __str__() on a copy to prevent permission-restricted relations from affecting the display
     value. Group copies as peers to allow Django to batch related object lookups.
+
+    Django can't batch the lookups of many-to-one or many-to-many relations, so pass any that __str__() reads as
+    prefetch lookups. They are loaded for all the copies with one query each.
     """
-    user = info.context.request.user
-    # Nothing is hidden from a superuser (as in RestrictedQuerySet.restrict()), so the loaded relations are complete
-    if user and user.is_active and user.is_superuser:
-        return str(instance)
-    # Without loaded relations, __str__() reads them as stored. The relation resolvers don't trust what it caches.
-    if not instance._state.fields_cache and not getattr(instance, '_prefetched_objects_cache', None):
-        return str(instance)
+    if not prefetch:
+        user = info.context.request.user
+        # Nothing is hidden from a superuser (as in RestrictedQuerySet.restrict()), so the loaded relations are complete
+        if user and user.is_active and user.is_superuser:
+            return str(instance)
+        # Without loaded relations, __str__() reads them as stored. The relation resolvers don't trust what it caches.
+        if not instance._state.fields_cache and not getattr(instance, '_prefetched_objects_cache', None):
+            return str(instance)
 
     request = info.context.request
     if not hasattr(request, '_graphql_display_copies'):
@@ -252,6 +256,8 @@ def get_display(instance: Model, info: Info) -> str:
         refs = tuple(weakref.ref(clone) for clone in copies.values())
         for clone in copies.values():
             clone._state.peers = refs
+        if prefetch:
+            prefetch_related_objects(list(copies.values()), *prefetch)
         # Keep the originals referenced, so their ids are not reused while the batch is cached
         batch = (originals, copies)
         if peers:
