@@ -51,6 +51,8 @@ A set of rules (one per line) identifying files or paths to ignore during synchr
 
 The interval at which the data source should automatically synchronize. If not set, the data source must be synchronized manually.
 
+If a scheduled synchronization is overdue because its background task was lost, save the data source to resume automatic synchronization.
+
 ### Last Synced
 
 The date and time at which the source was most recently synchronized successfully.
