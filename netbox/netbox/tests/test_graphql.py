@@ -76,6 +76,7 @@ from netbox.graphql.types import PrimaryObjectType
 from netbox.graphql.utils import register_model_graphql_type, splice_extension_bases, validate_extension_final_names
 from netbox.registry import registry
 from netbox.tests.dummy_plugin.models import DummySiteAttachment
+from tenancy.models import Contact, ContactAssignment, ContactRole
 from users.models import ObjectPermission, User
 from utilities.tables import get_table_for_model
 from utilities.testing import APITestCase, APIViewTestCases, TestCase, create_test_device, disable_warnings
@@ -2094,6 +2095,140 @@ class GraphQLAPITestCase(APITestCase):
         data = json.loads(response.content)
         self.assertIn('errors', data)
         self.assertEqual(data['errors'][0]['message'], 'Cannot specify both `start` and `offset` in pagination.')
+
+    def test_graphql_display_independent_of_selection(self):
+        """
+        An object's display value is its string representation, including related objects the user may not view,
+        whichever of its relations the query selects and in whichever order, and whether the query optimizer is
+        enabled, disabled, absent or not prefetching. The related objects themselves remain hidden.
+        """
+        site = Site.objects.create(name='Display site', slug='display-site')
+        device = create_test_device('Device 1', site=site)
+        interface = Interface.objects.create(device=device, name='eth0', type='1000baset')
+        fhrp_group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=1)
+        assignment = FHRPGroupAssignment.objects.create(group=fhrp_group, interface=interface, priority=100)
+        virtual_chassis = VirtualChassis.objects.create(name='VC 1')
+        unnamed_device = create_test_device(None, site=site, virtual_chassis=virtual_chassis, vc_position=1)
+        contact = Contact.objects.create(name='Contact 1')
+        role = ContactRole.objects.create(name='Role 1', slug='role-1')
+        contact_assignment = ContactAssignment.objects.create(contact=contact, object=site, role=role)
+        # The user may not view the interface, virtual chassis or contact which the display values include
+        self.add_permissions(
+            'ipam.view_fhrpgroupassignment',
+            'ipam.view_fhrpgroup',
+            'dcim.view_device',
+            'tenancy.view_contactassignment',
+        )
+
+        interface_selection = 'interface { ... on InterfaceType { name } }'
+        group_selection = 'group { group_id }'
+        # The listed object, the relations to select, and the response expected for them. The FHRP group assignment's
+        # relations have restricted resolvers, so they stay restricted without the query optimizer as well. The others
+        # are restricted by the optimizer, which the GraphQL API always runs.
+        cases = (
+            ('fhrp_group_assignment_list', assignment, '', {}),
+            ('fhrp_group_assignment_list', assignment, interface_selection, {'interface': None}),
+            ('fhrp_group_assignment_list', assignment, group_selection, {'group': {'group_id': 1}}),
+            (
+                'fhrp_group_assignment_list', assignment, f'{interface_selection} {group_selection}',
+                {'interface': None, 'group': {'group_id': 1}},
+            ),
+            ('device_list', unnamed_device, '', {}),
+            ('device_list', unnamed_device, 'virtual_chassis { name }', {'virtual_chassis': None}),
+            ('contact_assignment_list', contact_assignment, '', {}),
+            ('contact_assignment_list', contact_assignment, 'contact { name }', {'contact': None}),
+        )
+
+        url = reverse('graphql')
+        user = User.objects.get(pk=self.user.pk)
+        for list_field, obj, selection, related in cases:
+            expected = {'display': str(type(obj).objects.get(pk=obj.pk)), **related}
+            # Select the relations both after and before the display field
+            for fields in (f'display {selection}', f'{selection} display') if selection else ('display',):
+                with self.cleanupSubTest(list_field=list_field, fields=fields):
+                    query = f'{{ {list_field}(filters: {{id: {{exact: "{obj.pk}"}}}}) {{ {fields} }} }}'
+                    response = self.client.post(url, data={'query': query}, format='json', **self.header)
+                    self.assertHttpStatus(response, status.HTTP_200_OK)
+                    data = json.loads(response.content)
+                    self.assertIsNone(data.get('errors'))
+                    self.assertEqual(data['data'][list_field], [expected])
+                    for mode, result in execute_without_prefetching(query, user).items():
+                        self.assertIsNone(result.errors, msg=mode)
+                        row = result.data[list_field][0]
+                        if list_field == 'fhrp_group_assignment_list':
+                            self.assertEqual(row, expected, msg=mode)
+                        else:
+                            self.assertEqual(row['display'], expected['display'], msg=mode)
+
+    def test_graphql_display_related_objects_batched(self):
+        """
+        Display values load the related objects which they include with a fixed number of queries per list.
+        """
+        role = ContactRole.objects.create(name='Role 1', slug='role-1')
+        self.add_permissions('tenancy.view_contactassignment')
+
+        url = reverse('graphql')
+        # Each display value includes a contact and a site, which the user may not view
+        query = '{ contact_assignment_list { display contact { name } } }'
+
+        def count_queries(assignment_count):
+            for i in range(ContactAssignment.objects.count(), assignment_count):
+                site = Site.objects.create(name=f'Display site {i}', slug=f'display-site-{i}')
+                contact = Contact.objects.create(name=f'Contact {i}')
+                ContactAssignment.objects.create(contact=contact, object=site, role=role)
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            data = json.loads(response.content)
+            self.assertIsNone(data.get('errors'))
+            self.assertEqual(
+                [row['display'] for row in data['data']['contact_assignment_list']],
+                [str(assignment) for assignment in ContactAssignment.objects.order_by('pk')],
+            )
+            return len(queries)
+
+        count_queries(1)
+        self.assertEqual(count_queries(2), count_queries(5))
+
+    def test_graphql_display_fhrp_ip_addresses_batched(self):
+        """
+        The display values of FHRP groups and their assignments include each group's first IP address, which is loaded
+        with a fixed number of queries per list whether or not the query selects the group's IP addresses.
+        """
+        # The user may not view the IP addresses which the display values include
+        self.add_permissions('ipam.view_fhrpgroup', 'ipam.view_fhrpgroupassignment')
+        device = create_test_device('Device 1')
+        cases = (
+            (FHRPGroup, 'fhrp_group_list', ''),
+            (FHRPGroup, 'fhrp_group_list', 'ip_addresses { address }'),
+            (FHRPGroupAssignment, 'fhrp_group_assignment_list', ''),
+            (FHRPGroupAssignment, 'fhrp_group_assignment_list', 'group { ip_addresses { address } }'),
+        )
+        url = reverse('graphql')
+
+        def count_queries(model, list_field, selection, group_count):
+            for i in range(FHRPGroup.objects.count(), group_count):
+                group = FHRPGroup.objects.create(protocol=FHRPGroupProtocolChoices.PROTOCOL_VRRP2, group_id=i + 1)
+                IPAddress.objects.create(address=f'192.0.2.{i + 1}/24', assigned_object=group)
+                interface = Interface.objects.create(device=device, name=f'eth{i}', type='1000baset')
+                FHRPGroupAssignment.objects.create(group=group, interface=interface, priority=100)
+            query = f'{{ {list_field} {{ display {selection} }} }}'
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.post(url, data={'query': query}, format='json', **self.header)
+            data = json.loads(response.content)
+            self.assertIsNone(data.get('errors'))
+            self.assertEqual(
+                [row['display'] for row in data['data'][list_field]],
+                [str(obj) for obj in model.objects.all()],
+            )
+            return len(queries)
+
+        for model, list_field, selection in cases:
+            with self.cleanupSubTest(list_field=list_field, selection=selection):
+                count_queries(model, list_field, selection, 1)
+                self.assertEqual(
+                    count_queries(model, list_field, selection, 2),
+                    count_queries(model, list_field, selection, 5),
+                )
 
 
 class GraphQLQueryLoggerTestCase(APITestCase):

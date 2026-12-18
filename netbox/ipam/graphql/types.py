@@ -9,7 +9,7 @@ from dcim.graphql.types import SiteType
 from dcim.models import Device, Interface, Location, Rack, RackGroup, Region, Site, SiteGroup
 from extras.graphql.mixins import ContactsMixin
 from ipam import models
-from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver
+from netbox.graphql.optimization import RestrictedGFKResolver, RestrictedRelationResolver, get_display
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import (
     BaseObjectType,
@@ -127,6 +127,11 @@ class AggregateType(ContactsMixin, PrimaryObjectType):
 class FHRPGroupType(IPAddressesMixin, PrimaryObjectType):
     fhrpgroupassignment_set: list[Annotated["FHRPGroupAssignmentType", strawberry.lazy('ipam.graphql.types')]]
 
+    @strawberry_django.field
+    def display(self, info: Info) -> str:
+        # The string representation includes the group's first IP address
+        return get_display(self, info, prefetch=['ip_addresses'])
+
 
 _fhrp_group_interface_resolver = RestrictedGFKResolver(
     'interface',
@@ -145,6 +150,11 @@ _fhrp_group_interface_resolver = RestrictedGFKResolver(
 )
 class FHRPGroupAssignmentType(BaseObjectType):
     group: Annotated['FHRPGroupType', strawberry.lazy('ipam.graphql.types')]
+
+    @strawberry_django.field
+    def display(self, info: Info) -> str:
+        # The string representation includes the group's, with its first IP address
+        return get_display(self, info, prefetch=['group__ip_addresses'])
 
     @strawberry_django.field(
         prefetch_related=_fhrp_group_interface_resolver.prefetch,

@@ -1,6 +1,8 @@
 import uuid
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -12,6 +14,7 @@ __all__ = (
     'RestrictedGFKResolver',
     'RestrictedRelationResolver',
     'build_gfk_prefetch',
+    'get_display',
     'optimize_prefetch_queryset',
     'restrict_related_objects',
 )
@@ -156,6 +159,18 @@ def _load_visible_objects(objects: Iterable[Model], info: Info) -> dict:
     return visible
 
 
+def _get_live_peers(instance: Model) -> list[Model]:
+    """
+    Return the objects loaded by the same query as the instance (its peers) which are still in memory, or only the
+    instance if it has none.
+    """
+    peers = instance._state.peers
+    objects = [peer for ref in peers if (peer := ref()) is not None] if peers else []
+    if not any(obj is instance for obj in objects):
+        return [instance]
+    return objects
+
+
 def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Model]:
     """
     Return the objects in the given attribute of the instance (e.g. link_peers) which the user may view, reloaded for
@@ -177,9 +192,7 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
     key = (attr, path, id(peers))
     batch = batches.get(key) if peers else None
     if batch is None or id(instance) not in batch[1]:
-        parents = [parent for ref in peers if (parent := ref()) is not None] if peers else []
-        if not any(parent is instance for parent in parents):
-            parents = [instance]
+        parents = _get_live_peers(instance)
         related = {
             id(parent): [obj for obj in getattr(parent, attr) if obj is not None]
             for parent in parents
@@ -198,3 +211,56 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
             batches[key] = batch
 
     return batch[1][id(instance)]
+
+
+def _get_unloaded_copy(instance: Model) -> Model:
+    """
+    Return a copy of the instance without any loaded relations, which loads them in batches with its peers.
+    """
+    clone = copy(instance)
+    clone._state.fields_cache = {}
+    clone.__dict__.pop('_prefetched_objects_cache', None)
+    clone._state.fetch_mode = FETCH_PEERS
+    return clone
+
+
+def get_display(instance: Model, info: Info, prefetch: Sequence[str] = ()) -> str:
+    """
+    Return the object's string representation independently of the fields selected in the GraphQL query.
+
+    Evaluate __str__() on a copy to prevent permission-restricted relations from affecting the display
+    value. Group copies as peers to allow Django to batch related object lookups.
+
+    Django can't batch the lookups of many-to-one or many-to-many relations, so pass any that __str__() reads as
+    prefetch lookups. They are loaded for all the copies with one query each.
+    """
+    if not prefetch:
+        user = info.context.request.user
+        # Nothing is hidden from a superuser (as in RestrictedQuerySet.restrict()), so the loaded relations are complete
+        if user and user.is_active and user.is_superuser:
+            return str(instance)
+        # Without loaded relations, __str__() reads them as stored. The relation resolvers don't trust what it caches.
+        if not instance._state.fields_cache and not getattr(instance, '_prefetched_objects_cache', None):
+            return str(instance)
+
+    request = info.context.request
+    if not hasattr(request, '_graphql_display_copies'):
+        request._graphql_display_copies = {}
+    batches = request._graphql_display_copies
+
+    peers = instance._state.peers
+    batch = batches.get(id(peers)) if peers else None
+    if batch is None or id(instance) not in batch[1]:
+        originals = _get_live_peers(instance)
+        copies = {id(original): _get_unloaded_copy(original) for original in originals}
+        refs = tuple(weakref.ref(clone) for clone in copies.values())
+        for clone in copies.values():
+            clone._state.peers = refs
+        if prefetch:
+            prefetch_related_objects(list(copies.values()), *prefetch)
+        # Keep the originals referenced, so their ids are not reused while the batch is cached
+        batch = (originals, copies)
+        if peers:
+            batches[id(peers)] = batch
+
+    return str(batch[1][id(instance)])
