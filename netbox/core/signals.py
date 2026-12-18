@@ -4,7 +4,7 @@ from threading import local
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.signals import request_finished
-from django.db import transaction
+from django.db import DEFAULT_DB_ALIAS, transaction
 from django.db.models import CASCADE, RESTRICT
 from django.db.models.fields.reverse_related import ManyToManyRel, ManyToOneRel
 from django.db.models.signals import m2m_changed, post_migrate, post_save, pre_delete, pre_save
@@ -23,6 +23,7 @@ from extras.models import Tag
 from extras.utils import run_validators
 from netbox.config import get_config
 from netbox.context import current_request, events_queue
+from netbox.models.deletion import model_is_managed
 from netbox.models.features import ChangeLoggingMixin, get_model_features, model_is_public
 from utilities.data import get_config_value_ci
 from utilities.exceptions import AbortRequest
@@ -247,6 +248,9 @@ def handle_deleted_object(sender, instance, using=None, **kwargs):
             if not issubclass(related_model, ChangeLoggingMixin):
                 # We only care about triggering the m2m_changed signal for models which support
                 # change logging
+                continue
+            if not model_is_managed(related_model, using or DEFAULT_DB_ALIAS):
+                # The related objects are stored outside the database this deletion runs in
                 continue
             related_object_type = ContentType.objects.get_for_model(related_model)
             for obj in related_model.objects.using(using).filter(**{related_field_name: instance.pk}):
