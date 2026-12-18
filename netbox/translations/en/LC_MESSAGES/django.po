@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 05:01+0000\n"
+"POT-Creation-Date: 2026-12-18 05:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -8094,15 +8094,15 @@ msgstr ""
 msgid "inventory items"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1984
+#: netbox/dcim/models/device_components.py:1991
 msgid "Parent inventory item does not belong to the same device."
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1990
+#: netbox/dcim/models/device_components.py:1998
 msgid "Cannot move an inventory item with dependent children"
 msgstr ""
 
-#: netbox/dcim/models/device_components.py:1998
+#: netbox/dcim/models/device_components.py:2000
 msgid "Cannot assign inventory item to component on another device"
 msgstr ""
 
