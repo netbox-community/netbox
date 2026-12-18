@@ -2099,8 +2099,8 @@ class GraphQLAPITestCase(APITestCase):
     def test_graphql_display_independent_of_selection(self):
         """
         An object's display value is its string representation, including related objects the user may not view,
-        whichever of its relations the query selects, and whether the query optimizer is enabled, disabled, absent or
-        not prefetching.
+        whichever of its relations the query selects and in whichever order, and whether the query optimizer is
+        enabled, disabled, absent or not prefetching. The related objects themselves remain hidden.
         """
         site = Site.objects.create(name='Display site', slug='display-site')
         device = create_test_device('Device 1', site=site)
@@ -2112,61 +2112,60 @@ class GraphQLAPITestCase(APITestCase):
         contact = Contact.objects.create(name='Contact 1')
         role = ContactRole.objects.create(name='Role 1', slug='role-1')
         contact_assignment = ContactAssignment.objects.create(contact=contact, object=site, role=role)
-
-        # The listed object, the models the user may view, and the relations to select, each including a related
-        # object the user may not view
-        cases = (
-            (
-                'fhrp_group_assignment_list', assignment, (FHRPGroupAssignment, FHRPGroup),
-                ('interface { ... on InterfaceType { name } }', 'group { group_id }'),
-            ),
-            (
-                'device_list', unnamed_device, (Device,),
-                ('virtual_chassis { name }',),
-            ),
-            (
-                'contact_assignment_list', contact_assignment, (ContactAssignment,),
-                ('contact { name }',),
-            ),
+        # The user may not view the interface, virtual chassis or contact which the display values include
+        self.add_permissions(
+            'ipam.view_fhrpgroupassignment',
+            'ipam.view_fhrpgroup',
+            'dcim.view_device',
+            'tenancy.view_contactassignment',
         )
-        for model in {model for _, _, models, _ in cases for model in models}:
-            obj_perm = ObjectPermission(name=f'View {model.__name__}', actions=['view'])
-            obj_perm.save()
-            obj_perm.users.add(self.user)
-            obj_perm.object_types.add(ObjectType.objects.get_for_model(model))
+
+        interface_selection = 'interface { ... on InterfaceType { name } }'
+        group_selection = 'group { group_id }'
+        # The listed object, the relations to select, and the response expected for them. The FHRP group assignment's
+        # relations have restricted resolvers, so they stay restricted without the query optimizer as well. The others
+        # are restricted by the optimizer, which the GraphQL API always runs.
+        cases = (
+            ('fhrp_group_assignment_list', assignment, '', {}),
+            ('fhrp_group_assignment_list', assignment, interface_selection, {'interface': None}),
+            ('fhrp_group_assignment_list', assignment, group_selection, {'group': {'group_id': 1}}),
+            (
+                'fhrp_group_assignment_list', assignment, f'{interface_selection} {group_selection}',
+                {'interface': None, 'group': {'group_id': 1}},
+            ),
+            ('device_list', unnamed_device, '', {}),
+            ('device_list', unnamed_device, 'virtual_chassis { name }', {'virtual_chassis': None}),
+            ('contact_assignment_list', contact_assignment, '', {}),
+            ('contact_assignment_list', contact_assignment, 'contact { name }', {'contact': None}),
+        )
 
         url = reverse('graphql')
-        for list_field, obj, _, selections in cases:
-            expected = str(type(obj).objects.get(pk=obj.pk))
-            for selection in dict.fromkeys(('', *selections, ' '.join(selections))):
-                with self.cleanupSubTest(list_field=list_field, selection=selection):
-                    query = f'{{ {list_field}(filters: {{id: {{exact: "{obj.pk}"}}}}) {{ display {selection} }} }}'
+        user = User.objects.get(pk=self.user.pk)
+        for list_field, obj, selection, related in cases:
+            expected = {'display': str(type(obj).objects.get(pk=obj.pk)), **related}
+            # Select the relations both after and before the display field
+            for fields in (f'display {selection}', f'{selection} display') if selection else ('display',):
+                with self.cleanupSubTest(list_field=list_field, fields=fields):
+                    query = f'{{ {list_field}(filters: {{id: {{exact: "{obj.pk}"}}}}) {{ {fields} }} }}'
                     response = self.client.post(url, data={'query': query}, format='json', **self.header)
                     self.assertHttpStatus(response, status.HTTP_200_OK)
                     data = json.loads(response.content)
                     self.assertIsNone(data.get('errors'))
-                    self.assertEqual(data['data'][list_field][0]['display'], expected)
-                    for mode, result in execute_without_prefetching(query, User.objects.get(pk=self.user.pk)).items():
+                    self.assertEqual(data['data'][list_field], [expected])
+                    for mode, result in execute_without_prefetching(query, user).items():
                         self.assertIsNone(result.errors, msg=mode)
-                        self.assertEqual(result.data[list_field][0]['display'], expected, msg=mode)
-
-        # The related objects themselves remain hidden
-        query = '{ fhrp_group_assignment_list { display interface { ... on InterfaceType { name } } } }'
-        response = self.client.post(url, data={'query': query}, format='json', **self.header)
-        self.assertEqual(
-            json.loads(response.content)['data']['fhrp_group_assignment_list'],
-            [{'display': str(assignment), 'interface': None}],
-        )
+                        row = result.data[list_field][0]
+                        if list_field == 'fhrp_group_assignment_list':
+                            self.assertEqual(row, expected, msg=mode)
+                        else:
+                            self.assertEqual(row['display'], expected['display'], msg=mode)
 
     def test_graphql_display_related_objects_batched(self):
         """
         Display values load the related objects which they include with a fixed number of queries per list.
         """
         role = ContactRole.objects.create(name='Role 1', slug='role-1')
-        obj_perm = ObjectPermission(name='View contact assignments', actions=['view'])
-        obj_perm.save()
-        obj_perm.users.add(self.user)
-        obj_perm.object_types.add(ObjectType.objects.get_for_model(ContactAssignment))
+        self.add_permissions('tenancy.view_contactassignment')
 
         url = reverse('graphql')
         # Each display value includes a contact and a site, which the user may not view

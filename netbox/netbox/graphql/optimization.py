@@ -159,6 +159,18 @@ def _load_visible_objects(objects: Iterable[Model], info: Info) -> dict:
     return visible
 
 
+def _get_live_peers(instance: Model) -> list[Model]:
+    """
+    Return the objects loaded by the same query as the instance (its peers) which are still in memory, or only the
+    instance if it has none.
+    """
+    peers = instance._state.peers
+    objects = [peer for ref in peers if (peer := ref()) is not None] if peers else []
+    if not any(obj is instance for obj in objects):
+        return [instance]
+    return objects
+
+
 def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Model]:
     """
     Return the objects in the given attribute of the instance (e.g. link_peers) which the user may view, reloaded for
@@ -180,9 +192,7 @@ def restrict_related_objects(instance: Model, attr: str, info: Info) -> list[Mod
     key = (attr, path, id(peers))
     batch = batches.get(key) if peers else None
     if batch is None or id(instance) not in batch[1]:
-        parents = [parent for ref in peers if (parent := ref()) is not None] if peers else []
-        if not any(parent is instance for parent in parents):
-            parents = [instance]
+        parents = _get_live_peers(instance)
         related = {
             id(parent): [obj for obj in getattr(parent, attr) if obj is not None]
             for parent in parents
@@ -216,16 +226,17 @@ def _get_unloaded_copy(instance: Model) -> Model:
 
 def get_display(instance: Model, info: Info) -> str:
     """
-    Return an object's string representation for its GraphQL display field, independent of the rest of the query.
+    Return the object's string representation independently of the fields selected in the GraphQL query.
 
-    The relations which a query loads are restricted to objects the user may view, so __str__() could see a related
-    object as missing only because the query selected that relation. It is instead called on a copy of the object
-    without the loaded relations, which reads them as stored. The copies of the objects loaded by the same query are
-    peers, so each relation read by __str__() is loaded with one query for all of them.
+    Evaluate __str__() on a copy to prevent permission-restricted relations from affecting the display
+    value. Group copies as peers to allow Django to batch related object lookups.
     """
     user = info.context.request.user
     # Nothing is hidden from a superuser (as in RestrictedQuerySet.restrict()), so the loaded relations are complete
     if user and user.is_active and user.is_superuser:
+        return str(instance)
+    # Without loaded relations, __str__() reads them as stored. The relation resolvers don't trust what it caches.
+    if not instance._state.fields_cache and not getattr(instance, '_prefetched_objects_cache', None):
         return str(instance)
 
     request = info.context.request
@@ -236,9 +247,7 @@ def get_display(instance: Model, info: Info) -> str:
     peers = instance._state.peers
     batch = batches.get(id(peers)) if peers else None
     if batch is None or id(instance) not in batch[1]:
-        originals = [peer for ref in peers if (peer := ref()) is not None] if peers else []
-        if not any(original is instance for original in originals):
-            originals = [instance]
+        originals = _get_live_peers(instance)
         copies = {id(original): _get_unloaded_copy(original) for original in originals}
         refs = tuple(weakref.ref(clone) for clone in copies.values())
         for clone in copies.values():
