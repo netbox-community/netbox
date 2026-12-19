@@ -6,7 +6,9 @@ import strawberry
 import strawberry_django
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Q, QuerySet
+from django.db.models.fields.json import KT
 from django.db.models.fields.related import ForeignKey, ManyToManyField, ManyToManyRel, ManyToOneRel
+from django.db.models.lookups import IsNull
 from strawberry import ID
 from strawberry.directive import DirectiveValue
 from strawberry.types import Info
@@ -224,8 +226,14 @@ class JSONFilter:
         except ValueError:
             return queryset, Q()
 
-        json_path = f'{prefix}{safe_path}__'
-        return process_filters(filters=filters, queryset=queryset, info=info, prefix=json_path)
+        path = f'{prefix}{safe_path}'
+        queryset, q = process_filters(filters=filters, queryset=queryset, info=info, prefix=f'{path}__')
+        if prefix == 'custom_field_data__':
+            for index, child in enumerate(q.children):
+                if isinstance(child, tuple) and child[0] == f'{path}__isnull':
+                    # Text extraction yields SQL NULL for both a missing key and a JSON null.
+                    q.children[index] = IsNull(KT(path), child[1])
+        return queryset, q
 
 
 @strawberry.enum
