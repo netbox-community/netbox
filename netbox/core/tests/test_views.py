@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -85,6 +86,23 @@ class DataSourceTestCase(ViewTestCases.PrimaryObjectViewTestCase):
 
         self.assertHttpStatus(response, 200)
         self.assertContains(response, f'<form action="{url}" method="post" data-disable-on-submit>')
+
+    @tag('regression')  # Ref: #24038
+    def test_sync_enqueues_job_with_request(self):
+        """The job applies request processors, such as branch selection, to the request that started it."""
+        self.add_permissions('core.sync_datasource')
+        datasource = DataSource.objects.first()
+        url = reverse('core:datasource_sync', kwargs={'pk': datasource.pk})
+
+        with patch('core.views.SyncDataSourceJob') as sync_job:
+            sync_job.enqueue.return_value.pk = 1
+            self.client.cookies['example'] = 'value'
+            response = self.client.post(url)
+
+        self.assertHttpStatus(response, 302)
+        request = sync_job.enqueue.call_args.kwargs['request']
+        self.assertEqual(request.user, self.user)
+        self.assertEqual(request.COOKIES['example'], 'value')
 
     def test_sync_buttons_submission_guard(self):
         """Each ready data source's Sync button opts into the duplicate submission guard."""

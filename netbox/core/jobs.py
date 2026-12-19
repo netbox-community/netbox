@@ -1,4 +1,5 @@
 import sys
+from contextlib import ExitStack
 from datetime import timedelta
 from importlib import import_module
 
@@ -9,11 +10,13 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
 
+from core.exceptions import JobFailed, SyncError
 from core.models import Job, ObjectChange
 from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
 from netbox.search.backends import search_backend
 from utilities.proxy import resolve_proxies
+from utilities.request import apply_request_processors
 
 from .choices import DataSourceStatusChoices, JobIntervalChoices, ObjectChangeActionChoices
 from .models import DataSource
@@ -38,17 +41,35 @@ class SyncDataSourceJob(JobRunner):
 
         return job
 
-    def run(self, *args, **kwargs):
+    def run(self, *args, request=None, **kwargs):
         datasource = DataSource.objects.get(pk=self.job.object_id)
         self.logger.debug(f"Found DataSource ID {datasource.pk}")
 
         try:
-            self.logger.info(f"Syncing data source {datasource}")
-            datasource.sync()
+            sync_error = None
+            with ExitStack() as stack:
+                # Change logging of auto-synced objects needs the request that started the sync (#24038). A scheduled
+                # sync has none, and runs without request processors.
+                if request is not None:
+                    with self._fail_on_refusal():
+                        stack.enter_context(apply_request_processors(request, propagate_abort=True))
+                self.logger.info(f"Syncing data source {datasource}")
+                try:
+                    datasource.sync()
+                except SyncError as e:
+                    # Objects auto-synced before the failure stay saved, so let event_tracking flush their events
+                    sync_error = e
+            if sync_error:
+                raise sync_error
 
             # Update the search cache for DataFiles belonging to this source
             self.logger.debug("Updating search cache for data files")
             search_backend.cache(datasource.datafiles.iterator())
+
+        except JobFailed:
+            self.logger.error(f"Data source sync refused: {self.job.error}")
+            DataSource.objects.filter(pk=datasource.pk).update(status=DataSourceStatusChoices.FAILED)
+            raise
 
         except Exception as e:
             self.logger.error(f"Error syncing data source: {e}")
