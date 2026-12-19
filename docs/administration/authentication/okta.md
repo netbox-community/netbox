@@ -22,15 +22,6 @@ On the next page, give the app integration a name (e.g. "NetBox") and specify th
 * Sign-in URI: `https://{netbox}/oauth/complete/okta-openidconnect/`
 * Sign-out URI: `https://{netbox}/oauth/disconnect/okta-openidconnect/`
 
-To support IdP-initiated login (for example, clicking the NetBox application tile in the Okta dashboard), configure the following under the app's **General** settings:
-
-* **Login initiated by**: Select **Either Okta or App**. The default is **App Only**, and the **Initiate login URI** field below does not appear until this is changed.
-* **Login flow**: Select **Redirect to app to initiate login (OIDC Compliant)**. This is the flow that sends a `GET` request carrying `iss` to the Initiate login URI.
-* **Initiate login URI**: `https://{netbox}/oauth/idp-launch/okta-openidconnect/`
-* **Application visibility**: Select **Display application icon to users** so the NetBox tile appears on users' Okta dashboards.
-
-See [IdP-Initiated Login](overview.md#idp-initiated-login) in the authentication overview for how to enable this endpoint in NetBox.
-
 ![Web app integration](../../media/authentication/okta_web_app_integration.png)
 
 Under "Assignments," select the controlled access setting most appropriate for your organization. Click "Save" to complete the creation.
@@ -42,6 +33,17 @@ Once finished, note the following parameters. These will be used to configured N
 * Okta domain
 
 ![Okta integration parameters](../../media/authentication/okta_integration_parameters.png)
+
+### 3. Enable IdP-initiated login (optional)
+
+To support IdP-initiated login (for example, clicking the NetBox application tile in the Okta dashboard), open the app you just created and configure the following under its **General** tab:
+
+* **Login initiated by**: Select **Either Okta or App**. The default is **App Only**, and the **Initiate login URI** field below does not appear until this is changed.
+* **Login flow**: Select **Redirect to app to initiate login (OIDC Compliant)**. This is the flow that sends a `GET` request carrying `iss` to the Initiate login URI.
+* **Initiate login URI**: `https://{netbox}/oauth/idp-launch/okta-openidconnect/`
+* **Application visibility**: Select **Display application icon to users** so the NetBox tile appears on users' Okta dashboards.
+
+See [IdP-Initiated Login](overview.md#idp-initiated-login) in the authentication overview for how to enable this endpoint in NetBox.
 
 ## NetBox Configuration
 
@@ -56,10 +58,16 @@ SOCIAL_AUTH_OKTA_OPENIDCONNECT_SECRET = '{Client secret}'
 SOCIAL_AUTH_OKTA_OPENIDCONNECT_API_URL = 'https://{Okta domain}/oauth2/'
 ```
 
-!!! note "Custom authorization server"
-    When `SOCIAL_AUTH_OKTA_OPENIDCONNECT_API_URL` points to a custom authorization server (for example, `https://{Okta domain}/oauth2/default`), the Okta dashboard may send the organization domain as the token issuer rather than the authorization server's issuer. IdP-initiated login then fails because the issuer in the `iss` query parameter does not match the backend's configured issuer.
+If you configured the Initiate login URI in step 3 of the Okta configuration above, also enable the launch bridge, or the Okta tile will return HTTP 404:
 
-    In this scenario, add the organization domain to the allowed ID token issuers:
+```python
+SOCIAL_AUTH_ENABLE_LAUNCH_BRIDGES = ['idp_launch']
+```
+
+!!! note "Custom authorization server"
+    When `SOCIAL_AUTH_OKTA_OPENIDCONNECT_API_URL` points to a custom authorization server (for example, `https://{Okta domain}/oauth2/default`), the `iss` parameter Okta sends on an IdP-initiated launch may carry the organization domain rather than the authorization server's issuer. The launch bridge compares that value against the backend's configured issuer, so the launch fails with HTTP 400 when the two differ.
+
+    In this scenario, add the organization domain to the issuers the bridge accepts:
 
     ```python
     SOCIAL_AUTH_OKTA_OPENIDCONNECT_ALLOWED_ID_TOKEN_ISSUERS = [
@@ -67,7 +75,7 @@ SOCIAL_AUTH_OKTA_OPENIDCONNECT_API_URL = 'https://{Okta domain}/oauth2/'
     ]
     ```
 
-    This setting is only required when the token issuer sent by Okta differs from the authorization server issuer (as can happen with a custom authorization server). It is not required for the default Okta configuration.
+    This setting is read only by the launch bridge's `iss` check. It does not affect validation of the ID token itself, which still comes from the custom authorization server. It is not required for the default Okta configuration.
 
 ### 2. Restart NetBox
 

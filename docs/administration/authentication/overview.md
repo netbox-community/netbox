@@ -88,7 +88,22 @@ This exposes the endpoint `/oauth/idp-launch/<backend>/` (e.g. `/oauth/idp-launc
 
 The two endpoints serve different purposes:
 
-- `/oauth/login/<backend>/` — SP-initiated login. Used by the "Log In" button on NetBox's login page. Accepts `POST` only.
+- `/oauth/login/<backend>/` — SP-initiated login. NetBox's login page reaches it through `/oauth/begin/<backend>/`, which wraps it so that the redirect to the identity provider is not blocked by `form-action 'self'`. Accepts `POST` only.
 - `/oauth/idp-launch/<backend>/` — IdP-initiated login. Used by the identity provider's dashboard tile. Accepts `GET` and bridges it into the standard `POST`-based login flow.
 
-The launch bridge is opt-in and returns HTTP 404 when not enabled. It requires a backend that can validate the `iss` parameter, which in practice means an OpenID Connect backend: Okta (`okta-openidconnect`) and the generic `oidc` backend documented here work out of the box. The Microsoft Entra ID (`azuread-oauth2`) and Google (`google-oauth2`) guides configure plain OAuth2 backends, which do not expose an ID token issuer; the bridge returns HTTP 400 for these unless you set `SOCIAL_AUTH_<BACKEND>_ID_TOKEN_ISSUER` to the expected issuer (an HTTPS URL).
+!!! note "Content Security Policy"
+    The launch bridge does not go through NetBox's `/oauth/begin/<backend>/` wrapper, which exists
+    to keep the redirect to the identity provider from being blocked by `form-action 'self'`. Its
+    page posts a form straight to `/oauth/login/<backend>/`, which then redirects to the identity
+    provider, so a deployment which serves NetBox with `form-action 'self'` must also list the
+    identity provider's origin in `form-action` for IdP-initiated login to work. Without it,
+    SP-initiated login still works, but clicking the identity provider's tile leaves the user on a
+    "Signing in..." page.
+
+    That page also submits itself from an inline `<script>`. A `script-src` which does not permit
+    inline scripts blocks the automatic submission, and the user must click the page's **Sign In**
+    button instead.
+
+The launch bridge is opt-in and returns HTTP 404 when not enabled. It requires a backend which can validate the `iss` parameter, which in practice means an OpenID Connect backend: Okta (`okta-openidconnect`) and the generic [`oidc`](https://python-social-auth.readthedocs.io/en/latest/backends/oidc.html) backend work out of the box.
+
+The Microsoft Entra ID (`azuread-oauth2`) and Google (`google-oauth2`) guides configure plain OAuth2 backends, which do not expose an ID token issuer, so the bridge returns HTTP 400 for these. Setting `SOCIAL_AUTH_<BACKEND>_ID_TOKEN_ISSUER` does not change that: the bridge rejects a launch which carries no `iss` before it consults any configured issuer, and neither provider sends one. Google has no IdP-initiated flow, and Entra ID's "My Apps" opens the app's home URL without an `iss`. In short, the bridge needs an identity provider which sends `iss` on launch, as OpenID Connect third-party-initiated login does.
