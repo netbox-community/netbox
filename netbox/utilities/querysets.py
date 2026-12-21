@@ -113,6 +113,37 @@ class RestrictedPrefetch(Prefetch):
 
 class RestrictedQuerySet(QuerySet):
 
+    def delete(self):
+        """
+        Use ScopedCollector to limit related deletions and updates to the current database. Django's QuerySet.delete()
+        does not support a custom collector.
+        """
+        from netbox.models.deletion import ScopedCollector
+
+        self._not_support_combined_queries('delete')
+        if self.query.is_sliced:
+            raise TypeError("Cannot use 'limit' or 'offset' with delete().")
+        if self.query.distinct_fields:
+            raise TypeError('Cannot call delete() after .distinct(*fields).')
+        if self._fields is not None:
+            raise TypeError('Cannot call delete() after .values() or .values_list()')
+
+        del_query = self._chain()
+        del_query._for_write = True
+        del_query.query.select_for_update = False
+        del_query.query.select_related = False
+        del_query.query.clear_ordering(force=True)
+
+        collector = ScopedCollector(using=del_query.db, origin=self)
+        collector.collect(del_query)
+        num_deleted, num_deleted_per_model = collector.delete()
+
+        self._result_cache = None
+        return num_deleted, num_deleted_per_model
+
+    delete.alters_data = True
+    delete.queryset_only = True
+
     def restrict(self, user, action='view'):
         """
         Filter the QuerySet to return only objects on which the specified user has been granted the specified

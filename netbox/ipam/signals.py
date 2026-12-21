@@ -3,6 +3,7 @@ from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
 from dcim.models import Device
+from netbox.models.deletion import model_is_managed
 from virtualization.models import VirtualMachine
 
 from .models import IPAddress, Prefix
@@ -61,6 +62,8 @@ def clear_primary_ip(instance, using=None, **kwargs):
     """
     field_name = f'primary_ip{instance.family}'
     for model in (Device, VirtualMachine):
+        if not model_is_managed(model, using):
+            continue
         if obj := model.objects.using(using).filter(**{field_name: instance}).first():
             obj.snapshot()
             setattr(obj, field_name, None)
@@ -78,6 +81,8 @@ def clear_oob_ip(instance, using=None, **kwargs):
     When an IPAddress is deleted, trigger save() on any Devices for which it was a OOB IP.
     IPAddress.clear_cached_references() has already done so unless the deletion was made through a queryset.
     """
+    if not model_is_managed(Device, using):
+        return
     if device := Device.objects.using(using).filter(oob_ip=instance).first():
         device.snapshot()
         device.oob_ip = None

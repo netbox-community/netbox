@@ -3,7 +3,6 @@ from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import router
-from django.db.models import QuerySet
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -13,6 +12,7 @@ from extras.models import Script, ScriptModule
 from extras.validators import CustomValidator
 from netbox.models.deletion import ConfirmCollector, CountOnly
 from utilities.exceptions import AbortRequest
+from utilities.querysets import RestrictedQuerySet
 from utilities.testing import TestCase as ViewTestCase
 
 
@@ -65,7 +65,7 @@ class ScriptDeletionTestCase(TestCase):
         self._add_jobs(script, 5)
 
         job_delete_calls = []
-        original_delete = QuerySet.delete
+        original_delete = RestrictedQuerySet.delete
 
         def counting_delete(qs, *args, **kwargs):
             if qs.model is Job:
@@ -73,7 +73,7 @@ class ScriptDeletionTestCase(TestCase):
             return original_delete(qs, *args, **kwargs)
 
         with mock.patch('netbox.models.features.JOB_DELETE_BATCH_SIZE', 2):
-            with mock.patch.object(QuerySet, 'delete', counting_delete):
+            with mock.patch.object(RestrictedQuerySet, 'delete', counting_delete):
                 script.delete()
 
         # 5 jobs at a batch size of 2 => three batched deletes (2, 2, 1)
@@ -97,7 +97,7 @@ class ScriptDeletionTestCase(TestCase):
         self._add_jobs(script, 5)
 
         job_delete_calls = []
-        original_delete = QuerySet.delete
+        original_delete = RestrictedQuerySet.delete
 
         def counting_delete(qs, *args, **kwargs):
             if qs.model is Job:
@@ -105,7 +105,7 @@ class ScriptDeletionTestCase(TestCase):
             return original_delete(qs, *args, **kwargs)
 
         with mock.patch('netbox.models.features.JOB_DELETE_BATCH_SIZE', 2):
-            with mock.patch.object(QuerySet, 'delete', counting_delete):
+            with mock.patch.object(RestrictedQuerySet, 'delete', counting_delete):
                 module.delete()
 
         # 5 child-script jobs at a batch size of 2 => three batched deletes (2, 2, 1). The module

@@ -1,11 +1,15 @@
+import ast
+import inspect
+import textwrap
+
 from django.db import connection
-from django.db.models import Count, F, IntegerField, OuterRef, Subquery
+from django.db.models import Count, F, IntegerField, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from extras.models import Tag
-from utilities.querysets import chunked_update
+from utilities.querysets import RestrictedQuerySet, chunked_update
 
 
 class ChunkedUpdateTestCase(TestCase):
@@ -114,3 +118,41 @@ class ChunkedUpdateTestCase(TestCase):
         """
         count = chunked_update(Tag.objects.filter(name='nonexistent'), weight=0)
         self.assertEqual(count, 0)
+
+
+class RestrictedQuerySetDeleteTestCase(SimpleTestCase):
+    # Show only the failure message, as a diff of the two ASTs is unreadable
+    longMessage = False
+
+    @staticmethod
+    def _normalized(method):
+        """
+        Return the AST of a method without its docstring or imports, and with Collector renamed to ScopedCollector.
+        """
+        func = ast.parse(textwrap.dedent(inspect.getsource(method))).body[0]
+        func.body = [
+            node for node in func.body
+            if not isinstance(node, ast.ImportFrom)
+            and not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+        ]
+        for node in ast.walk(func):
+            if isinstance(node, ast.Name) and node.id == 'Collector':
+                node.id = 'ScopedCollector'
+        return ast.dump(func)
+
+    def test_delete_matches_django(self):
+        """
+        RestrictedQuerySet.delete() must match QuerySet.delete() apart from its collector.
+        """
+        self.assertEqual(
+            self._normalized(RestrictedQuerySet.delete),
+            self._normalized(QuerySet.delete),
+            "QuerySet.delete() has changed: review the upstream change and update RestrictedQuerySet.delete() to "
+            "match, keeping ScopedCollector",
+        )
+        for attr in ('alters_data', 'queryset_only'):
+            self.assertEqual(
+                getattr(RestrictedQuerySet.delete, attr, None),
+                getattr(QuerySet.delete, attr, None),
+                f"RestrictedQuerySet.delete.{attr} must match QuerySet.delete.{attr}",
+            )
