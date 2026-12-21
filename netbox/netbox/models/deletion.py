@@ -12,7 +12,7 @@ logger = logging.getLogger("netbox.models.deletion")
 
 def model_is_managed(model, using):
     """
-    Return True if the model's table belongs to the database a deletion is running in.
+    Return whether the database router considers the model managed in the given database.
     """
     return router.allow_migrate_model(using, model)
 
@@ -77,14 +77,20 @@ class CountOnly:
 
 class ScopedCollector(Collector):
     """
-    Extends Django's Collector to skip related objects whose model is not managed in the database from which they are
-    being deleted.
+    Skip cascades and field updates for related models outside the deletion's database scope.
     """
+
+    @staticmethod
+    def get_model(objs):
+        """
+        Return the model of the objects passed to collect(), without evaluating a QuerySet.
+        """
+        return getattr(objs, 'model', None) or (type(objs[0]) if objs else None)
 
     def collect(self, objs, source=None, *args, **kwargs):
         # A cascade (from a ForeignKey or GenericRelation) passes the model being deleted as the source
         if source is not None:
-            model = getattr(objs, 'model', None) or (type(objs[0]) if objs else None)
+            model = self.get_model(objs)
             if model is not None and not model_is_managed(model, self.using):
                 return None
         return super().collect(objs, source, *args, **kwargs)
@@ -128,7 +134,8 @@ class ConfirmCollector(ScopedCollector):
         """
         from core.models import Job
 
-        if source is not None and getattr(objs, 'model', None) is Job:
+        # Jobs outside the deletion's database scope are left for ScopedCollector to skip, so are not counted
+        if source is not None and getattr(objs, 'model', None) is Job and model_is_managed(Job, self.using):
             # Django calls this branch for the jobs relation even when there are none; only record
             # a count when there are actually jobs, so jobless objects don't get a spurious
             # "0 jobs" row on the delete-confirmation page.
@@ -158,8 +165,8 @@ class CustomCollector(ScopedCollector):
         # By default, Django will force the deletion of dependent objects before the parent only if the ForeignKey field
         # is not nullable. We want to ensure proper ordering regardless, so if the ForeignKey has `on_delete=CASCADE`
         # applied, we set `nullable` to False when calling `collect()`.
-        if objs and source and source_attr:
-            model = objs[0].__class__
+        # Find the model without evaluating objs, which would load every related object, even those to be skipped
+        if source and source_attr and (model := self.get_model(objs)) is not None:
             field = model._meta.get_field(source_attr)
             if field.remote_field.on_delete == CASCADE:
                 nullable = False

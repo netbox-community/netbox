@@ -2,15 +2,17 @@ import uuid
 from unittest import skipIf
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import ProtectedError
 from django.test import RequestFactory, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
-from core.models import ObjectChange, ObjectType
+from core.models import DataSource, Job, ObjectChange, ObjectType
 from core.signals import _signals_received
 from dcim.choices import InterfaceTypeChoices
 from dcim.models import Device, Interface, Location, MACAddress, Platform, Site, VirtualChassis
-from extras.models import Bookmark, ConfigContext, Subscription
+from extras.models import Bookmark, ConfigContext, JournalEntry, Subscription
 from ipam.models import IPAddress
 from netbox.context_managers import event_tracking
 from netbox.models.deletion import ConfirmCollector
@@ -46,8 +48,8 @@ class DeleteMixinTestCase(TestCase):
 
 class UnmanagedModelsRouter:
     """
-    Reports the given models (and their automatic many-to-many tables) as stored outside every database, as a
-    branch's connection does for models which are not branched.
+    Simulate a branch's database router by excluding the given models and their automatic many-to-many through tables
+    from every database.
     """
     def __init__(self, *models):
         self.models = models
@@ -84,6 +86,7 @@ class DeletionScopeTestCase(TestCase):
         location = Location.objects.create(site=self.site, name='Location 1', slug='location-1')
         config_context = ConfigContext.objects.create(name='Config Context 1', data={})
         config_context.sites.add(self.site)
+        journal_entry = JournalEntry.objects.create(assigned_object=self.site, comments='Journal Entry 1')
         router = UnmanagedModelsRouter(Bookmark, Subscription, Location, ConfigContext)
 
         # Roll back the deletion, which leaves rows referring to the site
@@ -96,6 +99,8 @@ class DeletionScopeTestCase(TestCase):
             self.assertTrue(Subscription.objects.filter(object_type=object_type, object_id=site_id).exists())
             self.assertTrue(Location.objects.filter(pk=location.pk, site_id=site_id).exists())
             self.assertTrue(config_context.sites.through.objects.filter(site_id=site_id).exists())
+            # A related object in the database is still deleted
+            self.assertFalse(JournalEntry.objects.filter(pk=journal_entry.pk).exists())
             transaction.set_rollback(True)
 
     def test_delete(self):
@@ -121,24 +126,14 @@ class DeletionScopeTestCase(TestCase):
         self.assertIn(self.site, collector.data[Site])
         self.assertNotIn(location, collector.data.get(Location, ()))
 
-    def test_set_null(self):
-        platform = Platform.objects.create(name='Platform 1', slug='platform-1')
-        device = create_test_device('Device 1', site=self.site, platform=platform)
-        router = UnmanagedModelsRouter(Device)
+    def test_confirm_collector_jobs(self):
+        data_source, _ = self.create_data_source_with_job()
 
-        for queryset in (False, True):
-            # Forget the deletion recorded by the previous subtest, which was rolled back
-            _signals_received.pre_delete = set()
-            with self.subTest(queryset=queryset), transaction.atomic():
-                with override_settings(DATABASE_ROUTERS=[router]), event_tracking(self.request):
-                    if queryset:
-                        Platform.objects.filter(pk=platform.pk).delete()
-                    else:
-                        Platform.objects.get(pk=platform.pk).delete()
+        with override_settings(DATABASE_ROUTERS=[UnmanagedModelsRouter(Job)]):
+            collector = ConfirmCollector(using='default')
+            collector.collect([data_source])
 
-                self.assertFalse(Platform.objects.filter(pk=platform.pk).exists())
-                self.assertTrue(Device.objects.filter(pk=device.pk, platform_id=platform.pk).exists())
-                transaction.set_rollback(True)
+        self.assertEqual(collector.generic_relation_counts, {})
 
     def assertDeletionKeeps(self, queryset, models, kept):
         """
@@ -159,6 +154,48 @@ class DeletionScopeTestCase(TestCase):
                 self.assertFalse(queryset.exists())
                 self.assertTrue(kept.exists())
                 transaction.set_rollback(True)
+
+    def test_set_null(self):
+        platform = Platform.objects.create(name='Platform 1', slug='platform-1')
+        device = create_test_device('Device 1', site=self.site, platform=platform)
+
+        self.assertDeletionKeeps(
+            Platform.objects.filter(pk=platform.pk),
+            (Device,),
+            Device.objects.filter(pk=device.pk, platform_id=platform.pk),
+        )
+
+    def test_protect(self):
+        create_test_device('Device 1', site=self.site)
+
+        # A relation outside the database still protects the object
+        with override_settings(DATABASE_ROUTERS=[UnmanagedModelsRouter(Device)]):
+            with self.assertRaises(ProtectedError):
+                Site.objects.get(pk=self.site.pk).delete()
+            with self.assertRaises(ProtectedError):
+                Site.objects.filter(pk=self.site.pk).delete()
+
+    def create_data_source_with_job(self):
+        data_source = DataSource.objects.create(name='Data Source 1', type='local', source_url='file:///tmp')
+        job = Job.objects.create(
+            object_type=ObjectType.objects.get_for_model(DataSource), object_id=data_source.pk, job_id=uuid.uuid4()
+        )
+        return data_source, job
+
+    def test_jobs(self):
+        data_source, job = self.create_data_source_with_job()
+
+        self.assertDeletionKeeps(DataSource.objects.filter(pk=data_source.pk), (Job,), Job.objects.filter(pk=job.pk))
+
+    def test_jobs_not_loaded(self):
+        data_source, _ = self.create_data_source_with_job()
+
+        # Jobs outside the database are neither deleted in batches nor loaded by the collector
+        with override_settings(DATABASE_ROUTERS=[UnmanagedModelsRouter(Job)]):
+            with CaptureQueriesContext(connection) as queries:
+                data_source.delete()
+
+        self.assertFalse([query['sql'] for query in queries if '"core_job"' in query['sql']])
 
     def test_primary_ip(self):
         device = create_test_device('Device 1', site=self.site)

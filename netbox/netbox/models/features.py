@@ -19,7 +19,7 @@ from extras.managers import NetBoxTaggableManager, NetBoxTaggableManagerField
 from extras.utils import is_taggable
 from netbox.config import get_config
 from netbox.constants import CORE_APPS, JOB_DELETE_BATCH_SIZE
-from netbox.models.deletion import DeleteMixin
+from netbox.models.deletion import DeleteMixin, model_is_managed
 from netbox.plugins import PluginConfig
 from netbox.registry import registry
 from netbox.signals import post_clean
@@ -494,6 +494,10 @@ def batch_delete_jobs(job_queryset):
     backing RQ job. See #22812.
     """
     from core.models import Job
+
+    # Leave jobs which are not managed in the database (e.g. a branch's) to the database which manages them
+    if not model_is_managed(Job, job_queryset.db):
+        return
 
     # Route writes to the same database the queryset reads from. In JobsMixin.delete the queryset
     # is bound to the instance's DB while Job.objects would otherwise use the router default; if

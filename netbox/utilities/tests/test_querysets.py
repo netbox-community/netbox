@@ -147,7 +147,8 @@ class RestrictedQuerySetDeleteTestCase(SimpleTestCase):
         self.assertEqual(
             self._normalized(RestrictedQuerySet.delete),
             self._normalized(QuerySet.delete),
-            "QuerySet.delete() has changed: copy it into RestrictedQuerySet.delete(), keeping ScopedCollector",
+            "QuerySet.delete() has changed: review the upstream change and update RestrictedQuerySet.delete() to "
+            "match, keeping ScopedCollector",
         )
         for attr in ('alters_data', 'queryset_only'):
             self.assertEqual(

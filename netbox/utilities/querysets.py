@@ -115,8 +115,8 @@ class RestrictedQuerySet(QuerySet):
 
     def delete(self):
         """
-        Delete the records in the QuerySet, as QuerySet.delete() does but collecting related objects with
-        ScopedCollector.
+        Use ScopedCollector to limit related deletions and updates to the current database. Django's QuerySet.delete()
+        does not support a custom collector.
         """
         from netbox.models.deletion import ScopedCollector
 
