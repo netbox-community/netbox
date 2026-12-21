@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from enum import Enum
 from typing import Generic, TypeVar
 
@@ -6,7 +7,7 @@ import strawberry
 import strawberry_django
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Q, QuerySet
-from django.db.models.fields.json import KT
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.fields.related import ForeignKey, ManyToManyField, ManyToManyRel, ManyToOneRel
 from django.db.models.lookups import IsNull
 from strawberry import ID
@@ -226,13 +227,23 @@ class JSONFilter:
         except ValueError:
             return queryset, Q()
 
-        path = f'{prefix}{safe_path}'
-        queryset, q = process_filters(filters=filters, queryset=queryset, info=info, prefix=f'{path}__')
-        if prefix == 'custom_field_data__':
-            for index, child in enumerate(q.children):
-                if isinstance(child, tuple) and child[0] == f'{path}__isnull':
-                    # Text extraction yields SQL NULL for both a missing key and a JSON null.
-                    q.children[index] = IsNull(KT(path), child[1])
+        null_lookup = None
+        field = prefix.removesuffix('__')
+        if field.rpartition('__')[2] == 'custom_field_data':
+            null_field = 'isnull' if hasattr(filters, 'isnull') else 'is_null'
+            is_null = getattr(filters, null_field, strawberry.UNSET)
+            if isinstance(is_null, bool):
+                # Keep relation joins in the field name. Only the JSON keys are transforms.
+                *parents, key = safe_path.split('__')
+                for parent in parents:
+                    field = KeyTransform(parent, field)
+                # Text extraction yields SQL NULL for both a missing key and a JSON null.
+                null_lookup = IsNull(KeyTextTransform(key, field), is_null)
+                filters = replace(filters, **{null_field: strawberry.UNSET})
+
+        queryset, q = process_filters(filters=filters, queryset=queryset, info=info, prefix=f'{prefix}{safe_path}__')
+        if null_lookup is not None:
+            q = Q(q, null_lookup) if q else Q(null_lookup)
         return queryset, q
 
 

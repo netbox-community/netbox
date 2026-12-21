@@ -2633,6 +2633,36 @@ class GraphQLNestedRelationFilterTestCase(APITestCase):
             f'{{email: {{starts_with: "{value}"}}}}}}}}) {{ name }} }}'
         )
 
+    def test_related_custom_field_null_filter(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_site')
+        query = """
+            { device_list(filters: {site: {custom_field_data: {
+                path: "info__count", lookup: {int_comparison_lookup: {is_null: %s}}
+            }}}) { name } }
+        """
+        for info, unset in (({}, True), ({'count': None}, True), ({'count': 0}, False)):
+            with self.subTest(info=info):
+                Site.objects.update(custom_field_data={'info': info})
+                self.assertEqual(self.get_names(query % 'true'), ['Device 1'] if unset else [])
+                self.assertEqual(self.get_names(query % 'false'), [] if unset else ['Device 1'])
+
+    def test_custom_field_null_filter_with_relation_prefix(self):
+        from typing import cast
+
+        from strawberry.types.base import WithStrawberryObjectDefinition
+
+        from netbox.graphql.filter_lookups import JSONFilter, JSONLookup, JSONStringLookup
+
+        Site.objects.update(custom_field_data={'info': {'note': None}})
+        lookup = JSONLookup(string_lookup=JSONStringLookup(isnull=True))
+        filters = JSONFilter(path='info__note', lookup=lookup)
+        queryset, condition = strawberry_django.process_filters(
+            cast(WithStrawberryObjectDefinition, filters), Device.objects.all(),
+            info=mock.Mock(), prefix='site__custom_field_data__',
+        )
+        self.assertEqual(queryset.filter(condition).count(), 1)
+        self.assertFalse(queryset.exclude(condition).exists())
+
     def test_nested_filter_of_object_without_view_permission(self):
         self.add_permissions('dcim.view_device', 'dcim.view_site')
 
