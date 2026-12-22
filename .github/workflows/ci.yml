@@ -95,7 +95,7 @@ jobs:
       - name: Check Python linting & PEP8 compliance
         uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89  # v4.1.0
         with:
-          version: "0.17.6"
+          version: "0.17.8"
           args: "check --output-format=github"
           src: "netbox/"
 
