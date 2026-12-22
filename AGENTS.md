@@ -326,7 +326,7 @@ Do not include an entry in the release notes for the PR unless explicitly instru
 - `manage.py` lives in `netbox/`, not the repo root. Run commands from `netbox/` or use the full path.
 - The `NETBOX_CONFIGURATION` environment variable selects the settings module. Set it to `netbox.configuration_testing` for tests.
 - `configuration.py` is gitignored and must never be committed. To create it, copy `configuration_example.py` and fill in `DATABASES`, `REDIS`, `SECRET_KEY`, and `ALLOWED_HOSTS`.
-- `netbox/templates/rest_framework/api.html`, `netbox/templates/drf_spectacular/swagger_ui.html` and `netbox/templates/drf_spectacular/redoc.html` copy upstream script blocks to add CSP nonces. Re-sync them whenever djangorestframework or drf-spectacular is upgraded.
+- `netbox/templates/drf_spectacular/swagger_ui.html` and `netbox/templates/drf_spectacular/redoc.html` copy upstream script blocks to add CSP nonces. Re-sync them whenever drf-spectacular is upgraded.
 
 ## References
 

@@ -311,11 +311,11 @@ class ScriptJob(JobRunner):
         return super().enqueue(*args, **kwargs)
 
     @classmethod
-    def _reschedule(cls, job, **kwargs):
+    def _reschedule(cls, job, queued_user_id, /, **kwargs):
         # The script's job_timeout can't be resolved while scripts are disabled, so keep the current one
         if not settings.SCRIPTS_ENABLED and (rq_job := get_current_job()):
             kwargs['job_timeout'] = rq_job.timeout
-        super()._reschedule(job, **kwargs)
+        super()._reschedule(job, queued_user_id, **kwargs)
 
     def run_script(self, script, request, data, commit):
         """

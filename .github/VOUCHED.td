@@ -39,6 +39,7 @@ attoba
 backeby
 bctiemann
 bevand10
+bigthomas12123
 blackphantom39
 bluikko
 brunoblanes
@@ -72,6 +73,8 @@ haeki
 harryajc
 hblandford
 himanchalkaushale
+husse1n10
+hzshashwat
 ianb-mp
 ifoughal
 ipb-devops

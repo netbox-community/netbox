@@ -1,0 +1,24 @@
+{% load i18n %}
+<ul class="pagination m-0">
+  <li class="page-item{% if not previous_url %} disabled{% endif %}">
+    <a class="page-link" href="{{ previous_url|default:'#' }}" aria-label="{% trans "Previous" %}">
+      <span aria-hidden="true">&laquo;</span>
+    </a>
+  </li>
+  {% for page_link in page_links %}
+    {% if page_link.is_break %}
+      <li class="page-item disabled">
+        <span class="page-link" aria-hidden="true">&hellip;</span>
+      </li>
+    {% else %}
+      <li class="page-item{% if page_link.is_active %} active{% endif %}">
+        <a class="page-link" href="{{ page_link.url }}"{% if page_link.is_active %} aria-current="page"{% endif %}>{{ page_link.number }}</a>
+      </li>
+    {% endif %}
+  {% endfor %}
+  <li class="page-item{% if not next_url %} disabled{% endif %}">
+    <a class="page-link" href="{{ next_url|default:'#' }}" aria-label="{% trans "Next" %}">
+      <span aria-hidden="true">&raquo;</span>
+    </a>
+  </li>
+</ul>

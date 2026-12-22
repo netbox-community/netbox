@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.functional import Promise
 from django.utils.translation import gettext
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from core.choices import (
     DataSourceStatusChoices,
@@ -820,7 +821,8 @@ class JobTestCase(TestCase):
         parent = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
         child = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER, parent=parent)
 
-        parent.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            parent.delete()
 
         child.refresh_from_db()
         self.assertIsNone(child.parent)
@@ -907,12 +909,49 @@ class JobTestCase(TestCase):
         mock_get_queue.reset_mock()
 
         # Delete the job
-        job.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            job.delete()
+            mock_get_queue.assert_not_called()
 
         # Verify the correct queue was used for cancellation
         mock_get_queue.assert_called_with(custom_queue)
         mock_queue.fetch_job.assert_called_with(str(job.job_id))
         mock_rq_job.cancel.assert_called_once()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_delete_rollback_keeps_task(self, mock_get_queue):
+        """Rolling back a job deletion preserves its RQ task."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        pk = job.pk
+        with self.captureOnCommitCallbacks(execute=True), transaction.atomic():
+            job.delete()
+            transaction.set_rollback(True)
+
+        self.assertTrue(Job.objects.filter(pk=pk).exists())
+        mock_get_queue.assert_not_called()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_delete_with_deferred_fields(self, mock_get_queue):
+        """Deleting a partially loaded job cancels its RQ task."""
+        job_id = str(self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER).job_id)
+        job = Job.objects.only('pk').get(job_id=job_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            job.delete()
+
+        mock_get_queue.return_value.fetch_job.assert_called_once_with(job_id)
+        mock_get_queue.return_value.fetch_job.return_value.cancel.assert_called_once()
+
+    @patch('core.models.jobs.django_rq.get_queue')
+    def test_delete_logs_failed_cancellation(self, mock_get_queue):
+        """A failed RQ cancellation is logged once the deletion has committed."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER, queue_name='my_custom_queue')
+        mock_get_queue.return_value.fetch_job.return_value.cancel.side_effect = RedisConnectionError('Connection lost')
+        with self.assertLogs('netbox.jobs', level='ERROR') as logs, self.captureOnCommitCallbacks(execute=True):
+            job.delete()
+
+        self.assertFalse(Job.objects.filter(job_id=job.job_id).exists())
+        self.assertIn(str(job.job_id), logs.output[0])
+        self.assertIn('my_custom_queue', logs.output[0])
 
     @patch('core.models.jobs.django_rq.get_queue')
     def test_enqueue_reuses_tasks_client(self, mock_get_queue):
@@ -1030,6 +1069,15 @@ class JobTestCase(TestCase):
         self.assertEqual(job.name, 'Renamed')
         self.assertEqual(job.status, JobStatusChoices.STATUS_RUNNING)
 
+    def test_user_was_deleted_reads_write_database(self):
+        """The deleted-user check reads the Job's write database, never a read replica."""
+        user = User.objects.create_user(username='pinned-user')
+        job = self._make_job(user, JobNotificationChoices.NOTIFICATION_NEVER)
+        User.objects.filter(pk=user.pk).delete()
+
+        with override_settings(DATABASE_ROUTERS=[PinnedConnectionRouter(User)]):
+            self.assertTrue(job._user_was_deleted())
+
     @patch('core.models.jobs.job_end')
     def test_terminate_notification_always(self, mock_job_end):
         """
@@ -1113,6 +1161,7 @@ class JobTestCase(TestCase):
         Notification.objects.filter(pk=notification.pk).update(created=previous_time)
 
         job.name = 'Renamed Job'
+        job.save(update_fields=('name',))
         job.terminate()
 
         notification.refresh_from_db()
@@ -1142,6 +1191,45 @@ class JobTestCase(TestCase):
         self.assertEqual(notification.event_type, JOB_FAILED)
         mock_job_end.send.assert_called_once_with(job)
 
+    @tag('regression')  # Ref: #23981
+    @patch('core.models.jobs.job_end')
+    def test_terminate_user_deleted_before_dispatch(self, mock_job_end):
+        """Deferred dispatch excludes deleted users from notifications and job_end."""
+        user = User.objects.create_user(username='notification-deleted-user')
+        job = self._make_job(user, JobNotificationChoices.NOTIFICATION_ALWAYS)
+        job.terminate(dispatch=False)
+        # Simulate deletion by another process while the worker retains its cached user.
+        User.objects.filter(pk=user.pk).delete()
+
+        job._dispatch_termination()
+
+        self.assertIsNone(job.user_id)
+        self.assertFalse(Notification.objects.filter(object_id=job.pk).exists())
+        mock_job_end.send.assert_called_once_with(job)
+
+    @tag('regression')  # Ref: #23981
+    @patch('core.models.jobs.job_end')
+    def test_terminate_locks_user_before_job(self, mock_job_end):
+        """Termination locks the user before the job to match the deletion order."""
+        user = User.objects.create_user(username='job-owner')
+        cases = {
+            JobNotificationChoices.NOTIFICATION_ALWAYS: ['lock', 'save', 'lock'],
+            JobNotificationChoices.NOTIFICATION_NEVER: ['save'],
+        }
+        for notifications, expected in cases.items():
+            with self.subTest(notifications=notifications):
+                job = self._make_job(user, notifications)
+                with CaptureQueriesContext(connection) as context:
+                    job.terminate()
+
+                steps = []
+                for query in context.captured_queries:
+                    if query['sql'].startswith('UPDATE "core_job"'):
+                        steps.append('save')
+                    elif 'FROM "users_user"' in query['sql'] and query['sql'].endswith('FOR NO KEY UPDATE'):
+                        steps.append('lock')
+                self.assertEqual(steps, expected)
+
     @patch('core.models.jobs.job_end')
     def test_terminate_deleted_job(self, mock_job_end):
         """A deleted Job is not re-created on termination."""
@@ -1155,6 +1243,19 @@ class JobTestCase(TestCase):
         mock_job_end.send.assert_not_called()
 
     @patch('core.models.jobs.job_end')
+    def test_terminate_preserves_other_fields(self, mock_job_end):
+        """Terminating a stale copy of a Job writes only its outcome, data and log."""
+        job = self._make_job(None, JobNotificationChoices.NOTIFICATION_NEVER)
+        stale_job = Job.objects.get(pk=job.pk)
+        Job.objects.filter(pk=job.pk).update(name='Renamed')
+
+        stale_job.terminate()
+
+        job.refresh_from_db()
+        self.assertEqual(job.name, 'Renamed')
+        self.assertEqual(job.status, JobStatusChoices.STATUS_COMPLETED)
+
+    @patch('core.models.jobs.job_end')
     def test_execution_time_set_on_terminate(self, mock_job_end):
         """
         terminate() should set execution_time to (completed - started) for a started job.
@@ -1164,6 +1265,7 @@ class JobTestCase(TestCase):
         job.save()
 
         job.terminate(status=JobStatusChoices.STATUS_COMPLETED)
+        job.refresh_from_db()
 
         self.assertIsNotNone(job.execution_time)
         self.assertEqual(job.execution_time, job.completed - job.started)

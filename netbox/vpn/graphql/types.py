@@ -2,11 +2,12 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from strawberry.types import Info
 
 from dcim.models import Interface
 from extras.graphql.mixins import ContactsMixin, CustomFieldsMixin, TagsMixin
 from ipam.models import VLAN, IPAddress
-from netbox.graphql.optimization import build_gfk_prefetch
+from netbox.graphql.optimization import RestrictedGFKResolver
 from netbox.graphql.types import (
     NetBoxObjectType,
     ObjectType,
@@ -146,6 +147,17 @@ class L2VPNType(ContactsMixin, PrimaryObjectType):
     import_targets: list[Annotated["RouteTargetType", strawberry.lazy('ipam.graphql.types')]]
 
 
+_l2vpn_termination_assignment_resolver = RestrictedGFKResolver(
+    'assigned_object',
+    [
+        Interface,
+        VMInterface,
+        VLAN,
+        IPAddress,
+    ],
+)
+
+
 @register_type(
     models.L2VPNTermination,
     exclude=['assigned_object_type', 'assigned_object_id'],
@@ -156,22 +168,14 @@ class L2VPNTerminationType(NetBoxObjectType):
     l2vpn: Annotated["L2VPNType", strawberry.lazy('vpn.graphql.types')]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'assigned_object',
-            [
-                Interface,
-                VMInterface,
-                VLAN,
-                IPAddress,
-            ],
-        ),
+        prefetch_related=_l2vpn_termination_assignment_resolver.prefetch,
         only=['assigned_object_type', 'assigned_object_id'],
     )
-    def assigned_object(self) -> Annotated[
+    def assigned_object(self, info: Info) -> Annotated[
         Annotated['InterfaceType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['IPAddressType', strawberry.lazy('ipam.graphql.types')]
         | Annotated['VLANType', strawberry.lazy('ipam.graphql.types')]
         | Annotated['VMInterfaceType', strawberry.lazy('virtualization.graphql.types')],
         strawberry.union('L2VPNAssignmentType'),
-    ]:
-        return self.assigned_object
+    ] | None:
+        return _l2vpn_termination_assignment_resolver.resolve(self, info)

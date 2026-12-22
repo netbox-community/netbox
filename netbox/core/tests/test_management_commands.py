@@ -416,7 +416,7 @@ class RQWorkerTestCase(RQQueueTestMixin, TestCase):
         successor = SystemHousekeepingJob.get_jobs().exclude(pk=replacement.pk).get()
         self.assertEqual(successor.status, JobStatusChoices.STATUS_SCHEDULED)
         self.assertEqual(successor.interval, interval)
-        self.assertTrue(successor._is_rq_job_present())
+        self.assertTrue(successor._rq_job_is_live())
 
 
 class SyncDataSourceTestCase(TestCase):

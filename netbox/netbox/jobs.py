@@ -181,6 +181,7 @@ class JobRunner(ABC):
         skipped = False
         status = None
         error = None
+        queued_user_id = job.user_id
 
         try:
             if not job.start():
@@ -217,7 +218,7 @@ class JobRunner(ABC):
                             if cls in registry['system_jobs']:
                                 # Held through the terminal save, so overlapping runs cannot both skip rescheduling
                                 stack.enter_context(advisory_lock(ADVISORY_LOCK_KEYS['job-schedules']))
-                            cls._reschedule(job, **kwargs)
+                            cls._reschedule(job, queued_user_id, **kwargs)
                     finally:
                         if status is not None:
                             # Prevent recreation of a job deleted while running without aborting an outer transaction
@@ -235,64 +236,80 @@ class JobRunner(ABC):
                     job._dispatch_termination()
 
     @classmethod
-    def _reschedule(cls, job, **kwargs):
+    def _reschedule(cls, job, queued_user_id, /, **kwargs):
         """
         Schedule the next occurrence of a periodic job. For a system job, the caller must hold the schedule lock.
         """
         logger = logging.getLogger('netbox.jobs')
 
-        # Determine the new scheduled time. Cannot be earlier than one minute in the future.
-        new_scheduled_time = max(
-            (job.scheduled or job.started) + timedelta(minutes=job.interval),
-            timezone.now() + timedelta(minutes=1)
-        )
-        if job.object and getattr(job.object, 'python_class', None):
-            kwargs['job_timeout'] = job.object.python_class.job_timeout
+        # Keep the user from being deleted until the next occurrence is saved
+        with transaction.atomic(using=router.db_for_write(job.__class__, instance=job)):
+            # A refresh during the run turns a deleted user into None
+            if (queued_user_id is not None and job.user_id is None) or job._user_was_deleted(lock=True):
+                message = _('Recurring job not rescheduled because the requesting user no longer exists.')
+                logger.warning(f"Job {job}: {message}")
+                job.log(logging.makeLogRecord({
+                    'levelno': logging.WARNING,
+                    'levelname': 'WARNING',
+                    'msg': message,
+                }))
+                cls._save_log_entries(job)
+                return
 
-        try:
-            # Only system jobs are deduplicated, as scheduled scripts may run parallel schedules (see #22232)
-            if cls in registry['system_jobs']:
-                successor_exists = Job.objects.filter(
-                    name=cls.name,
-                    object_id__isnull=True,
-                    status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES,
-                    interval=job.interval,
-                ).exclude(pk=job.pk).exists()
-                if successor_exists:
-                    return
-            cls.enqueue(
-                instance=job.object,
-                name=job.name,
-                user=job.user,
-                schedule_at=new_scheduled_time,
-                interval=job.interval,
-                notifications=job.notifications,
-                access=job.access,
-                lifetime=job.lifetime,
-                parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
-                source=job.source,
-                is_system=job.is_system,
-                **kwargs,
+            # Determine the new scheduled time. Cannot be earlier than one minute in the future.
+            new_scheduled_time = max(
+                (job.scheduled or job.started) + timedelta(minutes=job.interval),
+                timezone.now() + timedelta(minutes=1)
             )
-        except (ValidationError, ValueError) as e:
-            # Keep the run's outcome when invalid configuration blocks the reschedule (see #22872). A ValueError is
-            # raised for an object job whose assigned object no longer exists.
-            message = _("Recurring job not rescheduled due to invalid configuration: {error}").format(
-                error='; '.join(e.messages) if isinstance(e, ValidationError) else str(e)
-            )
-            logger.error(f"Job {job}: {message}")
-            job.log(logging.makeLogRecord({
-                'levelno': logging.ERROR,
-                'levelname': 'ERROR',
-                'msg': message,
-            }))
-            # An interruption can skip termination, so save the error now without re-creating a deleted job
-            using = router.db_for_write(job.__class__, instance=job)
+            if job.object and getattr(job.object, 'python_class', None):
+                kwargs['job_timeout'] = job.object.python_class.job_timeout
+
             try:
-                with transaction.atomic(using=using):
-                    job.save(using=using, force_update=True)
-            except Job.NotUpdated:
-                pass
+                # Only system jobs are deduplicated, as scheduled scripts may run parallel schedules (see #22232)
+                if cls in registry['system_jobs']:
+                    successor_exists = Job.objects.filter(
+                        name=cls.name,
+                        object_id__isnull=True,
+                        status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES,
+                        interval=job.interval,
+                    ).exclude(pk=job.pk).exists()
+                    if successor_exists:
+                        return
+                cls.enqueue(
+                    instance=job.object,
+                    name=job.name,
+                    user=job.user,
+                    schedule_at=new_scheduled_time,
+                    interval=job.interval,
+                    notifications=job.notifications,
+                    access=job.access,
+                    lifetime=job.lifetime,
+                    parent=Job.objects.filter(pk=job.parent_id).first() if job.parent_id else None,
+                    source=job.source,
+                    is_system=job.is_system,
+                    **kwargs,
+                )
+            except (ValidationError, ValueError) as e:
+                # Keep the run's outcome when invalid configuration blocks the reschedule (see #22872). A ValueError is
+                # raised for an object job whose assigned object no longer exists.
+                message = _("Recurring job not rescheduled due to invalid configuration: {error}").format(
+                    error='; '.join(e.messages) if isinstance(e, ValidationError) else str(e)
+                )
+                logger.error(f"Job {job}: {message}")
+                job.log(logging.makeLogRecord({
+                    'levelno': logging.ERROR,
+                    'levelname': 'ERROR',
+                    'msg': message,
+                }))
+                cls._save_log_entries(job)
+
+    @staticmethod
+    def _save_log_entries(job):
+        """
+        Persist log entries in case execution is interrupted before termination.
+        """
+        using = router.db_for_write(job.__class__, instance=job)
+        Job.objects.using(using).filter(pk=job.pk).update(log_entries=job.log_entries)
 
     @classmethod
     def get_jobs(cls, instance=None):
@@ -340,13 +357,15 @@ class JobRunner(ABC):
         class scheduled for `instance`, the existing job will be updated if necessary. This ensures that a particular
         schedule is only set up once at any given time, i.e. multiple calls to this method are idempotent.
         When an existing job is reused, `job_data` is ignored.
+        If validation fails or the replacement transaction rolls back, the existing job and its RQ task are preserved.
 
         Note that this does not forbid running additional jobs with the `enqueue()` method, e.g. to schedule an
         immediate synchronization job in addition to a periodic synchronization schedule.
 
-        Pending system jobs missing from RQ are recovered when this is called in autocommit mode, as at worker
-        startup. Within a caller's transaction, their enqueue callbacks may still be waiting for commit. Recovery
-        uses this call's arguments and may replace a system job whose enqueue callback has not yet run.
+        Overdue scheduled jobs are replaced if their RQ tasks can no longer run. Pending system jobs are checked only
+        in autocommit mode, as their enqueue callbacks may otherwise still be awaiting transaction commit.
+
+        Replacements use the arguments supplied to this call. A job may be replaced before its enqueue callback runs.
 
         For additional parameters see `enqueue()`.
 
@@ -357,42 +376,61 @@ class JobRunner(ABC):
         """
         is_system_job = cls in registry['system_jobs']
         using = router.db_for_write(Job)
-        # Enqueue callbacks use the default connection, while Job writes may be routed.
+        # Enqueue callbacks may be pending on either the default or the Job write connection.
         can_recover_pending = (
             is_system_job and
             transaction.get_autocommit() and
             transaction.get_autocommit(using=using)
         )
 
-        jobs = cls.get_jobs(instance).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
-        if can_recover_pending:
-            # A lagging read replica could hide a job committed moments ago and cause a duplicate.
-            jobs = jobs.using(using)
+        # A lagging replica can hide an existing schedule or show an obsolete one.
+        jobs = cls.get_jobs(instance).using(using).filter(status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES)
         job = jobs.first()
-        # A waiting system job whose RQ entry was lost, e.g. by a Redis reset or a failed enqueue, would never run.
+        # Recover jobs that are due but no longer have a runnable RQ task.
         is_stale = (
-            job is not None and is_system_job and (
+            job is not None and (
                 (job.status == JobStatusChoices.STATUS_SCHEDULED and job.scheduled <= timezone.now()) or
                 (job.status == JobStatusChoices.STATUS_PENDING and can_recover_pending)
-            ) and not job._is_rq_job_present()
+            ) and not job._rq_job_is_live()
         )
-        if is_stale:
-            # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
-            with transaction.atomic(using=using):
+        immediate_runs = []
+        with ExitStack() as stack:
+            if is_stale:
+                # Lock only after the RQ lookup, and keep the job if a worker has claimed it since.
+                stack.enter_context(transaction.atomic(using=using))
+                previous_interval = job.interval
                 job = Job.objects.using(using).select_for_update().filter(
                     pk=job.pk, status__in=JobStatusChoices.ENQUEUED_STATE_CHOICES
                 ).first()
-                if job and job.status != JobStatusChoices.STATUS_RUNNING:
-                    # Not Job.delete(), whose RQ cancel would call Redis while the row is locked.
+                if job is None:
+                    # The worker may have finished and scheduled its successor.
+                    if previous_interval:
+                        jobs = jobs.filter(interval__isnull=False)
+                    job = jobs.first()
+                elif job.status != JobStatusChoices.STATUS_RUNNING:
+                    # Skip cancellation because the RQ task is missing or inactive
                     Job.objects.using(using).filter(pk=job.pk).delete()
+                    if job.status == JobStatusChoices.STATUS_SCHEDULED:
+                        # Defer RQ cleanup so a rollback preserves the original task.
+                        transaction.on_commit(job._delete_scheduled_rq_job, using=using, robust=True)
                     job = None
 
-        if job:
-            if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
-                return job
-            job.delete()
+            if job:
+                if (not schedule_at or job.scheduled == schedule_at) and (job.interval == interval):
+                    return job
+                if not is_stale:
+                    # Preserve the existing job if its replacement fails
+                    stack.enter_context(transaction.atomic(using=using))
+                job.delete(using=using)
 
-        return cls.enqueue(instance=instance, schedule_at=schedule_at, interval=interval, *args, **kwargs)
+            if kwargs.get('immediate') and (is_stale or job is not None):
+                # Keep execution synchronous without waiting for the caller's transaction to commit.
+                kwargs['_immediate_runs'] = immediate_runs
+            job = cls.enqueue(instance=instance, schedule_at=schedule_at, interval=interval, *args, **kwargs)
+
+        for run in immediate_runs:
+            run()
+        return job
 
 
 class AsyncViewJob(JobRunner):

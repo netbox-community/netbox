@@ -200,6 +200,12 @@ This will return up to 20 records with an ID greater than or equal to 124.
 
 NetBox's GraphQL API uses the same API authentication tokens as its REST API. See the [REST API authentication](./rest-api.md#authentication) documentation for further detail.
 
+## Permissions
+
+Queries return only the objects the user is permitted to view. Related objects are limited the same way, including generic relations (such as an IP address's assigned object) and connectivity fields (such as `link_peers` and `connected_endpoints`). A related object the user may not view resolves to `null`, or is omitted from a list.
+
+If such a field is non-null (for example an interface's `device`), GraphQL reports an error, and the null propagates to the nearest nullable parent field, or to the response's `data` if there is none.
+
 ## Logging
 
 NetBox can log each GraphQL request to the `netbox.graphql.query` logger at the `INFO` level. This logger is not enabled by default; to enable it, configure it under the [`LOGGING`](../configuration/system.md#logging) configuration parameter:

@@ -4,6 +4,7 @@ import os
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -17,6 +18,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.test import APIRequestFactory
+from strawberry_django.optimizer import DjangoOptimizerExtension
 
 from circuits.choices import VirtualCircuitTerminationRoleChoices
 from circuits.models import Provider, ProviderNetwork, VirtualCircuit, VirtualCircuitTermination, VirtualCircuitType
@@ -43,6 +45,7 @@ from ipam.choices import FHRPGroupProtocolChoices, VLANQinQRoleChoices
 from ipam.models import ASN, RIR, VLAN, VRF, FHRPGroup, FHRPGroupAssignment, IPAddress
 from netbox.api.serializers import GenericObjectSerializer
 from netbox.config import get_config
+from netbox.graphql.schema import schema
 from tenancy.models import Tenant
 from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
@@ -2936,6 +2939,9 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         cls.foreign_interface = InterfaceTemplate.objects.create(
             device_type=other_device_type, name='eth0', type=InterfaceTypeChoices.TYPE_1GE_FIXED
         )
+        cls.foreign_parent = InventoryItemTemplate.objects.create(
+            device_type=other_device_type, name='Chassis', manufacturer=manufacturer, role=role
+        )
 
     @tag('regression')  # Ref: #23748
     def test_create_rejects_foreign_component(self):
@@ -2970,6 +2976,52 @@ class InventoryItemTemplateTestCase(APIViewTestCases.APIViewTestCase):
         template.refresh_from_db()
         self.assertIsNone(template.component_type_id)
         self.assertIsNone(template.component_id)
+
+    @tag('regression')  # Ref: #24022
+    def test_graphql_template_without_manufacturer(self):
+        """A template with no manufacturer returns a null manufacturer instead of failing the query."""
+        self.add_permissions('dcim.view_inventoryitemtemplate')
+        template = InventoryItemTemplate.objects.get(name='Inventory Item Template 1')
+        template.manufacturer = None
+        template.save()
+        query = '{ inventory_item_template_list { name manufacturer { name } } }'
+
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = response.json()
+        self.assertNotIn('errors', data)
+        manufacturers = {row['name']: row['manufacturer'] for row in data['data']['inventory_item_template_list']}
+        self.assertIsNone(manufacturers['Inventory Item Template 1'])
+        self.assertEqual(manufacturers['Inventory Item Template 2'], {'name': 'Test Manufacturer 1'})
+
+    @tag('regression')  # Ref: #23896
+    def test_create_rejects_foreign_parent(self):
+        """A parent template on another device type returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitemtemplate')
+        template_count = InventoryItemTemplate.objects.count()
+        data = {
+            'device_type': DeviceType.objects.get(slug='device-type-1').pk,
+            'name': 'Optic',
+            'parent': self.foreign_parent.pk,
+        }
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        self.assertEqual(InventoryItemTemplate.objects.count(), template_count)
+
+    @tag('regression')  # Ref: #23896
+    def test_update_rejects_foreign_parent(self):
+        """A parent template on another device type returns HTTP 400 and leaves the template unchanged."""
+        self.add_permissions('dcim.change_inventoryitemtemplate')
+        template = InventoryItemTemplate.objects.get(name='Inventory Item Template 1')
+        data = {'parent': self.foreign_parent.pk}
+
+        response = self.client.patch(self._get_detail_url(template), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        template.refresh_from_db()
+        self.assertIsNone(template.parent_id)
 
 
 class DeviceRoleTestCase(APIViewTestCases.APIViewTestCase):
@@ -6612,6 +6664,23 @@ class InventoryItemTestCase(APIViewTestCases.APIViewTestCase):
             },
         ]
 
+    @tag('regression')  # Ref: #24025
+    def test_create_rejects_foreign_parent(self):
+        """A parent item on another device returns HTTP 400 and creates nothing."""
+        self.add_permissions('dcim.add_inventoryitem')
+        device = Device.objects.get(name='Device 1')
+        other_device = Device.objects.create(
+            device_type=device.device_type, role=device.role, name='Device 2', site=device.site
+        )
+        foreign_parent = InventoryItem.objects.create(device=other_device, name='Chassis')
+        item_count = InventoryItem.objects.count()
+        data = {'device': device.pk, 'name': 'Optic', 'parent': foreign_parent.pk}
+
+        response = self.client.post(self._get_list_url(), data, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('parent', response.data)
+        self.assertEqual(InventoryItem.objects.count(), item_count)
+
 
 class InventoryItemRoleTestCase(APIViewTestCases.APIViewTestCase):
     model = InventoryItemRole
@@ -7173,6 +7242,61 @@ class CableTestCase(APIViewTestCases.APIViewTestCase):
             query_counts[8],
             f"Query count scales with the number of cables returned: {query_counts}"
         )
+
+    def test_graphql_cable_terminations_permissions(self):
+        """
+        Cable ends and cable terminations resolve only terminating objects the user may view, and their relations stay
+        restricted for every selection, whether the query optimizer is enabled or disabled.
+        """
+        self.add_permissions('dcim.view_cable', 'dcim.view_cabletermination')
+        obj_perm = ObjectPermission(name='Interface view', actions=['view'], constraints={'device__name': 'Device 1'})
+        obj_perm.save()
+        obj_perm.users.add(self.user)
+        obj_perm.object_types.add(ObjectType.objects.get_for_model(Interface))
+
+        query = """{
+          cable_list(filters: { label: { exact: "Cable 1" } }) {
+            a_terminations { ... on InterfaceType { name } }
+            b_terminations { ... on InterfaceType { name } }
+            terminations { termination { ... on InterfaceType { name } } }
+          }
+        }"""
+
+        def assert_visible_terminations(data):
+            cable = data['cable_list'][0]
+            self.assertEqual(cable['a_terminations'], [{'name': 'eth0'}])
+            self.assertEqual(cable['b_terminations'], [])
+            self.assertCountEqual([t['termination'] for t in cable['terminations']], [{'name': 'eth0'}, None])
+
+        response = self.client.post(reverse('graphql'), data={'query': query}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        data = response.json()
+        self.assertNotIn('errors', data)
+        assert_visible_terminations(data['data'])
+
+        with DjangoOptimizerExtension.disabled():
+            result = schema.execute_sync(query, context_value=SimpleNamespace(request=SimpleNamespace(user=self.user)))
+        self.assertIsNone(result.errors)
+        assert_visible_terminations(result.data)
+
+        # The second alias asks for a relation of the same terminations that the first one did not load
+        aliased_query = """{
+          cable_list(filters: { label: { exact: "Cable 1" } }) {
+            x: a_terminations { ... on InterfaceType { name } }
+            y: a_terminations { ... on InterfaceType { device { name } } }
+          }
+        }"""
+        message = 'Cannot return null for non-nullable field InterfaceType.device.'
+        response = self.client.post(reverse('graphql'), data={'query': aliased_query}, format='json', **self.header)
+        data = response.json()
+        self.assertIsNone(data['data'])
+        self.assertIn(message, [error['message'] for error in data['errors']])
+        with DjangoOptimizerExtension.disabled():
+            result = schema.execute_sync(
+                aliased_query, context_value=SimpleNamespace(request=SimpleNamespace(user=self.user))
+            )
+        self.assertIsNone(result.data)
+        self.assertIn(message, [error.message for error in result.errors])
 
     def test_graphql_cable_termination_models(self):
         """

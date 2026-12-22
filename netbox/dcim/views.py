@@ -189,22 +189,35 @@ class PathTraceView(generic.ObjectView):
     def get_extra_context(self, request, instance):
         related_paths = []
 
+        # A channelized interface has no path of its own; its channel subinterfaces originate the paths
+        is_channelized = isinstance(instance, Interface) and bool(instance.channels)
+
         # If tracing a PathEndpoint, locate the CablePath (if one exists) by its origin
-        if isinstance(instance, PathEndpoint):
+        if isinstance(instance, PathEndpoint) and not is_channelized:
             path = instance._path
 
         # Otherwise, find all CablePaths which traverse the specified object
         else:
-            related_paths = CablePath.objects.filter(_nodes__contains=instance)
+            if is_channelized:
+                # Each channel is the sole origin of its path, so ordering by channel yields no duplicates
+                channels = instance.child_interfaces.restrict(request.user, 'view').filter(
+                    channel_id__isnull=False, _path__isnull=False
+                ).select_related('_path').prefetch_related('_path__path_objects').order_by('channel_id')
+                related_paths = [channel._path for channel in channels]
+            else:
+                related_paths = list(
+                    CablePath.objects.filter(_nodes__contains=instance).prefetch_related('path_objects').order_by('pk')
+                )
             # Check for specification of a particular path (when tracing pass-through ports)
             try:
                 path_id = int(request.GET.get('cablepath_id'))
-            except TypeError:
+            except (TypeError, ValueError):
                 path_id = None
-            if path_id in list(related_paths.values_list('pk', flat=True)):
-                path = CablePath.objects.get(pk=path_id)
-            else:
-                path = related_paths.first()
+            # Default to the first related path if the requested one is not among them
+            path = next(
+                (related_path for related_path in related_paths if related_path.pk == path_id),
+                related_paths[0] if related_paths else None
+            )
 
         # No paths found
         if path is None:

@@ -15,7 +15,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 05:01+0000\n"
+"POT-Creation-Date: 2026-12-22 05:02+0000\n"
 "PO-Revision-Date: 2023-10-30 17:48+0000\n"
 "Last-Translator: Jeremy Stretch, 2026\n"
 "Language-Team: Danish (https://app.transifex.com/netbox-community/teams/178115/da/)\n"
@@ -254,13 +254,13 @@ msgstr "Områdegruppe (slug)"
 #: netbox/dcim/tables/cooling.py:110 netbox/dcim/tables/devices.py:163
 #: netbox/dcim/tables/power.py:26 netbox/dcim/tables/power.py:90
 #: netbox/dcim/tables/racks.py:141 netbox/dcim/tables/racks.py:235
-#: netbox/dcim/tables/sites.py:102 netbox/dcim/ui/panels.py:46
-#: netbox/dcim/ui/panels.py:69 netbox/dcim/ui/panels.py:117
-#: netbox/dcim/ui/panels.py:397 netbox/dcim/ui/panels.py:432
+#: netbox/dcim/tables/sites.py:102 netbox/dcim/ui/panels.py:48
+#: netbox/dcim/ui/panels.py:71 netbox/dcim/ui/panels.py:119
+#: netbox/dcim/ui/panels.py:399 netbox/dcim/ui/panels.py:434
 #: netbox/extras/filtersets.py:751 netbox/ipam/forms/bulk_edit.py:398
 #: netbox/ipam/forms/bulk_import.py:515 netbox/ipam/forms/filtersets.py:176
 #: netbox/ipam/forms/filtersets.py:256 netbox/ipam/forms/filtersets.py:487
-#: netbox/ipam/forms/filtersets.py:594 netbox/ipam/forms/model_forms.py:723
+#: netbox/ipam/forms/filtersets.py:594 netbox/ipam/forms/model_forms.py:724
 #: netbox/ipam/tables/vlans.py:94 netbox/ipam/ui/panels.py:197
 #: netbox/templates/dcim/inc/cable_termination.html:8
 #: netbox/templates/dcim/inc/cable_termination.html:36
@@ -379,7 +379,7 @@ msgstr "Afslutning A (ID)"
 #: netbox/extras/filtersets.py:520 netbox/extras/filtersets.py:579
 #: netbox/extras/filtersets.py:640 netbox/extras/filtersets.py:679
 #: netbox/extras/filtersets.py:712 netbox/extras/filtersets.py:886
-#: netbox/ipam/forms/model_forms.py:559 netbox/netbox/filtersets.py:347
+#: netbox/ipam/forms/model_forms.py:560 netbox/netbox/filtersets.py:347
 #: netbox/netbox/forms/filtersets.py:32 netbox/netbox/forms/search.py:20
 #: netbox/templates/htmx/object_selector.html:33
 #: netbox/templates/inc/filter_list.html:43
@@ -388,7 +388,7 @@ msgstr "Afslutning A (ID)"
 #: netbox/tenancy/filtersets.py:117 netbox/users/filtersets.py:26
 #: netbox/users/filtersets.py:72 netbox/users/filtersets.py:129
 #: netbox/users/filtersets.py:193 netbox/users/filtersets.py:260
-#: netbox/users/filtersets.py:280 netbox/utilities/forms/forms.py:159
+#: netbox/users/filtersets.py:280 netbox/utilities/forms/forms.py:227
 #: netbox/utilities/templates/navigation/menu.html:16
 msgid "Search"
 msgstr "Søg"
@@ -591,28 +591,28 @@ msgstr "Farve"
 #: netbox/dcim/forms/model_forms.py:1402 netbox/dcim/forms/model_forms.py:1416
 #: netbox/dcim/forms/model_forms.py:1439 netbox/dcim/forms/model_forms.py:1529
 #: netbox/dcim/forms/model_forms.py:1589 netbox/dcim/forms/model_forms.py:1633
-#: netbox/dcim/forms/model_forms.py:1866 netbox/dcim/forms/model_forms.py:1886
-#: netbox/dcim/forms/model_forms.py:1906 netbox/dcim/forms/model_forms.py:1928
-#: netbox/dcim/forms/model_forms.py:2021 netbox/dcim/forms/model_forms.py:2193
-#: netbox/dcim/forms/model_forms.py:2233
+#: netbox/dcim/forms/model_forms.py:1871 netbox/dcim/forms/model_forms.py:1891
+#: netbox/dcim/forms/model_forms.py:1911 netbox/dcim/forms/model_forms.py:1933
+#: netbox/dcim/forms/model_forms.py:2026 netbox/dcim/forms/model_forms.py:2198
+#: netbox/dcim/forms/model_forms.py:2238
 #: netbox/dcim/forms/object_import.py:133
 #: netbox/dcim/forms/object_import.py:176
 #: netbox/dcim/forms/object_import.py:189 netbox/dcim/tables/cooling.py:47
 #: netbox/dcim/tables/cooling.py:141 netbox/dcim/tables/cooling.py:186
 #: netbox/dcim/tables/devices.py:188 netbox/dcim/tables/power.py:74
-#: netbox/dcim/tables/racks.py:161 netbox/dcim/ui/panels.py:243
-#: netbox/dcim/ui/panels.py:253 netbox/dcim/ui/panels.py:263
-#: netbox/dcim/ui/panels.py:274 netbox/dcim/ui/panels.py:287
-#: netbox/dcim/ui/panels.py:299 netbox/dcim/ui/panels.py:310
-#: netbox/dcim/ui/panels.py:321 netbox/dcim/ui/panels.py:379
-#: netbox/dcim/ui/panels.py:405 netbox/dcim/ui/panels.py:434
-#: netbox/dcim/ui/panels.py:579 netbox/extras/forms/bulk_import.py:49
+#: netbox/dcim/tables/racks.py:161 netbox/dcim/ui/panels.py:245
+#: netbox/dcim/ui/panels.py:255 netbox/dcim/ui/panels.py:265
+#: netbox/dcim/ui/panels.py:276 netbox/dcim/ui/panels.py:289
+#: netbox/dcim/ui/panels.py:301 netbox/dcim/ui/panels.py:312
+#: netbox/dcim/ui/panels.py:323 netbox/dcim/ui/panels.py:381
+#: netbox/dcim/ui/panels.py:407 netbox/dcim/ui/panels.py:436
+#: netbox/dcim/ui/panels.py:581 netbox/extras/forms/bulk_import.py:49
 #: netbox/extras/forms/model_forms.py:62 netbox/extras/tables/tables.py:436
 #: netbox/extras/tables/tables.py:527 netbox/extras/tables/tables.py:609
 #: netbox/extras/ui/panels.py:130 netbox/extras/ui/panels.py:392
 #: netbox/netbox/tables/tables.py:451
 #: netbox/templates/core/htmx/system_db_schema.html:70
-#: netbox/templates/dcim/panels/interface_connection.html:68
+#: netbox/templates/dcim/panels/interface_connection.html:128
 #: netbox/templates/wireless/panels/wirelesslink_interface.html:16
 #: netbox/virtualization/forms/bulk_edit.py:52
 #: netbox/virtualization/forms/bulk_import.py:44
@@ -676,21 +676,21 @@ msgstr "Leverandørkonto"
 #: netbox/dcim/forms/model_forms.py:230 netbox/dcim/forms/model_forms.py:333
 #: netbox/dcim/forms/model_forms.py:458 netbox/dcim/forms/model_forms.py:772
 #: netbox/dcim/forms/model_forms.py:962 netbox/dcim/forms/model_forms.py:1051
-#: netbox/dcim/forms/model_forms.py:1119 netbox/dcim/forms/model_forms.py:1934
-#: netbox/dcim/forms/model_forms.py:2302 netbox/dcim/forms/model_forms.py:2467
+#: netbox/dcim/forms/model_forms.py:1119 netbox/dcim/forms/model_forms.py:1939
+#: netbox/dcim/forms/model_forms.py:2307 netbox/dcim/forms/model_forms.py:2473
 #: netbox/dcim/tables/cooling.py:44 netbox/dcim/tables/cooling.py:93
 #: netbox/dcim/tables/devices.py:150 netbox/dcim/tables/devices.py:559
 #: netbox/dcim/tables/devices.py:931 netbox/dcim/tables/devices.py:1100
 #: netbox/dcim/tables/devices.py:1208 netbox/dcim/tables/modules.py:142
 #: netbox/dcim/tables/power.py:71 netbox/dcim/tables/racks.py:149
 #: netbox/dcim/tables/racks.py:261 netbox/dcim/tables/sites.py:62
-#: netbox/dcim/tables/sites.py:106 netbox/dcim/ui/panels.py:35
-#: netbox/dcim/ui/panels.py:47 netbox/dcim/ui/panels.py:75
-#: netbox/dcim/ui/panels.py:101 netbox/dcim/ui/panels.py:135
-#: netbox/dcim/ui/panels.py:200 netbox/dcim/ui/panels.py:275
-#: netbox/dcim/ui/panels.py:364 netbox/dcim/ui/panels.py:380
-#: netbox/dcim/ui/panels.py:406 netbox/dcim/ui/panels.py:435
-#: netbox/dcim/ui/panels.py:444 netbox/dcim/ui/panels.py:460
+#: netbox/dcim/tables/sites.py:106 netbox/dcim/ui/panels.py:37
+#: netbox/dcim/ui/panels.py:49 netbox/dcim/ui/panels.py:77
+#: netbox/dcim/ui/panels.py:103 netbox/dcim/ui/panels.py:137
+#: netbox/dcim/ui/panels.py:202 netbox/dcim/ui/panels.py:277
+#: netbox/dcim/ui/panels.py:366 netbox/dcim/ui/panels.py:382
+#: netbox/dcim/ui/panels.py:408 netbox/dcim/ui/panels.py:437
+#: netbox/dcim/ui/panels.py:446 netbox/dcim/ui/panels.py:462
 #: netbox/extras/forms/filtersets.py:75 netbox/extras/tables/tables.py:91
 #: netbox/extras/ui/panels.py:129 netbox/ipam/forms/bulk_edit.py:208
 #: netbox/ipam/forms/bulk_edit.py:252 netbox/ipam/forms/bulk_edit.py:299
@@ -700,8 +700,8 @@ msgstr "Leverandørkonto"
 #: netbox/ipam/forms/filtersets.py:318 netbox/ipam/forms/filtersets.py:407
 #: netbox/ipam/forms/filtersets.py:611 netbox/ipam/forms/model_forms.py:209
 #: netbox/ipam/forms/model_forms.py:287 netbox/ipam/forms/model_forms.py:322
-#: netbox/ipam/forms/model_forms.py:521 netbox/ipam/forms/model_forms.py:587
-#: netbox/ipam/forms/model_forms.py:705 netbox/ipam/tables/ip.py:187
+#: netbox/ipam/forms/model_forms.py:522 netbox/ipam/forms/model_forms.py:588
+#: netbox/ipam/forms/model_forms.py:706 netbox/ipam/tables/ip.py:187
 #: netbox/ipam/tables/ip.py:266 netbox/ipam/tables/ip.py:319
 #: netbox/ipam/tables/ip.py:394 netbox/ipam/tables/ip.py:421
 #: netbox/ipam/tables/vlans.py:102 netbox/ipam/ui/panels.py:105
@@ -764,11 +764,11 @@ msgstr "Status"
 #: netbox/dcim/forms/filtersets.py:1268 netbox/dcim/forms/filtersets.py:1311
 #: netbox/dcim/forms/filtersets.py:1447 netbox/dcim/forms/filtersets.py:1599
 #: netbox/dcim/tables/cooling.py:105 netbox/dcim/tables/power.py:85
-#: netbox/dcim/ui/panels.py:36 netbox/dcim/ui/panels.py:48
-#: netbox/dcim/ui/panels.py:74 netbox/dcim/ui/panels.py:102
-#: netbox/dcim/ui/panels.py:123 netbox/dcim/ui/panels.py:382
-#: netbox/dcim/ui/panels.py:408 netbox/dcim/ui/panels.py:446
-#: netbox/dcim/ui/panels.py:471 netbox/extras/filtersets.py:838
+#: netbox/dcim/ui/panels.py:38 netbox/dcim/ui/panels.py:50
+#: netbox/dcim/ui/panels.py:76 netbox/dcim/ui/panels.py:104
+#: netbox/dcim/ui/panels.py:125 netbox/dcim/ui/panels.py:384
+#: netbox/dcim/ui/panels.py:410 netbox/dcim/ui/panels.py:448
+#: netbox/dcim/ui/panels.py:473 netbox/extras/filtersets.py:838
 #: netbox/extras/forms/filtersets.py:450 netbox/extras/forms/filtersets.py:529
 #: netbox/ipam/forms/bulk_edit.py:48 netbox/ipam/forms/bulk_edit.py:67
 #: netbox/ipam/forms/bulk_edit.py:100 netbox/ipam/forms/bulk_edit.py:129
@@ -880,7 +880,7 @@ msgstr "Serviceparametre"
 #: netbox/dcim/forms/filtersets.py:2314 netbox/dcim/forms/filtersets.py:2337
 #: netbox/dcim/forms/filtersets.py:2357 netbox/dcim/forms/filtersets.py:2373
 #: netbox/dcim/forms/filtersets.py:2419 netbox/dcim/forms/filtersets.py:2455
-#: netbox/dcim/tables/modules.py:53 netbox/dcim/views.py:1930
+#: netbox/dcim/tables/modules.py:53 netbox/dcim/views.py:1943
 #: netbox/extras/forms/bulk_edit.py:103 netbox/extras/forms/filtersets.py:50
 #: netbox/extras/forms/filtersets.py:167 netbox/extras/forms/filtersets.py:246
 #: netbox/extras/forms/filtersets.py:263 netbox/extras/forms/filtersets.py:295
@@ -910,13 +910,13 @@ msgstr "Attributter"
 #: netbox/dcim/forms/model_forms.py:189 netbox/dcim/forms/model_forms.py:250
 #: netbox/dcim/forms/model_forms.py:395 netbox/dcim/forms/model_forms.py:479
 #: netbox/dcim/forms/model_forms.py:1157 netbox/dcim/forms/model_forms.py:1224
-#: netbox/dcim/forms/model_forms.py:2499 netbox/ipam/forms/bulk_edit.py:381
+#: netbox/dcim/forms/model_forms.py:2505 netbox/ipam/forms/bulk_edit.py:381
 #: netbox/ipam/forms/model_forms.py:72 netbox/ipam/forms/model_forms.py:89
 #: netbox/ipam/forms/model_forms.py:120 netbox/ipam/forms/model_forms.py:141
 #: netbox/ipam/forms/model_forms.py:171 netbox/ipam/forms/model_forms.py:241
 #: netbox/ipam/forms/model_forms.py:281 netbox/ipam/forms/model_forms.py:309
-#: netbox/ipam/forms/model_forms.py:379 netbox/ipam/forms/model_forms.py:540
-#: netbox/ipam/forms/model_forms.py:692 netbox/ipam/forms/model_forms.py:770
+#: netbox/ipam/forms/model_forms.py:379 netbox/ipam/forms/model_forms.py:541
+#: netbox/ipam/forms/model_forms.py:693 netbox/ipam/forms/model_forms.py:771
 #: netbox/netbox/navigation/menu.py:27
 #: netbox/templates/dcim/device_edit.html:94
 #: netbox/templates/dcim/htmx/cable_edit.html:86
@@ -942,21 +942,21 @@ msgstr "Forpagtning"
 #: netbox/dcim/forms/bulk_edit.py:1449 netbox/dcim/forms/bulk_edit.py:1510
 #: netbox/dcim/forms/bulk_edit.py:1555 netbox/dcim/forms/bulk_edit.py:1582
 #: netbox/dcim/forms/bulk_edit.py:1605 netbox/dcim/forms/bulk_edit.py:1642
-#: netbox/dcim/forms/bulk_edit.py:1665 netbox/dcim/ui/panels.py:38
-#: netbox/dcim/ui/panels.py:78 netbox/dcim/ui/panels.py:104
-#: netbox/dcim/ui/panels.py:110 netbox/dcim/ui/panels.py:124
-#: netbox/dcim/ui/panels.py:183 netbox/dcim/ui/panels.py:201
-#: netbox/dcim/ui/panels.py:210 netbox/dcim/ui/panels.py:215
-#: netbox/dcim/ui/panels.py:223 netbox/dcim/ui/panels.py:245
-#: netbox/dcim/ui/panels.py:255 netbox/dcim/ui/panels.py:264
-#: netbox/dcim/ui/panels.py:276 netbox/dcim/ui/panels.py:291
-#: netbox/dcim/ui/panels.py:302 netbox/dcim/ui/panels.py:313
-#: netbox/dcim/ui/panels.py:324 netbox/dcim/ui/panels.py:333
-#: netbox/dcim/ui/panels.py:350 netbox/dcim/ui/panels.py:371
-#: netbox/dcim/ui/panels.py:385 netbox/dcim/ui/panels.py:393
-#: netbox/dcim/ui/panels.py:399 netbox/dcim/ui/panels.py:407
-#: netbox/dcim/ui/panels.py:438 netbox/dcim/ui/panels.py:445
-#: netbox/dcim/ui/panels.py:476 netbox/dcim/ui/panels.py:586
+#: netbox/dcim/forms/bulk_edit.py:1665 netbox/dcim/ui/panels.py:40
+#: netbox/dcim/ui/panels.py:80 netbox/dcim/ui/panels.py:106
+#: netbox/dcim/ui/panels.py:112 netbox/dcim/ui/panels.py:126
+#: netbox/dcim/ui/panels.py:185 netbox/dcim/ui/panels.py:203
+#: netbox/dcim/ui/panels.py:212 netbox/dcim/ui/panels.py:217
+#: netbox/dcim/ui/panels.py:225 netbox/dcim/ui/panels.py:247
+#: netbox/dcim/ui/panels.py:257 netbox/dcim/ui/panels.py:266
+#: netbox/dcim/ui/panels.py:278 netbox/dcim/ui/panels.py:293
+#: netbox/dcim/ui/panels.py:304 netbox/dcim/ui/panels.py:315
+#: netbox/dcim/ui/panels.py:326 netbox/dcim/ui/panels.py:335
+#: netbox/dcim/ui/panels.py:352 netbox/dcim/ui/panels.py:373
+#: netbox/dcim/ui/panels.py:387 netbox/dcim/ui/panels.py:395
+#: netbox/dcim/ui/panels.py:401 netbox/dcim/ui/panels.py:409
+#: netbox/dcim/ui/panels.py:440 netbox/dcim/ui/panels.py:447
+#: netbox/dcim/ui/panels.py:478 netbox/dcim/ui/panels.py:588
 #: netbox/extras/forms/bulk_edit.py:43 netbox/extras/forms/bulk_edit.py:165
 #: netbox/extras/forms/bulk_edit.py:198 netbox/extras/forms/bulk_edit.py:226
 #: netbox/extras/forms/bulk_edit.py:256 netbox/extras/forms/bulk_edit.py:310
@@ -1032,10 +1032,10 @@ msgstr "Marker tilsluttet"
 
 #: netbox/circuits/forms/bulk_edit.py:210
 #: netbox/circuits/forms/model_forms.py:223 netbox/circuits/ui/panels.py:85
-#: netbox/dcim/views.py:4183 netbox/dcim/views.py:4289
+#: netbox/dcim/views.py:4196 netbox/dcim/views.py:4302
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:43
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:59
-#: netbox/templates/dcim/panels/interface_connection.html:92
+#: netbox/templates/dcim/panels/interface_connection.html:152
 msgid "Circuit Termination"
 msgstr "Kredsløbsafslutning"
 
@@ -1082,11 +1082,11 @@ msgstr "Leverandørnetværk"
 #: netbox/dcim/forms/bulk_import.py:1535 netbox/dcim/forms/filtersets.py:445
 #: netbox/dcim/forms/filtersets.py:1004 netbox/dcim/forms/filtersets.py:2385
 #: netbox/dcim/forms/filtersets.py:2425 netbox/dcim/forms/model_forms.py:376
-#: netbox/dcim/forms/model_forms.py:1699 netbox/dcim/forms/model_forms.py:2315
+#: netbox/dcim/forms/model_forms.py:1699 netbox/dcim/forms/model_forms.py:2320
 #: netbox/dcim/forms/object_import.py:314 netbox/dcim/tables/devices.py:179
 #: netbox/dcim/tables/devices.py:1084 netbox/dcim/tables/devicetypes.py:340
-#: netbox/dcim/tables/racks.py:152 netbox/dcim/ui/panels.py:77
-#: netbox/dcim/ui/panels.py:136 netbox/dcim/ui/panels.py:365
+#: netbox/dcim/tables/racks.py:152 netbox/dcim/ui/panels.py:79
+#: netbox/dcim/ui/panels.py:138 netbox/dcim/ui/panels.py:367
 #: netbox/extras/filtersets.py:778 netbox/ipam/forms/bulk_edit.py:126
 #: netbox/ipam/forms/bulk_edit.py:213 netbox/ipam/forms/bulk_edit.py:257
 #: netbox/ipam/forms/bulk_edit.py:304 netbox/ipam/forms/bulk_edit.py:425
@@ -1097,8 +1097,8 @@ msgstr "Leverandørnetværk"
 #: netbox/ipam/forms/filtersets.py:412 netbox/ipam/forms/filtersets.py:619
 #: netbox/ipam/forms/model_forms.py:159 netbox/ipam/forms/model_forms.py:197
 #: netbox/ipam/forms/model_forms.py:229 netbox/ipam/forms/model_forms.py:298
-#: netbox/ipam/forms/model_forms.py:328 netbox/ipam/forms/model_forms.py:527
-#: netbox/ipam/forms/model_forms.py:738 netbox/ipam/tables/asn.py:75
+#: netbox/ipam/forms/model_forms.py:328 netbox/ipam/forms/model_forms.py:528
+#: netbox/ipam/forms/model_forms.py:739 netbox/ipam/tables/asn.py:75
 #: netbox/ipam/tables/ip.py:213 netbox/ipam/tables/ip.py:270
 #: netbox/ipam/tables/ip.py:323 netbox/ipam/tables/vlans.py:106
 #: netbox/ipam/ui/panels.py:69 netbox/ipam/ui/panels.py:104
@@ -1210,16 +1210,17 @@ msgstr "Operationel rolle"
 #: netbox/circuits/tables/virtual_circuits.py:115
 #: netbox/circuits/ui/panels.py:179 netbox/circuits/ui/panels.py:182
 #: netbox/dcim/forms/bulk_import.py:1666 netbox/dcim/forms/model_forms.py:1773
-#: netbox/dcim/forms/model_forms.py:2158 netbox/dcim/forms/model_forms.py:2356
-#: netbox/dcim/forms/model_forms.py:2391 netbox/dcim/forms/model_forms.py:2520
+#: netbox/dcim/forms/model_forms.py:2163 netbox/dcim/forms/model_forms.py:2361
+#: netbox/dcim/forms/model_forms.py:2396 netbox/dcim/forms/model_forms.py:2526
 #: netbox/dcim/tables/connections.py:66 netbox/dcim/tables/devices.py:1306
-#: netbox/dcim/views.py:4175 netbox/dcim/views.py:4283
+#: netbox/dcim/views.py:4188 netbox/dcim/views.py:4296
 #: netbox/ipam/forms/bulk_import.py:330 netbox/ipam/forms/model_forms.py:340
 #: netbox/ipam/forms/model_forms.py:349 netbox/ipam/tables/fhrp.py:61
 #: netbox/ipam/tables/ip.py:328 netbox/ipam/tables/vlans.py:149
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:40
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:56
-#: netbox/templates/dcim/panels/interface_connection.html:83
+#: netbox/templates/dcim/panels/interface_connection.html:57
+#: netbox/templates/dcim/panels/interface_connection.html:143
 #: netbox/templates/wireless/panels/wirelesslink_interface.html:12
 #: netbox/virtualization/forms/model_forms.py:495
 #: netbox/vpn/forms/bulk_import.py:302 netbox/vpn/forms/model_forms.py:498
@@ -1260,9 +1261,9 @@ msgstr "Grænseflade"
 #: netbox/dcim/forms/model_forms.py:1098 netbox/dcim/forms/model_forms.py:1179
 #: netbox/dcim/tables/cooling.py:40 netbox/dcim/tables/devices.py:167
 #: netbox/dcim/tables/power.py:30 netbox/dcim/tables/racks.py:137
-#: netbox/dcim/tables/racks.py:240 netbox/dcim/ui/panels.py:70
-#: netbox/dcim/ui/panels.py:118 netbox/dcim/ui/panels.py:398
-#: netbox/dcim/ui/panels.py:433 netbox/extras/filtersets.py:762
+#: netbox/dcim/tables/racks.py:240 netbox/dcim/ui/panels.py:72
+#: netbox/dcim/ui/panels.py:120 netbox/dcim/ui/panels.py:400
+#: netbox/dcim/ui/panels.py:435 netbox/extras/filtersets.py:762
 #: netbox/extras/forms/filtersets.py:447 netbox/ipam/forms/filtersets.py:261
 #: netbox/ipam/forms/filtersets.py:467 netbox/ipam/forms/filtersets.py:492
 #: netbox/ipam/forms/filtersets.py:570
@@ -1354,7 +1355,7 @@ msgstr "Ejerskab"
 #: netbox/ipam/forms/filtersets.py:203 netbox/ipam/forms/filtersets.py:304
 #: netbox/ipam/forms/filtersets.py:358 netbox/ipam/forms/filtersets.py:682
 #: netbox/netbox/navigation/menu.py:34 netbox/netbox/navigation/menu.py:36
-#: netbox/netbox/views/generic/feature_views.py:274
+#: netbox/netbox/views/generic/feature_views.py:286
 #: netbox/tenancy/forms/filtersets.py:57 netbox/tenancy/tables/columns.py:56
 #: netbox/tenancy/tables/contacts.py:21
 #: netbox/virtualization/forms/filtersets.py:48
@@ -1381,8 +1382,8 @@ msgstr "Kontakter"
 #: netbox/dcim/forms/filtersets.py:2499 netbox/dcim/forms/filtersets.py:2523
 #: netbox/dcim/forms/filtersets.py:2547 netbox/dcim/forms/model_forms.py:150
 #: netbox/dcim/forms/object_create.py:325 netbox/dcim/tables/devices.py:153
-#: netbox/dcim/tables/sites.py:65 netbox/dcim/ui/panels.py:32
-#: netbox/dcim/ui/panels.py:68 netbox/dcim/ui/panels.py:116
+#: netbox/dcim/tables/sites.py:65 netbox/dcim/ui/panels.py:34
+#: netbox/dcim/ui/panels.py:70 netbox/dcim/ui/panels.py:118
 #: netbox/extras/filtersets.py:729 netbox/ipam/forms/bulk_edit.py:388
 #: netbox/ipam/forms/filtersets.py:246 netbox/ipam/forms/filtersets.py:477
 #: netbox/ipam/forms/filtersets.py:580 netbox/ipam/ui/panels.py:196
@@ -1428,7 +1429,7 @@ msgid "Term Side"
 msgstr "Termside"
 
 #: netbox/circuits/forms/filtersets.py:296 netbox/dcim/forms/bulk_edit.py:2034
-#: netbox/dcim/ui/panels.py:477 netbox/extras/forms/model_forms.py:820
+#: netbox/dcim/ui/panels.py:479 netbox/extras/forms/model_forms.py:823
 #: netbox/extras/ui/panels.py:461 netbox/ipam/forms/filtersets.py:154
 #: netbox/ipam/forms/filtersets.py:680 netbox/ipam/forms/model_forms.py:386
 #: netbox/ipam/ui/panels.py:122 netbox/templates/ipam/vlan_edit.html:46
@@ -1443,10 +1444,10 @@ msgstr "Opgave"
 #: netbox/dcim/forms/bulk_edit.py:136 netbox/dcim/forms/bulk_edit.py:377
 #: netbox/dcim/forms/bulk_import.py:129 netbox/dcim/forms/model_forms.py:156
 #: netbox/dcim/tables/racks.py:145 netbox/dcim/tables/racks.py:245
-#: netbox/dcim/tables/sites.py:69 netbox/dcim/ui/panels.py:33
+#: netbox/dcim/tables/sites.py:69 netbox/dcim/ui/panels.py:35
 #: netbox/extras/forms/filtersets.py:650 netbox/ipam/filtersets.py:1062
 #: netbox/ipam/forms/bulk_edit.py:407 netbox/ipam/forms/bulk_import.py:522
-#: netbox/ipam/forms/model_forms.py:645 netbox/ipam/tables/fhrp.py:64
+#: netbox/ipam/forms/model_forms.py:646 netbox/ipam/tables/fhrp.py:64
 #: netbox/ipam/tables/vlans.py:98 netbox/ipam/ui/panels.py:198
 #: netbox/templates/dcim/panels/interface_wireless_lans.html:8
 #: netbox/templates/ipam/inc/panels/fhrp_groups.html:23
@@ -1543,16 +1544,16 @@ msgstr "Unikt kredsløbs-ID"
 
 #: netbox/circuits/models/circuits.py:78
 #: netbox/circuits/models/virtual_circuits.py:60 netbox/core/models/data.py:53
-#: netbox/core/models/jobs.py:101 netbox/dcim/models/cables.py:113
+#: netbox/core/models/jobs.py:102 netbox/dcim/models/cables.py:113
 #: netbox/dcim/models/cooling.py:46 netbox/dcim/models/cooling.py:130
 #: netbox/dcim/models/device_components.py:645
 #: netbox/dcim/models/device_components.py:1909
-#: netbox/dcim/models/devices.py:635 netbox/dcim/models/devices.py:1462
+#: netbox/dcim/models/devices.py:635 netbox/dcim/models/devices.py:1465
 #: netbox/dcim/models/modules.py:395 netbox/dcim/models/power.py:95
 #: netbox/dcim/models/racks.py:352 netbox/dcim/models/racks.py:736
 #: netbox/dcim/models/sites.py:188 netbox/dcim/models/sites.py:312
-#: netbox/extras/models/customfields.py:186 netbox/ipam/models/ip.py:254
-#: netbox/ipam/models/ip.py:682 netbox/ipam/models/ip.py:973
+#: netbox/extras/models/customfields.py:186 netbox/ipam/models/ip.py:282
+#: netbox/ipam/models/ip.py:710 netbox/ipam/models/ip.py:1001
 #: netbox/ipam/models/vlans.py:246 netbox/virtualization/models/clusters.py:70
 #: netbox/virtualization/models/virtualmachines.py:169
 #: netbox/vpn/models/l2vpn.py:36 netbox/vpn/models/tunnels.py:37
@@ -1684,12 +1685,12 @@ msgstr "En kredsløbsafslutning skal fastgøres til et afsluttende objekt."
 #: netbox/circuits/models/providers.py:21
 #: netbox/circuits/models/providers.py:63
 #: netbox/circuits/models/providers.py:98 netbox/core/models/data.py:40
-#: netbox/core/models/jobs.py:56 netbox/dcim/models/cables.py:57
+#: netbox/core/models/jobs.py:57 netbox/dcim/models/cables.py:57
 #: netbox/dcim/models/cooling.py:36 netbox/dcim/models/cooling.py:125
 #: netbox/dcim/models/device_component_templates.py:61
 #: netbox/dcim/models/device_components.py:67
 #: netbox/dcim/models/devices.py:579 netbox/dcim/models/devices.py:1329
-#: netbox/dcim/models/devices.py:1457 netbox/dcim/models/modules.py:44
+#: netbox/dcim/models/devices.py:1460 netbox/dcim/models/modules.py:44
 #: netbox/dcim/models/modules.py:97 netbox/dcim/models/power.py:39
 #: netbox/dcim/models/power.py:90 netbox/dcim/models/racks.py:313
 #: netbox/dcim/models/sites.py:176 netbox/extras/models/configs.py:42
@@ -1784,8 +1785,8 @@ msgid "virtual circuits"
 msgstr "virtuelle kredsløb"
 
 #: netbox/circuits/models/virtual_circuits.py:138
-#: netbox/ipam/models/asns.py:146 netbox/ipam/models/ip.py:211
-#: netbox/ipam/models/ip.py:980 netbox/vpn/models/tunnels.py:97
+#: netbox/ipam/models/asns.py:146 netbox/ipam/models/ip.py:239
+#: netbox/ipam/models/ip.py:1008 netbox/vpn/models/tunnels.py:97
 msgid "role"
 msgstr "rolle"
 
@@ -1808,7 +1809,7 @@ msgstr "virtuelle kredsløbsafslutninger"
 #: netbox/circuits/ui/panels.py:150 netbox/core/tables/data.py:18
 #: netbox/core/tables/jobs.py:19 netbox/core/tables/plugins.py:46
 #: netbox/core/tables/tasks.py:12 netbox/core/tables/tasks.py:117
-#: netbox/core/tests/test_management_commands.py:125
+#: netbox/core/tests/test_management_commands.py:129
 #: netbox/core/ui/panels.py:8 netbox/core/ui/panels.py:53
 #: netbox/dcim/forms/filtersets.py:96 netbox/dcim/forms/object_create.py:56
 #: netbox/dcim/tables/cables.py:155 netbox/dcim/tables/cooling.py:32
@@ -1827,15 +1828,15 @@ msgstr "virtuelle kredsløbsafslutninger"
 #: netbox/dcim/tables/power.py:22 netbox/dcim/tables/power.py:59
 #: netbox/dcim/tables/racks.py:22 netbox/dcim/tables/racks.py:45
 #: netbox/dcim/tables/racks.py:133 netbox/dcim/tables/sites.py:58
-#: netbox/dcim/ui/panels.py:34 netbox/dcim/ui/panels.py:72
-#: netbox/dcim/ui/panels.py:208 netbox/dcim/ui/panels.py:214
-#: netbox/dcim/ui/panels.py:241 netbox/dcim/ui/panels.py:251
-#: netbox/dcim/ui/panels.py:261 netbox/dcim/ui/panels.py:272
-#: netbox/dcim/ui/panels.py:285 netbox/dcim/ui/panels.py:297
-#: netbox/dcim/ui/panels.py:308 netbox/dcim/ui/panels.py:319
-#: netbox/dcim/ui/panels.py:330 netbox/dcim/ui/panels.py:348
-#: netbox/dcim/ui/panels.py:362 netbox/dcim/ui/panels.py:457
-#: netbox/dcim/ui/panels.py:577 netbox/extras/forms/filtersets.py:254
+#: netbox/dcim/ui/panels.py:36 netbox/dcim/ui/panels.py:74
+#: netbox/dcim/ui/panels.py:210 netbox/dcim/ui/panels.py:216
+#: netbox/dcim/ui/panels.py:243 netbox/dcim/ui/panels.py:253
+#: netbox/dcim/ui/panels.py:263 netbox/dcim/ui/panels.py:274
+#: netbox/dcim/ui/panels.py:287 netbox/dcim/ui/panels.py:299
+#: netbox/dcim/ui/panels.py:310 netbox/dcim/ui/panels.py:321
+#: netbox/dcim/ui/panels.py:332 netbox/dcim/ui/panels.py:350
+#: netbox/dcim/ui/panels.py:364 netbox/dcim/ui/panels.py:459
+#: netbox/dcim/ui/panels.py:579 netbox/extras/forms/filtersets.py:254
 #: netbox/extras/tables/tables.py:76 netbox/extras/tables/tables.py:157
 #: netbox/extras/tables/tables.py:194 netbox/extras/tables/tables.py:223
 #: netbox/extras/tables/tables.py:282 netbox/extras/tables/tables.py:325
@@ -1869,7 +1870,7 @@ msgstr "virtuelle kredsløbsafslutninger"
 #: netbox/templates/dcim/inc/interface_vlans_table.html:5
 #: netbox/templates/dcim/inc/panels/inventory_items.html:18
 #: netbox/templates/dcim/panels/component_inventory_items.html:8
-#: netbox/templates/dcim/panels/interface_connection.html:64
+#: netbox/templates/dcim/panels/interface_connection.html:124
 #: netbox/templates/extras/inc/script_list_content.html:32
 #: netbox/tenancy/tables/contacts.py:38 netbox/tenancy/tables/contacts.py:53
 #: netbox/tenancy/tables/tenants.py:35 netbox/tenancy/ui/panels.py:13
@@ -2006,8 +2007,8 @@ msgstr "Afslutninger"
 #: netbox/dcim/forms/filtersets.py:2420 netbox/dcim/forms/filtersets.py:2515
 #: netbox/dcim/forms/filtersets.py:2539 netbox/dcim/forms/filtersets.py:2563
 #: netbox/dcim/forms/model_forms.py:967 netbox/dcim/forms/model_forms.py:1303
-#: netbox/dcim/forms/model_forms.py:1840 netbox/dcim/forms/model_forms.py:2471
-#: netbox/dcim/forms/model_forms.py:2544
+#: netbox/dcim/forms/model_forms.py:1845 netbox/dcim/forms/model_forms.py:2477
+#: netbox/dcim/forms/model_forms.py:2550
 #: netbox/dcim/forms/object_create.py:254 netbox/dcim/tables/connections.py:23
 #: netbox/dcim/tables/connections.py:42 netbox/dcim/tables/connections.py:61
 #: netbox/dcim/tables/cooling.py:134 netbox/dcim/tables/cooling.py:179
@@ -2017,18 +2018,18 @@ msgstr "Afslutninger"
 #: netbox/dcim/tables/devices.py:813 netbox/dcim/tables/devices.py:867
 #: netbox/dcim/tables/devices.py:921 netbox/dcim/tables/devices.py:999
 #: netbox/dcim/tables/devices.py:1077 netbox/dcim/tables/devices.py:1203
-#: netbox/dcim/tables/modules.py:120 netbox/dcim/ui/panels.py:197
-#: netbox/dcim/ui/panels.py:239 netbox/dcim/ui/panels.py:249
-#: netbox/dcim/ui/panels.py:259 netbox/dcim/ui/panels.py:270
-#: netbox/dcim/ui/panels.py:283 netbox/dcim/ui/panels.py:295
-#: netbox/dcim/ui/panels.py:306 netbox/dcim/ui/panels.py:317
-#: netbox/dcim/ui/panels.py:328 netbox/dcim/ui/panels.py:347
-#: netbox/dcim/ui/panels.py:355 netbox/dcim/ui/panels.py:360
-#: netbox/dcim/ui/panels.py:458 netbox/dcim/ui/panels.py:575
+#: netbox/dcim/tables/modules.py:120 netbox/dcim/ui/panels.py:199
+#: netbox/dcim/ui/panels.py:241 netbox/dcim/ui/panels.py:251
+#: netbox/dcim/ui/panels.py:261 netbox/dcim/ui/panels.py:272
+#: netbox/dcim/ui/panels.py:285 netbox/dcim/ui/panels.py:297
+#: netbox/dcim/ui/panels.py:308 netbox/dcim/ui/panels.py:319
+#: netbox/dcim/ui/panels.py:330 netbox/dcim/ui/panels.py:349
+#: netbox/dcim/ui/panels.py:357 netbox/dcim/ui/panels.py:362
+#: netbox/dcim/ui/panels.py:460 netbox/dcim/ui/panels.py:577
 #: netbox/extras/forms/filtersets.py:448 netbox/ipam/forms/bulk_import.py:316
 #: netbox/ipam/forms/filtersets.py:687 netbox/ipam/forms/model_forms.py:382
 #: netbox/ipam/tables/vlans.py:160 netbox/templates/dcim/device_edit.html:12
-#: netbox/templates/dcim/panels/interface_connection.html:60
+#: netbox/templates/dcim/panels/interface_connection.html:120
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:8
 #: netbox/templates/dcim/virtualchassis_edit.html:63
 #: netbox/templates/wireless/panels/wirelesslink_interface.html:8
@@ -2067,7 +2068,7 @@ msgstr "Afslutningspunkt"
 #: netbox/dcim/forms/filtersets.py:1757 netbox/dcim/forms/filtersets.py:1797
 #: netbox/dcim/forms/filtersets.py:1832 netbox/dcim/forms/filtersets.py:2029
 #: netbox/dcim/tables/devices.py:397 netbox/dcim/tables/devices.py:709
-#: netbox/dcim/ui/panels.py:486 netbox/dcim/ui/panels.py:624
+#: netbox/dcim/ui/panels.py:488 netbox/dcim/ui/panels.py:626
 #: netbox/ipam/tables/vlans.py:178
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:20
 msgid "Connection"
@@ -2077,8 +2078,8 @@ msgstr "Forbindelse"
 #: netbox/dcim/forms/bulk_import.py:921 netbox/dcim/forms/bulk_import.py:947
 #: netbox/dcim/forms/filtersets.py:1726 netbox/dcim/forms/filtersets.py:1766
 #: netbox/dcim/forms/filtersets.py:2060 netbox/dcim/tables/devices.py:678
-#: netbox/dcim/ui/panels.py:244 netbox/dcim/ui/panels.py:254
-#: netbox/dcim/ui/panels.py:581
+#: netbox/dcim/ui/panels.py:246 netbox/dcim/ui/panels.py:256
+#: netbox/dcim/ui/panels.py:583
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:68
 msgid "Speed"
 msgstr "Hastighed"
@@ -2495,7 +2496,7 @@ msgstr "Brugernavn"
 #: netbox/dcim/tables/devices.py:928 netbox/dcim/tables/devices.py:983
 #: netbox/dcim/tables/devices.py:1006 netbox/dcim/tables/devices.py:1060
 #: netbox/dcim/tables/devicetypes.py:243 netbox/dcim/tables/devicetypes.py:305
-#: netbox/dcim/tables/devicetypes.py:323 netbox/dcim/ui/panels.py:584
+#: netbox/dcim/tables/devicetypes.py:323 netbox/dcim/ui/panels.py:586
 #: netbox/extras/forms/bulk_edit.py:139 netbox/extras/forms/bulk_edit.py:207
 #: netbox/extras/forms/bulk_edit.py:235 netbox/extras/forms/bulk_edit.py:300
 #: netbox/extras/forms/filtersets.py:176 netbox/extras/forms/filtersets.py:272
@@ -2535,9 +2536,9 @@ msgstr "Ignorer regler"
 
 #: netbox/core/forms/filtersets.py:34 netbox/core/forms/model_forms.py:101
 #: netbox/core/ui/panels.py:7 netbox/extras/forms/model_forms.py:390
-#: netbox/extras/forms/model_forms.py:727
-#: netbox/extras/forms/model_forms.py:816
-#: netbox/extras/forms/model_forms.py:869 netbox/extras/tables/tables.py:243
+#: netbox/extras/forms/model_forms.py:730
+#: netbox/extras/forms/model_forms.py:819
+#: netbox/extras/forms/model_forms.py:872 netbox/extras/tables/tables.py:243
 #: netbox/extras/tables/tables.py:631 netbox/extras/tables/tables.py:661
 #: netbox/extras/tables/tables.py:703
 #: netbox/templates/core/inc/datafile_panel.html:7
@@ -2616,10 +2617,10 @@ msgstr "Færdiggjort før"
 #: netbox/core/forms/filtersets.py:143 netbox/core/forms/filtersets.py:182
 #: netbox/core/ui/panels.py:74 netbox/dcim/forms/bulk_edit.py:514
 #: netbox/dcim/forms/filtersets.py:559 netbox/dcim/forms/model_forms.py:473
-#: netbox/dcim/ui/panels.py:103 netbox/extras/forms/filtersets.py:625
+#: netbox/dcim/ui/panels.py:105 netbox/extras/forms/filtersets.py:625
 #: netbox/extras/forms/filtersets.py:645 netbox/extras/tables/tables.py:416
 #: netbox/extras/tables/tables.py:457 netbox/extras/ui/panels.py:256
-#: netbox/extras/ui/panels.py:278 netbox/templates/inc/user_menu.html:31
+#: netbox/extras/ui/panels.py:278 netbox/templates/inc/user_menu.html:33
 #: netbox/templates/users/token_edit.html:15 netbox/users/filtersets.py:135
 #: netbox/users/filtersets.py:217 netbox/users/forms/filtersets.py:81
 #: netbox/users/forms/filtersets.py:126 netbox/users/forms/model_forms.py:174
@@ -2647,7 +2648,7 @@ msgid "Before"
 msgstr "Før"
 
 #: netbox/core/forms/filtersets.py:175 netbox/core/tables/change_logging.py:30
-#: netbox/core/ui/panels.py:77 netbox/extras/forms/model_forms.py:630
+#: netbox/core/ui/panels.py:77 netbox/extras/forms/model_forms.py:633
 #: netbox/extras/ui/panels.py:390
 msgid "Action"
 msgstr "Handling"
@@ -2716,6 +2717,7 @@ msgstr "Bannere"
 
 #: netbox/core/forms/model_forms.py:157
 #: netbox/templates/core/inc/config_data.html:80
+#: netbox/templates/rest_framework/api.html:106
 msgid "Pagination"
 msgstr "Paginering"
 
@@ -2803,7 +2805,7 @@ msgid "Change logging is not supported for this object type ({type})."
 msgstr "Ændringslogføring understøttes ikke for denne objekttype ({type})."
 
 #: netbox/core/models/config.py:22 netbox/core/models/data.py:306
-#: netbox/core/models/files.py:30 netbox/core/models/jobs.py:60
+#: netbox/core/models/files.py:30 netbox/core/models/jobs.py:61
 #: netbox/extras/models/models.py:1037
 #: netbox/extras/models/notifications.py:40
 #: netbox/extras/models/notifications.py:197
@@ -2954,7 +2956,7 @@ msgstr "sti"
 msgid "File path relative to the data source's root"
 msgstr "Filsti i forhold til datakildens rod"
 
-#: netbox/core/models/data.py:327 netbox/ipam/models/ip.py:663
+#: netbox/core/models/data.py:327 netbox/ipam/models/ip.py:691
 #: netbox/virtualization/models/virtualmachines.py:570
 msgid "size"
 msgstr "størrelse"
@@ -3012,77 +3014,77 @@ msgstr "administrerede filer"
 msgid "A {model} with this file path already exists ({path})."
 msgstr "EN {model} med denne filsti findes allerede ({path})."
 
-#: netbox/core/models/jobs.py:64
+#: netbox/core/models/jobs.py:65
 msgid "scheduled"
 msgstr "planlagt"
 
-#: netbox/core/models/jobs.py:69
+#: netbox/core/models/jobs.py:70
 msgid "interval"
 msgstr "interval"
 
-#: netbox/core/models/jobs.py:75
+#: netbox/core/models/jobs.py:76
 msgid "Recurrence interval (in minutes)"
 msgstr "Gentagelsesinterval (i minutter)"
 
-#: netbox/core/models/jobs.py:78
+#: netbox/core/models/jobs.py:79
 msgid "started"
 msgstr "startede"
 
-#: netbox/core/models/jobs.py:83
+#: netbox/core/models/jobs.py:84
 msgid "completed"
 msgstr "afsluttet"
 
-#: netbox/core/models/jobs.py:88
+#: netbox/core/models/jobs.py:89
 msgid "execution time"
 msgstr "udførelsestid"
 
-#: netbox/core/models/jobs.py:107 netbox/extras/models/models.py:128
+#: netbox/core/models/jobs.py:108 netbox/extras/models/models.py:128
 msgid "data"
 msgstr "data"
 
-#: netbox/core/models/jobs.py:113
+#: netbox/core/models/jobs.py:114
 msgid "error"
 msgstr "fejl"
 
-#: netbox/core/models/jobs.py:118
+#: netbox/core/models/jobs.py:119
 msgid "job ID"
 msgstr "job-ID"
 
-#: netbox/core/models/jobs.py:122
+#: netbox/core/models/jobs.py:123
 msgid "queue name"
 msgstr "kønavn"
 
-#: netbox/core/models/jobs.py:125
+#: netbox/core/models/jobs.py:126
 msgid "Name of the queue in which this job was enqueued"
 msgstr "Navn på den kø, hvor jobbet blev sat i kø"
 
-#: netbox/core/models/jobs.py:128 netbox/extras/models/notifications.py:87
+#: netbox/core/models/jobs.py:129 netbox/extras/models/notifications.py:87
 msgid "notifications"
 msgstr "notifikationer"
 
-#: netbox/core/models/jobs.py:134
+#: netbox/core/models/jobs.py:135
 msgid "log entries"
 msgstr "logposter"
 
-#: netbox/core/models/jobs.py:151 netbox/core/tests/test_models.py:687
+#: netbox/core/models/jobs.py:152 netbox/core/tests/test_models.py:704
 msgid "job"
 msgstr "job"
 
-#: netbox/core/models/jobs.py:152
+#: netbox/core/models/jobs.py:153
 msgid "jobs"
 msgstr "stillinger"
 
-#: netbox/core/models/jobs.py:182
+#: netbox/core/models/jobs.py:183
 #, python-brace-format
 msgid "Jobs cannot be assigned to this object type ({type})."
 msgstr "Job kan ikke tildeles denne objekttype ({type})."
 
-#: netbox/core/models/jobs.py:262
+#: netbox/core/models/jobs.py:277
 #, python-brace-format
 msgid "Invalid status for job termination. Choices are: {choices}"
 msgstr "Ugyldig status for opsigelse af job. Valgmulighederne er: {choices}"
 
-#: netbox/core/models/jobs.py:341
+#: netbox/core/models/jobs.py:356
 msgid ""
 "enqueue() cannot be called with values for both schedule_at and immediate."
 msgstr ""
@@ -3100,19 +3102,19 @@ msgstr "objekttyper"
 msgid "Sync Data"
 msgstr "Synkroniser data"
 
-#: netbox/core/signals.py:205 netbox/netbox/models/deletion.py:31
+#: netbox/core/signals.py:206 netbox/netbox/models/deletion.py:38
 #, python-brace-format
 msgid "Deletion is prevented by a protection rule: {message}"
 msgstr "Sletning forhindres af en beskyttelsesregel: {message}"
 
-#: netbox/core/signals.py:390
+#: netbox/core/signals.py:394
 #, python-brace-format
 msgid "Automatic synchronization failed for {count} object:"
 msgid_plural "Automatic synchronization failed for {count} objects:"
 msgstr[0] "Automatisk synkronisering mislykkedes for {count} genstand:"
 msgstr[1] "Automatisk synkronisering mislykkedes for {count} objekter:"
 
-#: netbox/core/signals.py:396
+#: netbox/core/signals.py:400
 #, python-brace-format
 msgid "{count} additional failure is not shown."
 msgid_plural "{count} additional failures are not shown."
@@ -3176,7 +3178,7 @@ msgstr "Sidst opdateret"
 #: netbox/extras/tables/tables.py:604 netbox/extras/tables/tables.py:856
 #: netbox/netbox/tables/tables.py:313
 #: netbox/templates/dcim/virtualchassis_edit.html:64
-#: netbox/utilities/forms/forms.py:119
+#: netbox/utilities/forms/forms.py:120
 #: netbox/wireless/tables/wirelesslink.py:16
 msgid "ID"
 msgstr "ID"
@@ -3350,7 +3352,7 @@ msgstr "Job"
 #: netbox/extras/forms/filtersets.py:369
 #: netbox/extras/forms/model_forms.py:448
 #: netbox/extras/forms/model_forms.py:527
-#: netbox/extras/forms/model_forms.py:564 netbox/extras/ui/panels.py:276
+#: netbox/extras/forms/model_forms.py:567 netbox/extras/ui/panels.py:276
 #: netbox/tenancy/forms/filtersets.py:121
 #: netbox/utilities/templates/widgets/generic_object.html:6
 msgid "Object type"
@@ -3383,7 +3385,7 @@ msgstr "Jobnummer i kø{id} at synkronisere {datasource}"
 #: netbox/core/views.py:262 netbox/extras/forms/filtersets.py:199
 #: netbox/extras/forms/filtersets.py:423 netbox/extras/forms/filtersets.py:446
 #: netbox/extras/forms/filtersets.py:542
-#: netbox/extras/forms/model_forms.py:810 netbox/extras/ui/panels.py:396
+#: netbox/extras/forms/model_forms.py:813 netbox/extras/ui/panels.py:396
 msgid "Data"
 msgstr "Data"
 
@@ -3510,7 +3512,7 @@ msgstr ""
 msgid "You do not have permission to create MAC addresses."
 msgstr "Du har ikke tilladelse til at oprette MAC-adresser."
 
-#: netbox/dcim/api/serializers_/racks.py:145 netbox/dcim/ui/panels.py:73
+#: netbox/dcim/api/serializers_/racks.py:145 netbox/dcim/ui/panels.py:75
 msgid "Facility ID"
 msgstr "Anlægs-id"
 
@@ -3709,13 +3711,13 @@ msgstr "Ikke længere gyldig eller i brug"
 #: netbox/dcim/forms/model_forms.py:109 netbox/dcim/forms/model_forms.py:127
 #: netbox/dcim/forms/model_forms.py:240 netbox/dcim/forms/model_forms.py:716
 #: netbox/dcim/forms/model_forms.py:737 netbox/dcim/forms/model_forms.py:1548
-#: netbox/dcim/forms/model_forms.py:1691 netbox/dcim/forms/model_forms.py:2307
+#: netbox/dcim/forms/model_forms.py:1691 netbox/dcim/forms/model_forms.py:2312
 #: netbox/dcim/forms/object_import.py:127
 #: netbox/dcim/forms/object_import.py:309 netbox/dcim/tables/devices.py:738
 #: netbox/dcim/tables/devices.py:773 netbox/dcim/tables/devices.py:1010
 #: netbox/dcim/tables/devices.py:1104 netbox/dcim/tables/devices.py:1312
-#: netbox/dcim/ui/panels.py:600 netbox/ipam/forms/bulk_import.py:638
-#: netbox/ipam/forms/model_forms.py:837 netbox/ipam/tables/fhrp.py:56
+#: netbox/dcim/ui/panels.py:602 netbox/ipam/forms/bulk_import.py:638
+#: netbox/ipam/forms/model_forms.py:838 netbox/ipam/tables/fhrp.py:56
 #: netbox/ipam/tables/ip.py:334 netbox/ipam/tables/services.py:45
 #: netbox/ipam/ui/panels.py:245 netbox/netbox/tables/tables.py:441
 #: netbox/netbox/ui/panels.py:230 netbox/tenancy/forms/bulk_edit.py:33
@@ -3860,7 +3862,7 @@ msgstr "Virtuel"
 #: netbox/dcim/choices.py:907 netbox/dcim/choices.py:1421
 #: netbox/dcim/forms/bulk_edit.py:2040 netbox/dcim/forms/filtersets.py:2022
 #: netbox/dcim/forms/filtersets.py:2156 netbox/dcim/forms/model_forms.py:1576
-#: netbox/dcim/forms/model_forms.py:2171 netbox/dcim/ui/panels.py:650
+#: netbox/dcim/forms/model_forms.py:2176 netbox/dcim/ui/panels.py:667
 #: netbox/netbox/navigation/menu.py:160 netbox/netbox/navigation/menu.py:164
 msgid "Wireless"
 msgstr "Trådløs"
@@ -3871,7 +3873,7 @@ msgstr "Virtuelle grænseflader"
 
 #: netbox/dcim/choices.py:1205 netbox/dcim/forms/bulk_edit.py:1893
 #: netbox/dcim/forms/bulk_import.py:1188 netbox/dcim/forms/model_forms.py:1557
-#: netbox/dcim/tables/devices.py:777 netbox/dcim/ui/panels.py:602
+#: netbox/dcim/tables/devices.py:777 netbox/dcim/ui/panels.py:604
 #: netbox/virtualization/forms/bulk_edit.py:231
 #: netbox/virtualization/forms/bulk_import.py:198
 #: netbox/virtualization/tables/virtualmachines.py:181
@@ -3884,6 +3886,7 @@ msgid "Link Aggregation Group (LAG)"
 msgstr "Link Aggregation Group (LAG)"
 
 #: netbox/dcim/choices.py:1207
+#: netbox/templates/dcim/panels/interface_connection.html:56
 #: netbox/templates/dcim/panels/interface_wireless.html:24
 #: netbox/templates/wireless/panels/wirelesslink_interface.html:24
 msgid "Channel"
@@ -3951,7 +3954,7 @@ msgstr "Cellulær"
 
 #: netbox/dcim/choices.py:1511 netbox/dcim/forms/filtersets.py:466
 #: netbox/dcim/forms/filtersets.py:1041 netbox/dcim/forms/filtersets.py:1253
-#: netbox/dcim/forms/filtersets.py:2393 netbox/dcim/ui/panels.py:369
+#: netbox/dcim/forms/filtersets.py:2393 netbox/dcim/ui/panels.py:371
 #: netbox/templates/dcim/virtualchassis_edit.html:66
 msgid "Serial"
 msgstr "Seriel"
@@ -4695,9 +4698,9 @@ msgstr "Er fuld dybde"
 
 #: netbox/dcim/filtersets.py:1543 netbox/dcim/forms/common.py:29
 #: netbox/dcim/forms/filtersets.py:1050 netbox/dcim/forms/filtersets.py:2087
-#: netbox/dcim/forms/filtersets.py:2462 netbox/dcim/forms/model_forms.py:2517
-#: netbox/dcim/models/devices.py:1560 netbox/dcim/models/devices.py:1584
-#: netbox/dcim/ui/panels.py:475 netbox/dcim/ui/panels.py:612
+#: netbox/dcim/forms/filtersets.py:2462 netbox/dcim/forms/model_forms.py:2523
+#: netbox/dcim/models/devices.py:1563 netbox/dcim/models/devices.py:1587
+#: netbox/dcim/ui/panels.py:477 netbox/dcim/ui/panels.py:614
 #: netbox/virtualization/filtersets.py:287
 #: netbox/virtualization/filtersets.py:375
 #: netbox/virtualization/forms/filtersets.py:247
@@ -4845,7 +4848,7 @@ msgstr "Er tildelt"
 msgid "Is primary"
 msgstr "Er primær"
 
-#: netbox/dcim/filtersets.py:2356 netbox/dcim/forms/model_forms.py:2040
+#: netbox/dcim/filtersets.py:2356 netbox/dcim/forms/model_forms.py:2045
 #: netbox/virtualization/forms/model_forms.py:421
 #: netbox/virtualization/ui/panels.py:99
 msgid "802.1Q Mode"
@@ -4862,9 +4865,9 @@ msgstr "Tildelt VID"
 
 #: netbox/dcim/filtersets.py:2372 netbox/dcim/forms/bulk_edit.py:2006
 #: netbox/dcim/forms/bulk_import.py:1273 netbox/dcim/forms/filtersets.py:2140
-#: netbox/dcim/forms/model_forms.py:2142
+#: netbox/dcim/forms/model_forms.py:2147
 #: netbox/dcim/models/device_components.py:1183
-#: netbox/dcim/tables/devices.py:694 netbox/dcim/ui/panels.py:615
+#: netbox/dcim/tables/devices.py:694 netbox/dcim/ui/panels.py:617
 #: netbox/ipam/filtersets.py:374 netbox/ipam/filtersets.py:387
 #: netbox/ipam/filtersets.py:532 netbox/ipam/filtersets.py:640
 #: netbox/ipam/filtersets.py:653 netbox/ipam/forms/bulk_edit.py:194
@@ -4874,9 +4877,9 @@ msgstr "Tildelt VID"
 #: netbox/ipam/forms/filtersets.py:199 netbox/ipam/forms/filtersets.py:353
 #: netbox/ipam/forms/model_forms.py:70 netbox/ipam/forms/model_forms.py:217
 #: netbox/ipam/forms/model_forms.py:295 netbox/ipam/forms/model_forms.py:360
-#: netbox/ipam/forms/model_forms.py:535 netbox/ipam/forms/model_forms.py:555
-#: netbox/ipam/forms/model_forms.py:578 netbox/ipam/models/ip.py:234
-#: netbox/ipam/models/ip.py:672 netbox/ipam/models/ip.py:963
+#: netbox/ipam/forms/model_forms.py:536 netbox/ipam/forms/model_forms.py:556
+#: netbox/ipam/forms/model_forms.py:579 netbox/ipam/models/ip.py:262
+#: netbox/ipam/models/ip.py:700 netbox/ipam/models/ip.py:991
 #: netbox/ipam/models/vrfs.py:64 netbox/ipam/tables/ip.py:192
 #: netbox/ipam/tables/ip.py:263 netbox/ipam/tables/ip.py:316
 #: netbox/ipam/tables/ip.py:418 netbox/ipam/ui/panels.py:103
@@ -4903,7 +4906,7 @@ msgid "L2VPN (ID)"
 msgstr "L2VPN (ID)"
 
 #: netbox/dcim/filtersets.py:2390 netbox/dcim/forms/filtersets.py:2145
-#: netbox/dcim/tables/devices.py:634 netbox/dcim/ui/panels.py:594
+#: netbox/dcim/tables/devices.py:634 netbox/dcim/ui/panels.py:596
 #: netbox/ipam/filtersets.py:1123 netbox/ipam/forms/filtersets.py:639
 #: netbox/ipam/tables/vlans.py:120 netbox/ipam/ui/panels.py:207
 #: netbox/virtualization/forms/filtersets.py:311
@@ -4919,9 +4922,9 @@ msgid "VLAN Translation Policy (ID)"
 msgstr "VLAN-oversættelsespolitik (ID)"
 
 #: netbox/dcim/filtersets.py:2403 netbox/dcim/forms/filtersets.py:2111
-#: netbox/dcim/forms/model_forms.py:2152
+#: netbox/dcim/forms/model_forms.py:2157
 #: netbox/dcim/models/device_components.py:864
-#: netbox/ipam/forms/filtersets.py:552 netbox/ipam/forms/model_forms.py:783
+#: netbox/ipam/forms/filtersets.py:552 netbox/ipam/forms/model_forms.py:784
 #: netbox/virtualization/forms/bulk_edit.py:285
 #: netbox/virtualization/forms/filtersets.py:321
 #: netbox/virtualization/forms/model_forms.py:491
@@ -4975,7 +4978,7 @@ msgid "Primary MAC address"
 msgstr "Primær MAC-adresse"
 
 #: netbox/dcim/filtersets.py:2523 netbox/dcim/filtersets.py:2535
-#: netbox/dcim/forms/filtersets.py:2039 netbox/dcim/forms/model_forms.py:2497
+#: netbox/dcim/forms/filtersets.py:2039 netbox/dcim/forms/model_forms.py:2503
 msgid "Virtual Device Context"
 msgstr "Virtuel enhedskontekst"
 
@@ -5040,9 +5043,9 @@ msgid "Cooling source (ID)"
 msgstr "Kølekilde (ID)"
 
 #: netbox/dcim/forms/bulk_create.py:44 netbox/extras/forms/filtersets.py:534
-#: netbox/extras/forms/model_forms.py:720
-#: netbox/extras/forms/model_forms.py:805
-#: netbox/extras/forms/model_forms.py:857 netbox/extras/ui/panels.py:104
+#: netbox/extras/forms/model_forms.py:723
+#: netbox/extras/forms/model_forms.py:808
+#: netbox/extras/forms/model_forms.py:860 netbox/extras/ui/panels.py:104
 #: netbox/netbox/forms/bulk_import.py:28 netbox/netbox/forms/mixins.py:136
 #: netbox/netbox/tables/columns.py:519
 #: netbox/templates/circuits/inc/circuit_termination.html:29
@@ -5058,7 +5061,7 @@ msgstr "Mærker"
 #: netbox/dcim/forms/model_forms.py:807 netbox/dcim/forms/model_forms.py:874
 #: netbox/dcim/forms/object_create.py:185
 #: netbox/dcim/forms/object_create.py:303 netbox/dcim/tables/devices.py:175
-#: netbox/dcim/ui/panels.py:332
+#: netbox/dcim/ui/panels.py:334
 #: netbox/templates/dcim/panels/front_port_mappings.html:9
 #: netbox/templates/dcim/panels/rear_port_mappings.html:9
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:9
@@ -5075,8 +5078,8 @@ msgstr ""
 "der oprettes.)"
 
 #: netbox/dcim/forms/bulk_edit.py:146 netbox/dcim/forms/bulk_edit.py:210
-#: netbox/dcim/forms/filtersets.py:287 netbox/dcim/ui/panels.py:37
-#: netbox/dcim/ui/panels.py:49
+#: netbox/dcim/forms/filtersets.py:287 netbox/dcim/ui/panels.py:39
+#: netbox/dcim/ui/panels.py:51
 msgid "Facility"
 msgstr "Faciliteterne"
 
@@ -5113,17 +5116,17 @@ msgstr "Tidszone"
 #: netbox/dcim/forms/model_forms.py:301 netbox/dcim/forms/model_forms.py:491
 #: netbox/dcim/forms/model_forms.py:522 netbox/dcim/forms/model_forms.py:572
 #: netbox/dcim/forms/model_forms.py:627 netbox/dcim/forms/model_forms.py:742
-#: netbox/dcim/forms/model_forms.py:1704 netbox/dcim/forms/model_forms.py:2320
+#: netbox/dcim/forms/model_forms.py:1704 netbox/dcim/forms/model_forms.py:2325
 #: netbox/dcim/forms/object_import.py:320 netbox/dcim/tables/devices.py:107
 #: netbox/dcim/tables/devices.py:182 netbox/dcim/tables/devices.py:1087
 #: netbox/dcim/tables/devicetypes.py:87 netbox/dcim/tables/devicetypes.py:344
 #: netbox/dcim/tables/modules.py:23 netbox/dcim/tables/modules.py:75
 #: netbox/dcim/tables/modules.py:128 netbox/dcim/tables/racks.py:75
-#: netbox/dcim/tables/racks.py:155 netbox/dcim/ui/panels.py:108
-#: netbox/dcim/ui/panels.py:159 netbox/dcim/ui/panels.py:179
-#: netbox/dcim/ui/panels.py:207 netbox/dcim/ui/panels.py:220
-#: netbox/dcim/ui/panels.py:234 netbox/dcim/ui/panels.py:340
-#: netbox/dcim/ui/panels.py:367
+#: netbox/dcim/tables/racks.py:155 netbox/dcim/ui/panels.py:110
+#: netbox/dcim/ui/panels.py:161 netbox/dcim/ui/panels.py:181
+#: netbox/dcim/ui/panels.py:209 netbox/dcim/ui/panels.py:222
+#: netbox/dcim/ui/panels.py:236 netbox/dcim/ui/panels.py:342
+#: netbox/dcim/ui/panels.py:369
 #: netbox/templates/dcim/panels/module_type.html:7
 msgid "Manufacturer"
 msgstr "Producent"
@@ -5131,14 +5134,14 @@ msgstr "Producent"
 #: netbox/dcim/forms/bulk_edit.py:250 netbox/dcim/forms/bulk_edit.py:413
 #: netbox/dcim/forms/bulk_import.py:228 netbox/dcim/forms/bulk_import.py:320
 #: netbox/dcim/forms/filtersets.py:313 netbox/dcim/forms/model_forms.py:287
-#: netbox/dcim/forms/model_forms.py:338 netbox/dcim/ui/panels.py:53
+#: netbox/dcim/forms/model_forms.py:338 netbox/dcim/ui/panels.py:55
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:6
 msgid "Form factor"
 msgstr "Formfaktor"
 
 #: netbox/dcim/forms/bulk_edit.py:255 netbox/dcim/forms/bulk_edit.py:418
 #: netbox/dcim/forms/bulk_import.py:236 netbox/dcim/forms/bulk_import.py:323
-#: netbox/dcim/forms/filtersets.py:318 netbox/dcim/ui/panels.py:54
+#: netbox/dcim/forms/filtersets.py:318 netbox/dcim/ui/panels.py:56
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:10
 msgid "Width"
 msgstr "Bredde"
@@ -5149,22 +5152,22 @@ msgid "Height (U)"
 msgstr "Højde (U)"
 
 #: netbox/dcim/forms/bulk_edit.py:270 netbox/dcim/forms/bulk_edit.py:429
-#: netbox/dcim/forms/filtersets.py:332 netbox/dcim/ui/panels.py:64
+#: netbox/dcim/forms/filtersets.py:332 netbox/dcim/ui/panels.py:66
 msgid "Descending units"
 msgstr "Faldende enheder"
 
 #: netbox/dcim/forms/bulk_edit.py:273 netbox/dcim/forms/bulk_edit.py:432
-#: netbox/dcim/ui/panels.py:56
+#: netbox/dcim/ui/panels.py:58
 msgid "Outer width"
 msgstr "Udvendig bredde"
 
 #: netbox/dcim/forms/bulk_edit.py:278 netbox/dcim/forms/bulk_edit.py:437
-#: netbox/dcim/ui/panels.py:57
+#: netbox/dcim/ui/panels.py:59
 msgid "Outer height"
 msgstr "Ydre højde"
 
 #: netbox/dcim/forms/bulk_edit.py:283 netbox/dcim/forms/bulk_edit.py:442
-#: netbox/dcim/ui/panels.py:58
+#: netbox/dcim/ui/panels.py:60
 msgid "Outer depth"
 msgstr "Ydre dybde"
 
@@ -5175,7 +5178,7 @@ msgid "Outer unit"
 msgstr "Ydre enhed"
 
 #: netbox/dcim/forms/bulk_edit.py:293 netbox/dcim/forms/bulk_edit.py:452
-#: netbox/dcim/ui/panels.py:59
+#: netbox/dcim/ui/panels.py:61
 msgid "Mounting depth"
 msgstr "Monteringsdybde"
 
@@ -5191,9 +5194,9 @@ msgstr "Monteringsdybde"
 #: netbox/dcim/forms/model_forms.py:315 netbox/dcim/forms/model_forms.py:447
 #: netbox/dcim/tables/devicetypes.py:110 netbox/dcim/tables/modules.py:90
 #: netbox/dcim/tables/racks.py:95 netbox/dcim/tables/racks.py:196
-#: netbox/dcim/ui/panels.py:89 netbox/dcim/ui/panels.py:187
-#: netbox/dcim/ui/panels.py:226 netbox/dcim/views.py:1007
-#: netbox/dcim/views.py:1143 netbox/extras/forms/bulk_edit.py:57
+#: netbox/dcim/ui/panels.py:91 netbox/dcim/ui/panels.py:189
+#: netbox/dcim/ui/panels.py:228 netbox/dcim/views.py:1020
+#: netbox/dcim/views.py:1156 netbox/extras/forms/bulk_edit.py:57
 #: netbox/extras/forms/bulk_edit.py:149 netbox/extras/forms/bulk_edit.py:203
 #: netbox/extras/forms/bulk_edit.py:231 netbox/extras/forms/bulk_edit.py:338
 #: netbox/extras/forms/bulk_edit.py:364 netbox/extras/forms/filtersets.py:82
@@ -5224,17 +5227,17 @@ msgstr "Vægtenhed"
 #: netbox/dcim/forms/bulk_edit.py:314 netbox/dcim/forms/bulk_edit.py:462
 #: netbox/dcim/forms/bulk_import.py:253 netbox/dcim/forms/bulk_import.py:256
 #: netbox/dcim/forms/bulk_import.py:345 netbox/dcim/forms/bulk_import.py:348
-#: netbox/dcim/forms/filtersets.py:353 netbox/dcim/ui/panels.py:82
-#: netbox/dcim/ui/panels.py:111
+#: netbox/dcim/forms/filtersets.py:353 netbox/dcim/ui/panels.py:84
+#: netbox/dcim/ui/panels.py:113
 msgid "Cooling capability"
 msgstr "Køleevne"
 
 #: netbox/dcim/forms/bulk_edit.py:319 netbox/dcim/forms/bulk_edit.py:467
 #: netbox/dcim/forms/bulk_edit.py:1146 netbox/dcim/forms/bulk_edit.py:1179
 #: netbox/dcim/forms/filtersets.py:358 netbox/dcim/forms/filtersets.py:1584
-#: netbox/dcim/forms/filtersets.py:1644 netbox/dcim/ui/panels.py:83
-#: netbox/dcim/ui/panels.py:112 netbox/dcim/ui/panels.py:437
-#: netbox/dcim/ui/panels.py:452
+#: netbox/dcim/forms/filtersets.py:1644 netbox/dcim/ui/panels.py:85
+#: netbox/dcim/ui/panels.py:114 netbox/dcim/ui/panels.py:439
+#: netbox/dcim/ui/panels.py:454
 msgid "Cooling capacity"
 msgstr "Kølekapacitet"
 
@@ -5249,8 +5252,8 @@ msgid "Outer Dimensions"
 msgstr "Udvendige mål"
 
 #: netbox/dcim/forms/bulk_edit.py:331 netbox/dcim/forms/model_forms.py:316
-#: netbox/dcim/forms/model_forms.py:451 netbox/dcim/ui/panels.py:167
-#: netbox/dcim/views.py:1001 netbox/dcim/views.py:1141
+#: netbox/dcim/forms/model_forms.py:451 netbox/dcim/ui/panels.py:169
+#: netbox/dcim/views.py:1014 netbox/dcim/views.py:1154
 #: netbox/extras/tables/tables.py:291
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:3
 #: netbox/templates/extras/panels/imageattachment_file.html:14
@@ -5259,7 +5262,7 @@ msgstr "Dimensioner"
 
 #: netbox/dcim/forms/bulk_edit.py:333 netbox/dcim/forms/filtersets.py:369
 #: netbox/dcim/forms/filtersets.py:396 netbox/dcim/forms/model_forms.py:318
-#: netbox/dcim/views.py:1006 netbox/dcim/views.py:1142
+#: netbox/dcim/views.py:1019 netbox/dcim/views.py:1155
 #: netbox/templates/dcim/inc/panels/racktype_numbering.html:3
 msgid "Numbering"
 msgstr "Nummerering"
@@ -5276,7 +5279,7 @@ msgid "Cooling"
 msgstr "Køling"
 
 #: netbox/dcim/forms/bulk_edit.py:398 netbox/dcim/forms/bulk_import.py:310
-#: netbox/dcim/forms/filtersets.py:458 netbox/dcim/ui/panels.py:76
+#: netbox/dcim/forms/filtersets.py:458 netbox/dcim/ui/panels.py:78
 msgid "Rack type"
 msgstr "Racktype"
 
@@ -5287,9 +5290,9 @@ msgstr "Serienummer"
 
 #: netbox/dcim/forms/bulk_edit.py:408 netbox/dcim/forms/filtersets.py:470
 #: netbox/dcim/forms/filtersets.py:1045 netbox/dcim/forms/filtersets.py:1257
-#: netbox/dcim/forms/filtersets.py:2397 netbox/dcim/ui/panels.py:80
-#: netbox/dcim/ui/panels.py:128 netbox/dcim/ui/panels.py:203
-#: netbox/dcim/ui/panels.py:343 netbox/dcim/ui/panels.py:370
+#: netbox/dcim/forms/filtersets.py:2397 netbox/dcim/ui/panels.py:82
+#: netbox/dcim/ui/panels.py:130 netbox/dcim/ui/panels.py:205
+#: netbox/dcim/ui/panels.py:345 netbox/dcim/ui/panels.py:372
 msgid "Asset tag"
 msgstr "Aktivemærke"
 
@@ -5300,9 +5303,9 @@ msgstr "Aktivemærke"
 #: netbox/dcim/forms/filtersets.py:626 netbox/dcim/forms/filtersets.py:859
 #: netbox/dcim/forms/filtersets.py:1031 netbox/dcim/forms/model_forms.py:348
 #: netbox/dcim/forms/model_forms.py:512 netbox/dcim/forms/model_forms.py:611
-#: netbox/dcim/forms/model_forms.py:777 netbox/dcim/ui/panels.py:81
-#: netbox/dcim/ui/panels.py:126 netbox/dcim/ui/panels.py:190
-#: netbox/dcim/ui/panels.py:225
+#: netbox/dcim/forms/model_forms.py:777 netbox/dcim/ui/panels.py:83
+#: netbox/dcim/ui/panels.py:128 netbox/dcim/ui/panels.py:192
+#: netbox/dcim/ui/panels.py:227
 msgid "Airflow"
 msgstr "Luftstrøm"
 
@@ -5321,8 +5324,8 @@ msgstr "Luftstrøm"
 #: netbox/dcim/forms/model_forms.py:1208
 #: netbox/dcim/forms/object_create.py:350 netbox/dcim/tables/cooling.py:89
 #: netbox/dcim/tables/devices.py:171 netbox/dcim/tables/power.py:67
-#: netbox/dcim/tables/racks.py:250 netbox/dcim/ui/panels.py:119
-#: netbox/dcim/ui/panels.py:404 netbox/dcim/ui/panels.py:443
+#: netbox/dcim/tables/racks.py:250 netbox/dcim/ui/panels.py:121
+#: netbox/dcim/ui/panels.py:406 netbox/dcim/ui/panels.py:445
 #: netbox/ipam/forms/filtersets.py:502
 #: netbox/templates/dcim/inc/cable_termination.html:16
 #: netbox/templates/dcim/rack/base.html:4
@@ -5335,14 +5338,14 @@ msgstr "Rack"
 #: netbox/dcim/forms/filtersets.py:588 netbox/dcim/forms/filtersets.py:770
 #: netbox/dcim/forms/filtersets.py:946 netbox/dcim/forms/filtersets.py:1175
 #: netbox/dcim/forms/model_forms.py:640 netbox/dcim/forms/model_forms.py:1006
-#: netbox/dcim/forms/model_forms.py:2388
+#: netbox/dcim/forms/model_forms.py:2393
 #: netbox/templates/dcim/device_edit.html:22
 msgid "Hardware"
 msgstr "Hardware"
 
 #: netbox/dcim/forms/bulk_edit.py:546 netbox/dcim/forms/bulk_import.py:461
 #: netbox/dcim/forms/filtersets.py:609 netbox/dcim/forms/model_forms.py:527
-#: netbox/dcim/ui/panels.py:182 netbox/virtualization/forms/bulk_edit.py:85
+#: netbox/dcim/ui/panels.py:184 netbox/virtualization/forms/bulk_edit.py:85
 #: netbox/virtualization/forms/bulk_import.py:89
 #: netbox/virtualization/forms/filtersets.py:124
 #: netbox/virtualization/forms/model_forms.py:195
@@ -5353,7 +5356,7 @@ msgstr "Standardplatform"
 
 #: netbox/dcim/forms/bulk_edit.py:551 netbox/dcim/forms/bulk_edit.py:653
 #: netbox/dcim/forms/filtersets.py:612 netbox/dcim/forms/filtersets.py:800
-#: netbox/dcim/ui/panels.py:181 netbox/dcim/ui/panels.py:222
+#: netbox/dcim/ui/panels.py:183 netbox/dcim/ui/panels.py:224
 msgid "Part number"
 msgstr "Varenummer"
 
@@ -5362,7 +5365,7 @@ msgid "U height"
 msgstr "U højde"
 
 #: netbox/dcim/forms/bulk_edit.py:567 netbox/dcim/tables/devicetypes.py:106
-#: netbox/dcim/ui/panels.py:185
+#: netbox/dcim/ui/panels.py:187
 msgid "Exclude from utilization"
 msgstr "Ekskluder fra udnyttelse"
 
@@ -5371,13 +5374,13 @@ msgstr "Ekskluder fra udnyttelse"
 #: netbox/dcim/forms/bulk_import.py:540 netbox/dcim/forms/bulk_import.py:786
 #: netbox/dcim/forms/bulk_import.py:789 netbox/dcim/forms/filtersets.py:631
 #: netbox/dcim/forms/filtersets.py:864 netbox/dcim/forms/filtersets.py:1036
-#: netbox/dcim/ui/panels.py:125 netbox/dcim/ui/panels.py:189
-#: netbox/dcim/ui/panels.py:224
+#: netbox/dcim/ui/panels.py:127 netbox/dcim/ui/panels.py:191
+#: netbox/dcim/ui/panels.py:226
 msgid "Cooling method"
 msgstr "Kølemetode"
 
 #: netbox/dcim/forms/bulk_edit.py:591 netbox/dcim/forms/bulk_edit.py:678
-#: netbox/dcim/ui/panels.py:191 netbox/dcim/ui/panels.py:227
+#: netbox/dcim/ui/panels.py:193 netbox/dcim/ui/panels.py:229
 msgid "End of life"
 msgstr "Slutningen af livet"
 
@@ -5388,7 +5391,7 @@ msgstr "Slutningen af livet"
 #: netbox/dcim/forms/model_forms.py:1595 netbox/dcim/forms/model_forms.py:1639
 #: netbox/dcim/forms/model_forms.py:1663
 #: netbox/dcim/forms/object_create.py:149 netbox/dcim/tables/devicetypes.py:84
-#: netbox/dcim/ui/panels.py:157
+#: netbox/dcim/ui/panels.py:159
 msgid "Device Type"
 msgstr "Enhedstype"
 
@@ -5404,7 +5407,7 @@ msgid "Module Bay Type"
 msgstr "Modulpladstype"
 
 #: netbox/dcim/forms/bulk_edit.py:630 netbox/dcim/forms/model_forms.py:593
-#: netbox/dcim/views.py:1830 netbox/extras/forms/model_forms.py:715
+#: netbox/dcim/views.py:1843 netbox/extras/forms/model_forms.py:718
 msgid "Schema"
 msgstr "Skema"
 
@@ -5414,12 +5417,12 @@ msgstr "Skema"
 #: netbox/dcim/forms/filtersets.py:1236 netbox/dcim/forms/filtersets.py:1368
 #: netbox/dcim/forms/model_forms.py:599 netbox/dcim/forms/model_forms.py:622
 #: netbox/dcim/forms/model_forms.py:1056 netbox/dcim/tables/modules.py:71
-#: netbox/dcim/tables/modules.py:133 netbox/dcim/ui/panels.py:219
-#: netbox/dcim/ui/panels.py:381 netbox/extras/forms/filtersets.py:456
-#: netbox/extras/forms/model_forms.py:740 netbox/extras/tables/tables.py:658
+#: netbox/dcim/tables/modules.py:133 netbox/dcim/ui/panels.py:221
+#: netbox/dcim/ui/panels.py:383 netbox/extras/forms/filtersets.py:456
+#: netbox/extras/forms/model_forms.py:743 netbox/extras/tables/tables.py:658
 #: netbox/extras/ui/panels.py:454 netbox/templates/account/base.html:7
 #: netbox/templates/dcim/panels/module_type.html:15
-#: netbox/templates/inc/user_menu.html:38 netbox/vpn/forms/bulk_edit.py:213
+#: netbox/templates/inc/user_menu.html:40 netbox/vpn/forms/bulk_edit.py:213
 #: netbox/vpn/forms/filtersets.py:203 netbox/vpn/forms/model_forms.py:433
 msgid "Profile"
 msgstr "Profil"
@@ -5441,7 +5444,7 @@ msgstr "Fjern bugtyper"
 #: netbox/dcim/forms/model_forms.py:1570 netbox/dcim/forms/model_forms.py:1596
 #: netbox/dcim/forms/model_forms.py:1640 netbox/dcim/forms/model_forms.py:1664
 #: netbox/dcim/forms/object_create.py:150 netbox/dcim/tables/modules.py:84
-#: netbox/dcim/tables/modules.py:138 netbox/dcim/views.py:3371
+#: netbox/dcim/tables/modules.py:138 netbox/dcim/views.py:3384
 msgid "Module Type"
 msgstr "Modultype"
 
@@ -5456,7 +5459,7 @@ msgid "Bay Types"
 msgstr "Bugttyper"
 
 #: netbox/dcim/forms/bulk_edit.py:723 netbox/dcim/models/devices.py:450
-#: netbox/dcim/tables/devices.py:82 netbox/dcim/ui/panels.py:174
+#: netbox/dcim/tables/devices.py:82 netbox/dcim/ui/panels.py:176
 msgid "VM role"
 msgstr "VM-rolle"
 
@@ -5467,8 +5470,8 @@ msgstr "VM-rolle"
 #: netbox/dcim/forms/bulk_import.py:796 netbox/dcim/forms/filtersets.py:899
 #: netbox/dcim/forms/filtersets.py:930 netbox/dcim/forms/filtersets.py:1055
 #: netbox/dcim/forms/model_forms.py:711 netbox/dcim/forms/model_forms.py:748
-#: netbox/dcim/forms/model_forms.py:883 netbox/dcim/ui/panels.py:129
-#: netbox/dcim/ui/panels.py:175 netbox/dcim/ui/panels.py:235
+#: netbox/dcim/forms/model_forms.py:883 netbox/dcim/ui/panels.py:131
+#: netbox/dcim/ui/panels.py:177 netbox/dcim/ui/panels.py:237
 #: netbox/virtualization/forms/bulk_import.py:171
 #: netbox/virtualization/forms/bulk_import.py:172
 #: netbox/virtualization/forms/filtersets.py:263
@@ -5481,8 +5484,8 @@ msgstr "Konfigurationsskabelon"
 #: netbox/dcim/forms/bulk_edit.py:1417 netbox/dcim/forms/bulk_import.py:692
 #: netbox/dcim/forms/filtersets.py:147 netbox/dcim/forms/filtersets.py:1667
 #: netbox/dcim/forms/model_forms.py:828 netbox/dcim/forms/model_forms.py:1326
-#: netbox/dcim/forms/model_forms.py:1343 netbox/dcim/ui/panels.py:198
-#: netbox/dcim/ui/panels.py:356 netbox/extras/filtersets.py:773
+#: netbox/dcim/forms/model_forms.py:1343 netbox/dcim/ui/panels.py:200
+#: netbox/dcim/ui/panels.py:358 netbox/extras/filtersets.py:773
 msgid "Device type"
 msgstr "Enhedstype"
 
@@ -5494,7 +5497,7 @@ msgstr "Enhedsrolle"
 #: netbox/dcim/forms/bulk_edit.py:803 netbox/dcim/forms/bulk_import.py:698
 #: netbox/dcim/forms/filtersets.py:913 netbox/dcim/forms/filtersets.py:1023
 #: netbox/dcim/forms/model_forms.py:759 netbox/dcim/forms/model_forms.py:841
-#: netbox/dcim/tables/devices.py:197 netbox/dcim/ui/panels.py:137
+#: netbox/dcim/tables/devices.py:197 netbox/dcim/ui/panels.py:139
 #: netbox/extras/filtersets.py:789
 #: netbox/virtualization/forms/bulk_edit.py:172
 #: netbox/virtualization/forms/bulk_import.py:161
@@ -5508,7 +5511,7 @@ msgstr "Platformen"
 #: netbox/dcim/forms/bulk_edit.py:833 netbox/dcim/forms/bulk_import.py:717
 #: netbox/dcim/forms/filtersets.py:955 netbox/dcim/forms/filtersets.py:1130
 #: netbox/dcim/forms/model_forms.py:850 netbox/dcim/tables/devices.py:217
-#: netbox/dcim/ui/panels.py:153 netbox/extras/filtersets.py:822
+#: netbox/dcim/ui/panels.py:155 netbox/extras/filtersets.py:822
 #: netbox/extras/forms/filtersets.py:449 netbox/ipam/forms/filtersets.py:468
 #: netbox/ipam/forms/filtersets.py:507 netbox/virtualization/filtersets.py:205
 #: netbox/virtualization/filtersets.py:346
@@ -5537,13 +5540,13 @@ msgstr "Virtualisering"
 
 #: netbox/dcim/forms/bulk_edit.py:861 netbox/dcim/forms/bulk_import.py:861
 #: netbox/dcim/forms/model_forms.py:984 netbox/dcim/forms/model_forms.py:1351
-#: netbox/dcim/ui/panels.py:341
+#: netbox/dcim/ui/panels.py:343
 msgid "Module type"
 msgstr "Modultype"
 
 #: netbox/dcim/forms/bulk_edit.py:933 netbox/dcim/forms/bulk_import.py:1878
 #: netbox/dcim/forms/filtersets.py:1395 netbox/dcim/forms/model_forms.py:1080
-#: netbox/dcim/tables/cables.py:134 netbox/dcim/ui/panels.py:383
+#: netbox/dcim/tables/cables.py:134 netbox/dcim/ui/panels.py:385
 msgid "Bundle"
 msgstr "Bundt"
 
@@ -5554,13 +5557,13 @@ msgstr "Bundt"
 #: netbox/dcim/forms/bulk_edit.py:1541 netbox/dcim/forms/bulk_edit.py:1568
 #: netbox/dcim/forms/bulk_edit.py:1595 netbox/dcim/forms/bulk_edit.py:1637
 #: netbox/dcim/forms/bulk_edit.py:1660 netbox/dcim/forms/filtersets.py:100
-#: netbox/dcim/forms/object_create.py:59 netbox/dcim/ui/panels.py:242
-#: netbox/dcim/ui/panels.py:252 netbox/dcim/ui/panels.py:262
-#: netbox/dcim/ui/panels.py:273 netbox/dcim/ui/panels.py:286
-#: netbox/dcim/ui/panels.py:298 netbox/dcim/ui/panels.py:309
-#: netbox/dcim/ui/panels.py:320 netbox/dcim/ui/panels.py:331
-#: netbox/dcim/ui/panels.py:349 netbox/dcim/ui/panels.py:363
-#: netbox/dcim/ui/panels.py:384 netbox/dcim/ui/panels.py:578
+#: netbox/dcim/forms/object_create.py:59 netbox/dcim/ui/panels.py:244
+#: netbox/dcim/ui/panels.py:254 netbox/dcim/ui/panels.py:264
+#: netbox/dcim/ui/panels.py:275 netbox/dcim/ui/panels.py:288
+#: netbox/dcim/ui/panels.py:300 netbox/dcim/ui/panels.py:311
+#: netbox/dcim/ui/panels.py:322 netbox/dcim/ui/panels.py:333
+#: netbox/dcim/ui/panels.py:351 netbox/dcim/ui/panels.py:365
+#: netbox/dcim/ui/panels.py:386 netbox/dcim/ui/panels.py:580
 #: netbox/extras/ui/panels.py:131
 #: netbox/templates/dcim/inc/panels/inventory_items.html:19
 #: netbox/templates/dcim/panels/component_inventory_items.html:9
@@ -5570,7 +5573,7 @@ msgid "Label"
 msgstr "Mærke"
 
 #: netbox/dcim/forms/bulk_edit.py:947 netbox/dcim/forms/filtersets.py:1377
-#: netbox/dcim/ui/panels.py:387
+#: netbox/dcim/ui/panels.py:389
 msgid "Length"
 msgstr "Længde"
 
@@ -5580,45 +5583,45 @@ msgstr "Længde"
 msgid "Length unit"
 msgstr "Længdeenhed"
 
-#: netbox/dcim/forms/bulk_edit.py:970 netbox/dcim/ui/panels.py:391
+#: netbox/dcim/forms/bulk_edit.py:970 netbox/dcim/ui/panels.py:393
 msgid "Domain"
 msgstr "domæne"
 
 #: netbox/dcim/forms/bulk_edit.py:1026 netbox/dcim/forms/bulk_import.py:2247
 #: netbox/dcim/forms/filtersets.py:1483 netbox/dcim/forms/model_forms.py:1139
-#: netbox/dcim/ui/panels.py:403
+#: netbox/dcim/ui/panels.py:405
 msgid "Power panel"
 msgstr "Strømpanel"
 
 #: netbox/dcim/forms/bulk_edit.py:1048 netbox/dcim/forms/bulk_import.py:2283
 #: netbox/dcim/forms/filtersets.py:1505 netbox/dcim/forms/model_forms.py:1129
-#: netbox/dcim/ui/panels.py:424
+#: netbox/dcim/ui/panels.py:426
 msgid "Supply"
 msgstr "Forsyning"
 
 #: netbox/dcim/forms/bulk_edit.py:1054 netbox/dcim/forms/bulk_import.py:2288
 #: netbox/dcim/forms/filtersets.py:1510 netbox/dcim/forms/model_forms.py:1134
-#: netbox/dcim/ui/panels.py:427
+#: netbox/dcim/ui/panels.py:429
 msgid "Phase"
 msgstr "Fase"
 
 #: netbox/dcim/forms/bulk_edit.py:1060 netbox/dcim/forms/filtersets.py:1515
-#: netbox/dcim/ui/panels.py:425
+#: netbox/dcim/ui/panels.py:427
 msgid "Voltage"
 msgstr "Spænding"
 
 #: netbox/dcim/forms/bulk_edit.py:1064 netbox/dcim/forms/filtersets.py:1519
-#: netbox/dcim/ui/panels.py:426
+#: netbox/dcim/ui/panels.py:428
 msgid "Amperage"
 msgstr "Strømstyrke"
 
 #: netbox/dcim/forms/bulk_edit.py:1068 netbox/dcim/forms/filtersets.py:1523
-#: netbox/dcim/ui/panels.py:428
+#: netbox/dcim/ui/panels.py:430
 msgid "Max utilization"
 msgstr "Maksimal udnyttelse"
 
 #: netbox/dcim/forms/bulk_edit.py:1140 netbox/dcim/forms/bulk_import.py:2345
-#: netbox/dcim/forms/filtersets.py:1579 netbox/dcim/ui/panels.py:436
+#: netbox/dcim/forms/filtersets.py:1579 netbox/dcim/ui/panels.py:438
 msgid "Fluid type"
 msgstr "Væsketype"
 
@@ -5631,7 +5634,7 @@ msgstr "Karakteristika"
 
 #: netbox/dcim/forms/bulk_edit.py:1163 netbox/dcim/forms/bulk_import.py:2376
 #: netbox/dcim/forms/filtersets.py:1627 netbox/dcim/forms/model_forms.py:1202
-#: netbox/dcim/ui/panels.py:442
+#: netbox/dcim/ui/panels.py:444
 msgid "Cooling source"
 msgstr "Kølekilde"
 
@@ -5639,8 +5642,8 @@ msgstr "Kølekilde"
 #: netbox/dcim/forms/bulk_edit.py:1401 netbox/dcim/forms/bulk_edit.py:1827
 #: netbox/dcim/forms/filtersets.py:1648 netbox/dcim/forms/filtersets.py:1896
 #: netbox/dcim/forms/filtersets.py:1937 netbox/dcim/forms/model_forms.py:1221
-#: netbox/dcim/forms/model_forms.py:1484 netbox/dcim/forms/model_forms.py:1980
-#: netbox/dcim/ui/panels.py:289 netbox/dcim/ui/panels.py:453
+#: netbox/dcim/forms/model_forms.py:1484 netbox/dcim/forms/model_forms.py:1985
+#: netbox/dcim/ui/panels.py:291 netbox/dcim/ui/panels.py:455
 msgid "Max flow"
 msgstr "Maks. Strømning"
 
@@ -5651,7 +5654,7 @@ msgstr "Maks. Strømning"
 msgid "Max flow unit"
 msgstr "Maks. flowenhed"
 
-#: netbox/dcim/forms/bulk_edit.py:1283 netbox/dcim/ui/panels.py:265
+#: netbox/dcim/forms/bulk_edit.py:1283 netbox/dcim/ui/panels.py:267
 msgid "Maximum draw"
 msgstr "Maksimal trækning"
 
@@ -5661,7 +5664,7 @@ msgstr "Maksimal trækning"
 msgid "Maximum power draw (watts)"
 msgstr "Maksimal forbrug (watt)"
 
-#: netbox/dcim/forms/bulk_edit.py:1289 netbox/dcim/ui/panels.py:266
+#: netbox/dcim/forms/bulk_edit.py:1289 netbox/dcim/ui/panels.py:268
 msgid "Allocated draw"
 msgstr "Tildelt lodtrækning"
 
@@ -5672,15 +5675,15 @@ msgid "Allocated power draw (watts)"
 msgstr "Allokeret forbrug (watt)"
 
 #: netbox/dcim/forms/bulk_edit.py:1329 netbox/dcim/forms/bulk_import.py:994
-#: netbox/dcim/forms/model_forms.py:1450 netbox/dcim/forms/model_forms.py:1945
-#: netbox/dcim/forms/model_forms.py:2372 netbox/dcim/forms/object_import.py:58
-#: netbox/dcim/ui/panels.py:278
+#: netbox/dcim/forms/model_forms.py:1450 netbox/dcim/forms/model_forms.py:1950
+#: netbox/dcim/forms/model_forms.py:2377 netbox/dcim/forms/object_import.py:58
+#: netbox/dcim/ui/panels.py:280
 msgid "Power port"
 msgstr "Strømstik"
 
 #: netbox/dcim/forms/bulk_edit.py:1334 netbox/dcim/forms/bulk_import.py:1001
-#: netbox/dcim/forms/model_forms.py:1444 netbox/dcim/forms/model_forms.py:1939
-#: netbox/dcim/ui/panels.py:279
+#: netbox/dcim/forms/model_forms.py:1444 netbox/dcim/forms/model_forms.py:1944
+#: netbox/dcim/ui/panels.py:281
 msgid "Feed leg"
 msgstr "Foderben"
 
@@ -5690,10 +5693,10 @@ msgstr "Foderben"
 #: netbox/dcim/forms/filtersets.py:1887 netbox/dcim/forms/filtersets.py:1928
 #: netbox/dcim/forms/filtersets.py:1967 netbox/dcim/forms/filtersets.py:1996
 #: netbox/dcim/forms/model_forms.py:1483 netbox/dcim/forms/model_forms.py:1514
-#: netbox/dcim/forms/model_forms.py:1979 netbox/dcim/forms/model_forms.py:2006
+#: netbox/dcim/forms/model_forms.py:1984 netbox/dcim/forms/model_forms.py:2011
 #: netbox/dcim/tables/cooling.py:144 netbox/dcim/tables/cooling.py:189
 #: netbox/dcim/tables/cooling.py:219 netbox/dcim/tables/cooling.py:247
-#: netbox/dcim/ui/panels.py:288 netbox/dcim/ui/panels.py:300
+#: netbox/dcim/ui/panels.py:290 netbox/dcim/ui/panels.py:302
 msgid "Diameter"
 msgstr "Diameter"
 
@@ -5707,81 +5710,81 @@ msgstr "Diameterenhed"
 
 #: netbox/dcim/forms/bulk_edit.py:1444 netbox/dcim/forms/bulk_import.py:1137
 #: netbox/dcim/forms/filtersets.py:1976 netbox/dcim/forms/filtersets.py:2005
-#: netbox/dcim/forms/model_forms.py:1499 netbox/dcim/forms/model_forms.py:1995
-#: netbox/dcim/forms/object_import.py:97 netbox/dcim/ui/panels.py:301
+#: netbox/dcim/forms/model_forms.py:1499 netbox/dcim/forms/model_forms.py:2000
+#: netbox/dcim/forms/object_import.py:97 netbox/dcim/ui/panels.py:303
 msgid "Cooling intake"
 msgstr "Køleindtag"
 
 #: netbox/dcim/forms/bulk_edit.py:1492 netbox/dcim/forms/filtersets.py:2052
-#: netbox/dcim/ui/panels.py:580
+#: netbox/dcim/ui/panels.py:582
 msgid "Channels"
 msgstr "Kanaler"
 
 #: netbox/dcim/forms/bulk_edit.py:1496 netbox/dcim/forms/filtersets.py:2056
 #: netbox/dcim/forms/object_create.py:134
-#: netbox/dcim/forms/object_create.py:243 netbox/dcim/ui/panels.py:601
+#: netbox/dcim/forms/object_create.py:243 netbox/dcim/ui/panels.py:603
 msgid "Channel ID"
 msgstr "Kanal-ID"
 
 #: netbox/dcim/forms/bulk_edit.py:1507 netbox/dcim/forms/bulk_edit.py:1927
-#: netbox/dcim/forms/filtersets.py:2172 netbox/dcim/ui/panels.py:585
+#: netbox/dcim/forms/filtersets.py:2172 netbox/dcim/ui/panels.py:587
 msgid "Management only"
 msgstr "Kun ledelse"
 
 #: netbox/dcim/forms/bulk_edit.py:1517 netbox/dcim/forms/bulk_edit.py:1933
 #: netbox/dcim/forms/bulk_import.py:1224 netbox/dcim/forms/filtersets.py:2096
 #: netbox/dcim/forms/filtersets.py:2181 netbox/dcim/forms/model_forms.py:1533
-#: netbox/dcim/forms/model_forms.py:2030
+#: netbox/dcim/forms/model_forms.py:2035
 #: netbox/dcim/forms/object_import.py:139
 #: netbox/dcim/models/device_component_templates.py:636
-#: netbox/dcim/models/device_components.py:1155 netbox/dcim/ui/panels.py:587
+#: netbox/dcim/models/device_components.py:1155 netbox/dcim/ui/panels.py:589
 msgid "PoE mode"
 msgstr "PoE-tilstand"
 
 #: netbox/dcim/forms/bulk_edit.py:1523 netbox/dcim/forms/bulk_edit.py:1939
 #: netbox/dcim/forms/bulk_import.py:1230 netbox/dcim/forms/filtersets.py:2101
 #: netbox/dcim/forms/filtersets.py:2186 netbox/dcim/forms/model_forms.py:1538
-#: netbox/dcim/forms/model_forms.py:2035
+#: netbox/dcim/forms/model_forms.py:2040
 #: netbox/dcim/forms/object_import.py:144
 #: netbox/dcim/models/device_component_templates.py:643
-#: netbox/dcim/models/device_components.py:1162 netbox/dcim/ui/panels.py:588
+#: netbox/dcim/models/device_components.py:1162 netbox/dcim/ui/panels.py:590
 msgid "PoE type"
 msgstr "PoE-type"
 
 #: netbox/dcim/forms/bulk_edit.py:1529 netbox/dcim/forms/filtersets.py:2116
 #: netbox/dcim/forms/filtersets.py:2191 netbox/dcim/forms/model_forms.py:1543
-#: netbox/dcim/forms/model_forms.py:2047
+#: netbox/dcim/forms/model_forms.py:2052
 #: netbox/dcim/forms/object_import.py:149
 msgid "Wireless role"
 msgstr "Trådløs rolle"
 
-#: netbox/dcim/forms/bulk_edit.py:1679 netbox/dcim/ui/panels.py:368
+#: netbox/dcim/forms/bulk_edit.py:1679 netbox/dcim/ui/panels.py:370
 msgid "Part ID"
 msgstr "Artikel-ID"
 
 #: netbox/dcim/forms/bulk_edit.py:1700 netbox/dcim/forms/model_forms.py:1005
-#: netbox/dcim/forms/model_forms.py:1855 netbox/dcim/tables/devices.py:346
-#: netbox/dcim/ui/panels.py:240 netbox/dcim/ui/panels.py:250
-#: netbox/dcim/ui/panels.py:260 netbox/dcim/ui/panels.py:271
-#: netbox/dcim/ui/panels.py:284 netbox/dcim/ui/panels.py:296
-#: netbox/dcim/ui/panels.py:307 netbox/dcim/ui/panels.py:318
-#: netbox/dcim/ui/panels.py:329 netbox/dcim/ui/panels.py:339
-#: netbox/dcim/ui/panels.py:576
+#: netbox/dcim/forms/model_forms.py:1860 netbox/dcim/tables/devices.py:346
+#: netbox/dcim/ui/panels.py:242 netbox/dcim/ui/panels.py:252
+#: netbox/dcim/ui/panels.py:262 netbox/dcim/ui/panels.py:273
+#: netbox/dcim/ui/panels.py:286 netbox/dcim/ui/panels.py:298
+#: netbox/dcim/ui/panels.py:309 netbox/dcim/ui/panels.py:320
+#: netbox/dcim/ui/panels.py:331 netbox/dcim/ui/panels.py:341
+#: netbox/dcim/ui/panels.py:578
 msgid "Module"
 msgstr "Modul"
 
 #: netbox/dcim/forms/bulk_edit.py:1814 netbox/dcim/forms/bulk_import.py:1069
-#: netbox/dcim/forms/filtersets.py:1905 netbox/dcim/forms/model_forms.py:1970
-#: netbox/dcim/ui/panels.py:290
+#: netbox/dcim/forms/filtersets.py:1905 netbox/dcim/forms/model_forms.py:1975
+#: netbox/dcim/ui/panels.py:292
 msgid "Cooling outflow"
 msgstr "Køleudstrømning"
 
 #: netbox/dcim/forms/bulk_edit.py:1907 netbox/dcim/tables/devices.py:782
-#: netbox/dcim/ui/panels.py:603
+#: netbox/dcim/ui/panels.py:605
 msgid "LAG"
 msgstr "FORSINKELSE"
 
-#: netbox/dcim/forms/bulk_edit.py:1912 netbox/dcim/forms/model_forms.py:2059
+#: netbox/dcim/forms/bulk_edit.py:1912 netbox/dcim/forms/model_forms.py:2064
 msgid "Virtual device contexts"
 msgstr "Virtuelle enhedskontekster"
 
@@ -5799,7 +5802,7 @@ msgid "Mode"
 msgstr "Tilstand"
 
 #: netbox/dcim/forms/bulk_edit.py:1955 netbox/dcim/forms/bulk_import.py:1239
-#: netbox/dcim/forms/model_forms.py:2108 netbox/ipam/forms/bulk_import.py:188
+#: netbox/dcim/forms/model_forms.py:2113 netbox/ipam/forms/bulk_import.py:188
 #: netbox/ipam/forms/filtersets.py:608 netbox/ipam/models/vlans.py:100
 #: netbox/virtualization/forms/bulk_edit.py:259
 #: netbox/virtualization/forms/bulk_import.py:211
@@ -5808,15 +5811,15 @@ msgid "VLAN group"
 msgstr "VLAN-gruppe"
 
 #: netbox/dcim/forms/bulk_edit.py:1964 netbox/dcim/forms/bulk_import.py:1246
-#: netbox/dcim/forms/model_forms.py:2114 netbox/dcim/tables/devices.py:643
-#: netbox/dcim/ui/panels.py:591 netbox/virtualization/forms/bulk_edit.py:267
+#: netbox/dcim/forms/model_forms.py:2119 netbox/dcim/tables/devices.py:643
+#: netbox/dcim/ui/panels.py:593 netbox/virtualization/forms/bulk_edit.py:267
 #: netbox/virtualization/forms/bulk_import.py:218
 #: netbox/virtualization/forms/model_forms.py:458
 msgid "Untagged VLAN"
 msgstr "Umærket VLAN"
 
 #: netbox/dcim/forms/bulk_edit.py:1973 netbox/dcim/forms/bulk_import.py:1253
-#: netbox/dcim/forms/model_forms.py:2123 netbox/dcim/tables/devices.py:649
+#: netbox/dcim/forms/model_forms.py:2128 netbox/dcim/tables/devices.py:649
 #: netbox/virtualization/forms/bulk_edit.py:275
 #: netbox/virtualization/forms/bulk_import.py:225
 #: netbox/virtualization/forms/model_forms.py:467
@@ -5832,26 +5835,26 @@ msgid "Remove tagged VLANs"
 msgstr "Fjern mærkede VLAN'er"
 
 #: netbox/dcim/forms/bulk_edit.py:1996 netbox/dcim/forms/bulk_import.py:1266
-#: netbox/dcim/forms/model_forms.py:2132
+#: netbox/dcim/forms/model_forms.py:2137
 #: netbox/virtualization/forms/bulk_import.py:238
 #: netbox/virtualization/forms/model_forms.py:476
 msgid "Q-in-Q Service VLAN"
 msgstr "Q-in-Q-service-VLAN"
 
-#: netbox/dcim/forms/bulk_edit.py:2011 netbox/dcim/forms/model_forms.py:2095
+#: netbox/dcim/forms/bulk_edit.py:2011 netbox/dcim/forms/model_forms.py:2100
 #: netbox/wireless/forms/filtersets.py:26
 msgid "Wireless LAN group"
 msgstr "Trådløs LAN-gruppe"
 
-#: netbox/dcim/forms/bulk_edit.py:2016 netbox/dcim/forms/model_forms.py:2100
-#: netbox/dcim/tables/devices.py:687 netbox/dcim/ui/panels.py:662
+#: netbox/dcim/forms/bulk_edit.py:2016 netbox/dcim/forms/model_forms.py:2105
+#: netbox/dcim/tables/devices.py:687 netbox/dcim/ui/panels.py:679
 #: netbox/netbox/navigation/menu.py:166
 #: netbox/wireless/tables/wirelesslan.py:20
 msgid "Wireless LANs"
 msgstr "Trådløse LAN"
 
 #: netbox/dcim/forms/bulk_edit.py:2025 netbox/dcim/forms/filtersets.py:2019
-#: netbox/dcim/forms/model_forms.py:2160 netbox/dcim/ui/panels.py:607
+#: netbox/dcim/forms/model_forms.py:2165 netbox/dcim/ui/panels.py:609
 #: netbox/ipam/forms/bulk_edit.py:231 netbox/ipam/forms/bulk_edit.py:317
 #: netbox/ipam/forms/filtersets.py:196 netbox/netbox/navigation/menu.py:121
 #: netbox/templates/ipam/panels/prefix_addressing.html:4
@@ -5862,25 +5865,25 @@ msgid "Addressing"
 msgstr "Adressering"
 
 #: netbox/dcim/forms/bulk_edit.py:2026 netbox/dcim/forms/filtersets.py:945
-#: netbox/dcim/forms/model_forms.py:2161
+#: netbox/dcim/forms/model_forms.py:2166
 #: netbox/virtualization/forms/model_forms.py:497
 msgid "Operation"
 msgstr "Betjening"
 
 #: netbox/dcim/forms/bulk_edit.py:2027 netbox/dcim/forms/filtersets.py:2020
 #: netbox/dcim/forms/filtersets.py:2155 netbox/dcim/forms/model_forms.py:1575
-#: netbox/dcim/forms/model_forms.py:2163
+#: netbox/dcim/forms/model_forms.py:2168
 msgid "PoE"
 msgstr "PoE"
 
-#: netbox/dcim/forms/bulk_edit.py:2028 netbox/dcim/forms/model_forms.py:2162
-#: netbox/dcim/ui/panels.py:598 netbox/virtualization/forms/bulk_edit.py:291
+#: netbox/dcim/forms/bulk_edit.py:2028 netbox/dcim/forms/model_forms.py:2167
+#: netbox/dcim/ui/panels.py:600 netbox/virtualization/forms/bulk_edit.py:291
 #: netbox/virtualization/forms/model_forms.py:498
 msgid "Related Interfaces"
 msgstr "Relaterede grænseflader"
 
 #: netbox/dcim/forms/bulk_edit.py:2030 netbox/dcim/forms/filtersets.py:2021
-#: netbox/dcim/forms/model_forms.py:2166
+#: netbox/dcim/forms/model_forms.py:2171
 #: netbox/virtualization/forms/bulk_edit.py:294
 #: netbox/virtualization/forms/filtersets.py:275
 #: netbox/virtualization/forms/model_forms.py:501
@@ -5960,7 +5963,7 @@ msgid "Name of assigned tenant"
 msgstr "Navn på tildelt lejer"
 
 #: netbox/dcim/forms/bulk_import.py:291 netbox/dcim/forms/filtersets.py:434
-#: netbox/dcim/forms/filtersets.py:539 netbox/dcim/ui/panels.py:71
+#: netbox/dcim/forms/filtersets.py:539 netbox/dcim/ui/panels.py:73
 #: netbox/ipam/forms/filtersets.py:497
 msgid "Rack group"
 msgstr "Rackgruppe"
@@ -6000,8 +6003,8 @@ msgid "Rack's location (if any)"
 msgstr "Rackets placering (hvis en sådan findes)"
 
 #: netbox/dcim/forms/bulk_import.py:407 netbox/dcim/forms/model_forms.py:468
-#: netbox/dcim/tables/racks.py:255 netbox/dcim/ui/panels.py:99
-#: netbox/dcim/views.py:1293
+#: netbox/dcim/tables/racks.py:255 netbox/dcim/ui/panels.py:101
+#: netbox/dcim/views.py:1306
 msgid "Units"
 msgstr "Enheder"
 
@@ -6026,7 +6029,7 @@ msgid "Unit for device weight"
 msgstr "Enhed til enhedens vægt"
 
 #: netbox/dcim/forms/bulk_import.py:514 netbox/dcim/forms/model_forms.py:631
-#: netbox/dcim/forms/model_forms.py:1655 netbox/dcim/forms/model_forms.py:2252
+#: netbox/dcim/forms/model_forms.py:1655 netbox/dcim/forms/model_forms.py:2257
 #: netbox/dcim/forms/object_import.py:237
 msgid "Module bay types"
 msgstr "Modulpladstyper"
@@ -6086,7 +6089,7 @@ msgid "Assigned platform"
 msgstr "Tildelt platform"
 
 #: netbox/dcim/forms/bulk_import.py:710 netbox/dcim/forms/bulk_import.py:714
-#: netbox/dcim/forms/model_forms.py:864 netbox/dcim/ui/panels.py:120
+#: netbox/dcim/forms/model_forms.py:864 netbox/dcim/ui/panels.py:122
 msgid "Virtual chassis"
 msgstr "Virtuelt kabinet"
 
@@ -6128,7 +6131,7 @@ msgid "The device in which this module is installed"
 msgstr "Enheden, hvor dette modul er installeret"
 
 #: netbox/dcim/forms/bulk_import.py:855 netbox/dcim/forms/model_forms.py:974
-#: netbox/dcim/ui/panels.py:199
+#: netbox/dcim/ui/panels.py:201
 msgid "Module bay"
 msgstr "Modulplads"
 
@@ -6197,13 +6200,13 @@ msgstr "Opstrøms køleudstrømning, der føder dette indtag"
 msgid "Local cooling intake which feeds this outflow"
 msgstr "Lokalt køleindtag, der leverer denne udstrømning"
 
-#: netbox/dcim/forms/bulk_import.py:1185 netbox/dcim/forms/model_forms.py:2070
+#: netbox/dcim/forms/bulk_import.py:1185 netbox/dcim/forms/model_forms.py:2075
 #: netbox/virtualization/forms/bulk_import.py:195
 #: netbox/virtualization/forms/model_forms.py:437
 msgid "Parent interface"
 msgstr "Overordnet grænseflade"
 
-#: netbox/dcim/forms/bulk_import.py:1192 netbox/dcim/forms/model_forms.py:2078
+#: netbox/dcim/forms/bulk_import.py:1192 netbox/dcim/forms/model_forms.py:2083
 #: netbox/virtualization/forms/bulk_import.py:202
 #: netbox/virtualization/forms/model_forms.py:445
 msgid "Bridged interface"
@@ -6232,7 +6235,7 @@ msgid "Physical medium"
 msgstr "Fysisk medium"
 
 #: netbox/dcim/forms/bulk_import.py:1216 netbox/dcim/forms/filtersets.py:2067
-#: netbox/dcim/forms/model_forms.py:2025 netbox/dcim/ui/panels.py:582
+#: netbox/dcim/forms/model_forms.py:2030 netbox/dcim/ui/panels.py:584
 msgid "Duplex"
 msgstr "Duplex"
 
@@ -6299,7 +6302,7 @@ msgstr "VDC {vdc} er ikke tildelt enheden {device}"
 msgid "Physical medium classification"
 msgstr "Klassificering af fysisk medium"
 
-#: netbox/dcim/forms/bulk_import.py:1343 netbox/dcim/forms/model_forms.py:2380
+#: netbox/dcim/forms/bulk_import.py:1343 netbox/dcim/forms/model_forms.py:2385
 #: netbox/dcim/forms/object_import.py:207
 msgid "Rear port"
 msgstr "Bageste port"
@@ -6530,7 +6533,7 @@ msgid "Object not found: {value}"
 msgstr "Objektet blev ikke fundet: {value}"
 
 #: netbox/dcim/forms/bulk_import.py:2006
-#: netbox/utilities/forms/fields/csv.py:96
+#: netbox/utilities/forms/fields/csv.py:130
 #, python-brace-format
 msgid ""
 "\"{value}\" is not a unique value for this field; multiple objects were "
@@ -6608,7 +6611,7 @@ msgstr ""
 "afslutninger (fundet {columns})"
 
 #: netbox/dcim/forms/bulk_import.py:2195 netbox/dcim/forms/model_forms.py:1242
-#: netbox/dcim/tables/devices.py:1176 netbox/dcim/ui/panels.py:392
+#: netbox/dcim/tables/devices.py:1176 netbox/dcim/ui/panels.py:394
 #: netbox/templates/dcim/panels/virtual_chassis_members.html:10
 msgid "Master"
 msgstr "Mester"
@@ -6649,8 +6652,8 @@ msgstr "Kølevæsketype"
 msgid "Upstream cooling source"
 msgstr "Opstrøms kølekilde"
 
-#: netbox/dcim/forms/bulk_import.py:2461 netbox/dcim/forms/model_forms.py:2477
-#: netbox/dcim/ui/panels.py:140 netbox/dcim/ui/panels.py:463
+#: netbox/dcim/forms/bulk_import.py:2461 netbox/dcim/forms/model_forms.py:2483
+#: netbox/dcim/ui/panels.py:142 netbox/dcim/ui/panels.py:465
 #: netbox/virtualization/ui/panels.py:55
 msgid "Primary IPv4"
 msgstr "Primær IPv4"
@@ -6659,8 +6662,8 @@ msgstr "Primær IPv4"
 msgid "IPv4 address with mask, e.g. 1.2.3.4/24"
 msgstr "IP-adresse med maske, fx 1.2.3.4/24"
 
-#: netbox/dcim/forms/bulk_import.py:2468 netbox/dcim/forms/model_forms.py:2486
-#: netbox/dcim/ui/panels.py:145 netbox/dcim/ui/panels.py:468
+#: netbox/dcim/forms/bulk_import.py:2468 netbox/dcim/forms/model_forms.py:2492
+#: netbox/dcim/ui/panels.py:147 netbox/dcim/ui/panels.py:470
 #: netbox/virtualization/ui/panels.py:60
 msgid "Primary IPv6"
 msgstr "Primær IPv6"
@@ -6670,7 +6673,7 @@ msgid "IPv6 address with prefix length, e.g. 2001:db8::1/64"
 msgstr "IPv6-adresse med præfix-længde, fx 2001:db8::1/64"
 
 #: netbox/dcim/forms/common.py:24 netbox/dcim/models/device_components.py:811
-#: netbox/dcim/ui/panels.py:583 netbox/virtualization/forms/bulk_edit.py:244
+#: netbox/dcim/ui/panels.py:585 netbox/virtualization/forms/bulk_edit.py:244
 #: netbox/virtualization/ui/panels.py:98
 msgid "MTU"
 msgstr "MTU"
@@ -6699,7 +6702,7 @@ msgid "Power Panel"
 msgstr "Strømpanel"
 
 #: netbox/dcim/forms/connections.py:70 netbox/dcim/forms/model_forms.py:1154
-#: netbox/dcim/views.py:3640
+#: netbox/dcim/views.py:3653
 msgid "Power Feed"
 msgstr "Strømforsyning"
 
@@ -6728,7 +6731,7 @@ msgid "Function"
 msgstr "Funktion"
 
 #: netbox/dcim/forms/filtersets.py:502 netbox/dcim/forms/model_forms.py:478
-#: netbox/dcim/tables/racks.py:230 netbox/dcim/views.py:1297
+#: netbox/dcim/tables/racks.py:230 netbox/dcim/views.py:1310
 msgid "Reservation"
 msgstr "Reservation"
 
@@ -6741,7 +6744,7 @@ msgid "Maximum U's"
 msgstr "Højeste antal U"
 
 #: netbox/dcim/forms/filtersets.py:591 netbox/dcim/forms/model_forms.py:548
-#: netbox/netbox/views/generic/feature_views.py:92
+#: netbox/netbox/views/generic/feature_views.py:104
 #: netbox/templates/inc/panels/image_attachments.html:6
 msgid "Images"
 msgstr "Billeder"
@@ -6781,8 +6784,8 @@ msgid "Device Role"
 msgstr "Enhedsrolle"
 
 #: netbox/dcim/forms/filtersets.py:1017 netbox/dcim/tables/racks.py:71
-#: netbox/dcim/ui/panels.py:109 netbox/dcim/ui/panels.py:160
-#: netbox/dcim/ui/panels.py:180
+#: netbox/dcim/ui/panels.py:111 netbox/dcim/ui/panels.py:162
+#: netbox/dcim/ui/panels.py:182
 #: netbox/templates/dcim/panels/module_type.html:11
 msgid "Model"
 msgstr "Modellen"
@@ -6816,7 +6819,7 @@ msgstr "Besat"
 #: netbox/dcim/forms/filtersets.py:2042 netbox/extras/forms/bulk_edit.py:449
 #: netbox/extras/forms/bulk_import.py:425
 #: netbox/extras/forms/filtersets.py:633
-#: netbox/extras/forms/model_forms.py:922 netbox/extras/tables/tables.py:793
+#: netbox/extras/forms/model_forms.py:925 netbox/extras/tables/tables.py:793
 #: netbox/extras/ui/panels.py:525
 msgid "Kind"
 msgstr "Venlig"
@@ -6825,17 +6828,17 @@ msgstr "Venlig"
 msgid "Mgmt only"
 msgstr "Kun Mgmt"
 
-#: netbox/dcim/forms/filtersets.py:2091 netbox/dcim/forms/model_forms.py:2147
-#: netbox/dcim/models/device_components.py:1108 netbox/dcim/ui/panels.py:614
+#: netbox/dcim/forms/filtersets.py:2091 netbox/dcim/forms/model_forms.py:2152
+#: netbox/dcim/models/device_components.py:1108 netbox/dcim/ui/panels.py:616
 msgid "WWN"
 msgstr "WWN"
 
-#: netbox/dcim/forms/filtersets.py:2106 netbox/dcim/ui/panels.py:589
+#: netbox/dcim/forms/filtersets.py:2106 netbox/dcim/ui/panels.py:591
 #: netbox/virtualization/forms/filtersets.py:316
 msgid "802.1Q mode"
 msgstr "802.1Q-tilstand"
 
-#: netbox/dcim/forms/filtersets.py:2121 netbox/dcim/forms/model_forms.py:2052
+#: netbox/dcim/forms/filtersets.py:2121 netbox/dcim/forms/model_forms.py:2057
 msgid "Wireless channel"
 msgstr "Trådløs kanal"
 
@@ -6891,7 +6894,7 @@ msgstr "Et virtuelt chassiselement findes allerede på plads {vc_position}."
 #: netbox/ipam/forms/bulk_edit.py:232 netbox/ipam/forms/bulk_edit.py:361
 #: netbox/ipam/forms/bulk_edit.py:380 netbox/ipam/forms/filtersets.py:200
 #: netbox/ipam/forms/model_forms.py:239 netbox/ipam/forms/model_forms.py:279
-#: netbox/ipam/forms/model_forms.py:681 netbox/ipam/forms/model_forms.py:691
+#: netbox/ipam/forms/model_forms.py:682 netbox/ipam/forms/model_forms.py:692
 #: netbox/ipam/tables/ip.py:198 netbox/ipam/tables/vlans.py:40
 #: netbox/ipam/ui/panels.py:147 netbox/ipam/ui/panels.py:158
 #: netbox/virtualization/forms/bulk_edit.py:76
@@ -7017,13 +7020,13 @@ msgstr ""
 "Overordnede enheder huser underordnede enheder i enhedspladser. Lad det stå "
 "tomt, hvis denne enhedstype hverken er forælder eller barn."
 
-#: netbox/dcim/forms/model_forms.py:595 netbox/extras/forms/model_forms.py:717
+#: netbox/dcim/forms/model_forms.py:595 netbox/extras/forms/model_forms.py:720
 msgid "Enter a valid JSON schema to define supported attributes."
 msgstr ""
 "Angiv et gyldigt JSON-skema for at definere understøttede attributter."
 
-#: netbox/dcim/forms/model_forms.py:642 netbox/dcim/ui/panels.py:229
-#: netbox/dcim/ui/panels.py:334
+#: netbox/dcim/forms/model_forms.py:642 netbox/dcim/ui/panels.py:231
+#: netbox/dcim/ui/panels.py:336
 msgid "Bay Type Compatibility"
 msgstr "Kompatibilitet med bugtype"
 
@@ -7085,7 +7088,7 @@ msgstr ""
 "virtuelle chassis-position (brug <code>{vc_position:1}</code> for at angive "
 "en fallback (standard er 0))"
 
-#: netbox/dcim/forms/model_forms.py:1447 netbox/dcim/forms/model_forms.py:1942
+#: netbox/dcim/forms/model_forms.py:1447 netbox/dcim/forms/model_forms.py:1947
 #: netbox/dcim/models/device_component_templates.py:389
 #: netbox/dcim/models/device_components.py:671
 msgid "Phase (for three-phase feeds)"
@@ -7119,58 +7122,61 @@ msgstr "Strømstikskabelon"
 msgid "Rear port template"
 msgstr "Bagport skabelon"
 
-#: netbox/dcim/forms/model_forms.py:1774 netbox/dcim/forms/model_forms.py:2392
-#: netbox/dcim/tables/connections.py:28 netbox/dcim/views.py:3545
-#: netbox/dcim/views.py:4177
+#: netbox/dcim/forms/model_forms.py:1774 netbox/dcim/forms/model_forms.py:2397
+#: netbox/dcim/tables/connections.py:28 netbox/dcim/views.py:3558
+#: netbox/dcim/views.py:4190
 msgid "Console Port"
 msgstr "Konsolport"
 
-#: netbox/dcim/forms/model_forms.py:1775 netbox/dcim/forms/model_forms.py:2393
-#: netbox/dcim/views.py:3450 netbox/dcim/views.py:4176
+#: netbox/dcim/forms/model_forms.py:1775 netbox/dcim/forms/model_forms.py:2398
+#: netbox/dcim/views.py:3463 netbox/dcim/views.py:4189
 msgid "Console Server Port"
 msgstr "Konsolserverport"
 
-#: netbox/dcim/forms/model_forms.py:1776 netbox/dcim/forms/model_forms.py:2394
-#: netbox/dcim/views.py:3452 netbox/dcim/views.py:3546
-#: netbox/dcim/views.py:4178 netbox/dcim/views.py:4284
+#: netbox/dcim/forms/model_forms.py:1776 netbox/dcim/forms/model_forms.py:2399
+#: netbox/dcim/views.py:3465 netbox/dcim/views.py:3559
+#: netbox/dcim/views.py:4191 netbox/dcim/views.py:4297
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:41
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:57
-#: netbox/templates/dcim/panels/interface_connection.html:86
+#: netbox/templates/dcim/panels/interface_connection.html:146
 #: netbox/templates/dcim/panels/rear_port_mappings.html:10
 msgid "Front Port"
 msgstr "Frontport"
 
-#: netbox/dcim/forms/model_forms.py:1777 netbox/dcim/forms/model_forms.py:2395
-#: netbox/dcim/views.py:3453 netbox/dcim/views.py:3547
-#: netbox/dcim/views.py:4179 netbox/dcim/views.py:4285
+#: netbox/dcim/forms/model_forms.py:1777 netbox/dcim/forms/model_forms.py:2400
+#: netbox/dcim/views.py:3466 netbox/dcim/views.py:3560
+#: netbox/dcim/views.py:4192 netbox/dcim/views.py:4298
 #: netbox/templates/circuits/circuit_termination/attrs/connection.html:42
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:58
 #: netbox/templates/dcim/panels/front_port_mappings.html:10
-#: netbox/templates/dcim/panels/interface_connection.html:89
+#: netbox/templates/dcim/panels/interface_connection.html:149
 msgid "Rear Port"
 msgstr "Bageste port"
 
-#: netbox/dcim/forms/model_forms.py:1778 netbox/dcim/forms/model_forms.py:2396
+#: netbox/dcim/forms/model_forms.py:1778 netbox/dcim/forms/model_forms.py:2401
 #: netbox/dcim/tables/connections.py:47 netbox/dcim/tables/devices.py:555
-#: netbox/dcim/views.py:3732 netbox/dcim/views.py:5618
+#: netbox/dcim/views.py:3745 netbox/dcim/views.py:5631
 msgid "Power Port"
 msgstr "Strømstik"
 
-#: netbox/dcim/forms/model_forms.py:1779 netbox/dcim/forms/model_forms.py:2397
-#: netbox/dcim/views.py:3639
+#: netbox/dcim/forms/model_forms.py:1779 netbox/dcim/forms/model_forms.py:2402
+#: netbox/dcim/views.py:3652
 msgid "Power Outlet"
 msgstr "Strømudtag"
 
-#: netbox/dcim/forms/model_forms.py:1781 netbox/dcim/forms/model_forms.py:2399
+#: netbox/dcim/forms/model_forms.py:1781 netbox/dcim/forms/model_forms.py:2404
 msgid "Component Assignment"
 msgstr "Komponenttildeling"
 
-#: netbox/dcim/forms/model_forms.py:1827 netbox/dcim/forms/model_forms.py:2446
-msgid "An InventoryItem can only be assigned to a single component."
-msgstr "En InventoryItem kan kun tildeles til en enkelt komponent."
+#: netbox/dcim/forms/model_forms.py:1831
+msgid ""
+"An inventory item template can only be assigned to a single component "
+"template."
+msgstr ""
+"En lagervareskabelon kan kun tildeles til en enkelt komponentskabelon."
 
-#: netbox/dcim/forms/model_forms.py:1869 netbox/dcim/forms/model_forms.py:1889
-#: netbox/dcim/forms/model_forms.py:1909 netbox/dcim/forms/model_forms.py:1931
+#: netbox/dcim/forms/model_forms.py:1874 netbox/dcim/forms/model_forms.py:1894
+#: netbox/dcim/forms/model_forms.py:1914 netbox/dcim/forms/model_forms.py:1936
 #: netbox/dcim/models/device_components.py:456
 #: netbox/dcim/models/device_components.py:483
 #: netbox/dcim/models/device_components.py:514
@@ -7178,25 +7184,25 @@ msgstr "En InventoryItem kan kun tildeles til en enkelt komponent."
 msgid "Physical port type"
 msgstr "Fysisk porttype"
 
-#: netbox/dcim/forms/model_forms.py:2043
+#: netbox/dcim/forms/model_forms.py:2048
 #: netbox/dcim/models/device_components.py:819
 #: netbox/virtualization/forms/model_forms.py:424
 msgid "IEEE 802.1Q tagging strategy"
 msgstr "IEEE 802.1Q-mærkningsstrategi"
 
-#: netbox/dcim/forms/model_forms.py:2086
+#: netbox/dcim/forms/model_forms.py:2091
 msgid "LAG interface"
 msgstr "LAG-grænseflade"
 
-#: netbox/dcim/forms/model_forms.py:2109
+#: netbox/dcim/forms/model_forms.py:2114
 msgid "Filter VLANs available for assignment by group."
 msgstr "Filtrer VLAN'er, der er tilgængelige til tildeling efter gruppe."
 
-#: netbox/dcim/forms/model_forms.py:2284
+#: netbox/dcim/forms/model_forms.py:2289
 msgid "Child Device"
 msgstr "Underordnet enhed"
 
-#: netbox/dcim/forms/model_forms.py:2285
+#: netbox/dcim/forms/model_forms.py:2290
 msgid ""
 "Child devices must first be created and assigned to the site and rack of the"
 " parent device."
@@ -7204,36 +7210,40 @@ msgstr ""
 "Underordnede enheder skal først oprettes og tildeles til den overordnede "
 "enheds område og rack."
 
-#: netbox/dcim/forms/model_forms.py:2332
+#: netbox/dcim/forms/model_forms.py:2337
 msgid "Console port"
 msgstr "Konsolport"
 
-#: netbox/dcim/forms/model_forms.py:2340
+#: netbox/dcim/forms/model_forms.py:2345
 msgid "Console server port"
 msgstr "Konsolserverport"
 
-#: netbox/dcim/forms/model_forms.py:2348
+#: netbox/dcim/forms/model_forms.py:2353
 #: netbox/dcim/forms/object_import.py:202
 msgid "Front port"
 msgstr "Frontport"
 
-#: netbox/dcim/forms/model_forms.py:2364
+#: netbox/dcim/forms/model_forms.py:2369
 msgid "Power outlet"
 msgstr "Strømudtag"
 
-#: netbox/dcim/forms/model_forms.py:2386
+#: netbox/dcim/forms/model_forms.py:2391
 msgid "Inventory Item"
 msgstr "Lagergenstand"
 
-#: netbox/dcim/forms/model_forms.py:2455
+#: netbox/dcim/forms/model_forms.py:2452
+msgid "An InventoryItem can only be assigned to a single component."
+msgstr "En InventoryItem kan kun tildeles til en enkelt komponent."
+
+#: netbox/dcim/forms/model_forms.py:2461
 msgid "Inventory Item Role"
 msgstr "Lagervarrolle"
 
-#: netbox/dcim/forms/model_forms.py:2529
+#: netbox/dcim/forms/model_forms.py:2535
 msgid "VM Interface"
 msgstr "VM-grænseflade"
 
-#: netbox/dcim/forms/model_forms.py:2545 netbox/ipam/forms/filtersets.py:692
+#: netbox/dcim/forms/model_forms.py:2551 netbox/ipam/forms/filtersets.py:692
 #: netbox/ipam/forms/model_forms.py:383 netbox/ipam/tables/vlans.py:190
 #: netbox/virtualization/forms/filtersets.py:272
 #: netbox/virtualization/forms/filtersets.py:330
@@ -7247,7 +7257,7 @@ msgstr "VM-grænseflade"
 msgid "Virtual Machine"
 msgstr "Virtuel maskine"
 
-#: netbox/dcim/forms/model_forms.py:2584
+#: netbox/dcim/forms/model_forms.py:2591
 msgid "A MAC address can only be assigned to a single object."
 msgstr "En MAC-adresse kan kun tildeles et enkelt objekt."
 
@@ -7272,7 +7282,7 @@ msgstr ""
 
 #: netbox/dcim/forms/object_create.py:359 netbox/dcim/tables/devices.py:1182
 #: netbox/ipam/tables/fhrp.py:31 netbox/ipam/ui/panels.py:185
-#: netbox/ipam/views.py:1621 netbox/templates/dcim/virtualchassis_edit.html:59
+#: netbox/ipam/views.py:1641 netbox/templates/dcim/virtualchassis_edit.html:59
 #: netbox/users/views.py:382
 msgid "Members"
 msgstr "Medlemmer"
@@ -7818,6 +7828,20 @@ msgstr "lagervareskabelon"
 msgid "inventory item templates"
 msgstr "lagervareskabeloner"
 
+#: netbox/dcim/models/device_component_templates.py:1110
+#, python-brace-format
+msgid ""
+"The parent of inventory item template {name} ({parent}) must belong to the "
+"same device type."
+msgstr ""
+"Skabelonen til overordnet lagerpost {name} ({parent}) skal tilhøre den samme"
+" enhedstype."
+
+#: netbox/dcim/models/device_component_templates.py:1115
+#, python-brace-format
+msgid "Component template ({component}) must belong to the same device type."
+msgstr "Komponentskabelon ({component}) skal tilhøre den samme enhedstype."
+
 #: netbox/dcim/models/device_components.py:138
 msgid "Components cannot be moved to a different device."
 msgstr "Komponenter kan ikke flyttes til en anden enhed."
@@ -7955,9 +7979,9 @@ msgid "tagged VLANs"
 msgstr "mærkede VLAN'er"
 
 #: netbox/dcim/models/device_components.py:857
-#: netbox/dcim/tables/devices.py:652 netbox/dcim/ui/panels.py:590
+#: netbox/dcim/tables/devices.py:652 netbox/dcim/ui/panels.py:592
 #: netbox/ipam/forms/bulk_edit.py:435 netbox/ipam/forms/bulk_import.py:554
-#: netbox/ipam/forms/filtersets.py:634 netbox/ipam/forms/model_forms.py:744
+#: netbox/ipam/forms/filtersets.py:634 netbox/ipam/forms/model_forms.py:745
 #: netbox/ipam/tables/vlans.py:113 netbox/ipam/ui/panels.py:206
 #: netbox/virtualization/ui/panels.py:100
 msgid "Q-in-Q SVLAN"
@@ -8271,15 +8295,15 @@ msgstr "lagerpost"
 msgid "inventory items"
 msgstr "lagervarer"
 
-#: netbox/dcim/models/device_components.py:1984
+#: netbox/dcim/models/device_components.py:1991
 msgid "Parent inventory item does not belong to the same device."
 msgstr "Overordnet lagervare tilhører ikke den samme enhed."
 
-#: netbox/dcim/models/device_components.py:1990
+#: netbox/dcim/models/device_components.py:1998
 msgid "Cannot move an inventory item with dependent children"
 msgstr "Kan ikke flytte en lagervare med afhængige underordnede"
 
-#: netbox/dcim/models/device_components.py:1998
+#: netbox/dcim/models/device_components.py:2000
 msgid "Cannot assign inventory item to component on another device"
 msgstr "Kan ikke tildele lagervare til komponent på en anden enhed"
 
@@ -8458,12 +8482,12 @@ msgstr "position (U)"
 msgid "rack face"
 msgstr "rackflade"
 
-#: netbox/dcim/models/devices.py:660 netbox/dcim/models/devices.py:1478
+#: netbox/dcim/models/devices.py:660 netbox/dcim/models/devices.py:1481
 #: netbox/virtualization/models/virtualmachines.py:190
 msgid "primary IPv4"
 msgstr "Primær IPv4"
 
-#: netbox/dcim/models/devices.py:668 netbox/dcim/models/devices.py:1486
+#: netbox/dcim/models/devices.py:668 netbox/dcim/models/devices.py:1489
 #: netbox/virtualization/models/virtualmachines.py:198
 msgid "primary IPv6"
 msgstr "Primær IPv6"
@@ -8667,43 +8691,43 @@ msgstr ""
 "Kan ikke slette virtuelt chassis {virtual_chassis}. En eller flere "
 "medlemsgrænseflader danner en LAG på tværs af chassiserne."
 
-#: netbox/dcim/models/devices.py:1467 netbox/vpn/models/l2vpn.py:42
+#: netbox/dcim/models/devices.py:1470 netbox/vpn/models/l2vpn.py:42
 msgid "identifier"
 msgstr "identificere"
 
-#: netbox/dcim/models/devices.py:1468
+#: netbox/dcim/models/devices.py:1471
 msgid "Numeric identifier unique to the parent device"
 msgstr "Numerisk identifikator, der er unik for den overordnede enhed"
 
-#: netbox/dcim/models/devices.py:1496 netbox/extras/models/customfields.py:321
+#: netbox/dcim/models/devices.py:1499 netbox/extras/models/customfields.py:321
 #: netbox/extras/models/models.py:134 netbox/extras/models/models.py:997
 #: netbox/netbox/models/__init__.py:157 netbox/netbox/models/__init__.py:184
 #: netbox/netbox/models/__init__.py:290
 msgid "comments"
 msgstr "kommenterer"
 
-#: netbox/dcim/models/devices.py:1515
+#: netbox/dcim/models/devices.py:1518
 msgid "virtual device context"
 msgstr "virtuel enhedskontekst"
 
-#: netbox/dcim/models/devices.py:1516
+#: netbox/dcim/models/devices.py:1519
 msgid "virtual device contexts"
 msgstr "virtuelle enhedskontekster"
 
-#: netbox/dcim/models/devices.py:1544
+#: netbox/dcim/models/devices.py:1547
 #, python-brace-format
 msgid "{ip} is not an IPv{family} address."
 msgstr "{ip} er ikke en IPV{family} adresse."
 
-#: netbox/dcim/models/devices.py:1550
+#: netbox/dcim/models/devices.py:1553
 msgid "Primary IP address must belong to an interface on the assigned device."
 msgstr "Primær IP-adresse skal tilhøre en grænseflade på den tildelte enhed."
 
-#: netbox/dcim/models/devices.py:1585
+#: netbox/dcim/models/devices.py:1588
 msgid "MAC addresses"
 msgstr "MAC-adresser"
 
-#: netbox/dcim/models/devices.py:1618
+#: netbox/dcim/models/devices.py:1621
 msgid ""
 "Cannot unassign MAC Address while it is designated as the primary MAC for an"
 " object"
@@ -8711,7 +8735,7 @@ msgstr ""
 "Kan ikke ophæve tildelingen af MAC-adresse, mens den er angivet som den "
 "primære MAC for et objekt"
 
-#: netbox/dcim/models/devices.py:1622
+#: netbox/dcim/models/devices.py:1625
 msgid ""
 "Cannot reassign MAC Address while it is designated as the primary MAC for an"
 " object"
@@ -9505,11 +9529,11 @@ msgstr "Tilføj komponenter"
 msgid "Disconnect Selected"
 msgstr "Afbryd markeret"
 
-#: netbox/dcim/tables/cables.py:67 netbox/dcim/views.py:5040
+#: netbox/dcim/tables/cables.py:67 netbox/dcim/views.py:5053
 msgid "Termination A"
 msgstr "Opsigelse A"
 
-#: netbox/dcim/tables/cables.py:72 netbox/dcim/views.py:5044
+#: netbox/dcim/tables/cables.py:72 netbox/dcim/views.py:5057
 msgid "Termination B"
 msgstr "Opsigelse B"
 
@@ -9560,7 +9584,8 @@ msgstr "Kabler"
 #: netbox/dcim/tables/connections.py:72
 #: netbox/templates/dcim/inc/connection_endpoints.html:16
 #: netbox/templates/dcim/panels/connection.html:26
-#: netbox/templates/dcim/panels/interface_connection.html:25
+#: netbox/templates/dcim/panels/interface_connection.html:28
+#: netbox/templates/dcim/panels/interface_connection.html:76
 msgid "Reachable"
 msgstr "Tilgængelig"
 
@@ -9607,7 +9632,7 @@ msgid "VMs"
 msgstr "VM'er"
 
 #: netbox/dcim/tables/devices.py:111 netbox/dcim/tables/devices.py:231
-#: netbox/extras/forms/model_forms.py:868 netbox/extras/ui/panels.py:475
+#: netbox/extras/forms/model_forms.py:871 netbox/extras/ui/panels.py:475
 #: netbox/templates/extras/object_render_config.html:12
 #: netbox/templates/extras/object_render_config.html:15
 #: netbox/virtualization/tables/virtualmachines.py:118
@@ -9620,7 +9645,7 @@ msgstr "U Højde"
 
 #: netbox/dcim/tables/devices.py:202 netbox/dcim/tables/devices.py:1213
 #: netbox/ipam/forms/bulk_import.py:652 netbox/ipam/forms/model_forms.py:366
-#: netbox/ipam/forms/model_forms.py:378 netbox/ipam/forms/model_forms.py:539
+#: netbox/ipam/forms/model_forms.py:378 netbox/ipam/forms/model_forms.py:540
 #: netbox/ipam/tables/ip.py:312 netbox/ipam/tables/ip.py:376
 #: netbox/ipam/tables/ip.py:391 netbox/ipam/tables/ip.py:414
 #: netbox/virtualization/tables/virtualmachines.py:106
@@ -9679,8 +9704,8 @@ msgid "Cooling outflows"
 msgstr "Køleudstrømninger"
 
 #: netbox/dcim/tables/devices.py:266 netbox/dcim/tables/devices.py:1226
-#: netbox/dcim/tables/devicetypes.py:138 netbox/dcim/views.py:1599
-#: netbox/dcim/views.py:2085 netbox/dcim/views.py:3157
+#: netbox/dcim/tables/devicetypes.py:138 netbox/dcim/views.py:1612
+#: netbox/dcim/views.py:2098 netbox/dcim/views.py:3170
 #: netbox/netbox/navigation/menu.py:105 netbox/netbox/navigation/menu.py:272
 #: netbox/templates/dcim/buttons/bulk_add_components.html:52
 #: netbox/templates/dcim/device/base.html:43
@@ -9728,8 +9753,8 @@ msgid "Module Bay"
 msgstr "Modulplads"
 
 #: netbox/dcim/tables/devices.py:351 netbox/dcim/tables/devicetypes.py:53
-#: netbox/dcim/tables/devicetypes.py:153 netbox/dcim/ui/panels.py:508
-#: netbox/dcim/views.py:1674 netbox/dcim/views.py:3243
+#: netbox/dcim/tables/devicetypes.py:153 netbox/dcim/ui/panels.py:510
+#: netbox/dcim/views.py:1687 netbox/dcim/views.py:3256
 #: netbox/netbox/navigation/menu.py:116
 #: netbox/templates/dcim/buttons/bulk_add_components.html:80
 #: netbox/templates/dcim/device/base.html:58
@@ -9758,10 +9783,10 @@ msgstr "Maksimal trækkraft (W)"
 msgid "Allocated draw (W)"
 msgstr "Tildelt lodtrækning (W)"
 
-#: netbox/dcim/tables/devices.py:613 netbox/dcim/views.py:3988
-#: netbox/ipam/forms/model_forms.py:846 netbox/ipam/tables/fhrp.py:28
-#: netbox/ipam/ui/panels.py:250 netbox/ipam/views.py:940
-#: netbox/ipam/views.py:1072 netbox/netbox/navigation/menu.py:178
+#: netbox/dcim/tables/devices.py:613 netbox/dcim/views.py:4001
+#: netbox/ipam/forms/model_forms.py:847 netbox/ipam/tables/fhrp.py:28
+#: netbox/ipam/ui/panels.py:250 netbox/ipam/views.py:960
+#: netbox/ipam/views.py:1092 netbox/netbox/navigation/menu.py:178
 #: netbox/netbox/navigation/menu.py:180 netbox/vpn/tables/tunnels.py:98
 msgid "IP Addresses"
 msgstr "IP-adresser"
@@ -9770,7 +9795,7 @@ msgstr "IP-adresser"
 msgid "Primary MAC"
 msgstr "Primær MAC"
 
-#: netbox/dcim/tables/devices.py:622 netbox/dcim/views.py:4003
+#: netbox/dcim/tables/devices.py:622 netbox/dcim/views.py:4016
 #: netbox/netbox/navigation/menu.py:123
 msgid "MAC Addresses"
 msgstr "MAC-adresser"
@@ -9781,7 +9806,7 @@ msgstr "MAC-adresser"
 msgid "FHRP Groups"
 msgstr "FHRP Grupper"
 
-#: netbox/dcim/tables/devices.py:640 netbox/dcim/ui/panels.py:593
+#: netbox/dcim/tables/devices.py:640 netbox/dcim/ui/panels.py:595
 #: netbox/virtualization/ui/panels.py:101 netbox/vpn/forms/bulk_edit.py:64
 #: netbox/vpn/forms/bulk_import.py:75 netbox/vpn/forms/filtersets.py:50
 #: netbox/vpn/forms/filtersets.py:92 netbox/vpn/forms/model_forms.py:73
@@ -9798,7 +9823,7 @@ msgstr "Kun ledelse"
 msgid "VDCs"
 msgstr "VDC'er"
 
-#: netbox/dcim/tables/devices.py:698 netbox/dcim/ui/panels.py:636
+#: netbox/dcim/tables/devices.py:698 netbox/dcim/ui/panels.py:653
 msgid "Virtual Circuit"
 msgstr "Virtuelt kredsløb"
 
@@ -9807,7 +9832,7 @@ msgstr "Virtuelt kredsløb"
 msgid "Mappings"
 msgstr "Kortlægninger"
 
-#: netbox/dcim/tables/devices.py:936 netbox/dcim/ui/panels.py:354
+#: netbox/dcim/tables/devices.py:936 netbox/dcim/ui/panels.py:356
 msgid "Installed Device"
 msgstr "Installeret enhed"
 
@@ -9831,7 +9856,7 @@ msgstr "Installeret Seriel"
 msgid "Installed Asset Tag"
 msgstr "Installeret aktivmærke"
 
-#: netbox/dcim/tables/devices.py:1014 netbox/dcim/ui/panels.py:338
+#: netbox/dcim/tables/devices.py:1014 netbox/dcim/ui/panels.py:340
 msgid "Installed Module"
 msgstr "Installeret modul"
 
@@ -9848,7 +9873,7 @@ msgid "Module Status"
 msgstr "Modulstatus"
 
 #: netbox/dcim/tables/devices.py:1091 netbox/dcim/tables/devicetypes.py:348
-#: netbox/dcim/ui/panels.py:366
+#: netbox/dcim/ui/panels.py:368
 msgid "Component"
 msgstr "Komponent"
 
@@ -9870,13 +9895,13 @@ msgstr "Racktyper"
 msgid "Device Types"
 msgstr "Enhedstyper"
 
-#: netbox/dcim/tables/devicetypes.py:48 netbox/dcim/views.py:1836
+#: netbox/dcim/tables/devicetypes.py:48 netbox/dcim/views.py:1849
 #: netbox/netbox/navigation/menu.py:96
 msgid "Module Types"
 msgstr "Modultyper"
 
 #: netbox/dcim/tables/devicetypes.py:58 netbox/extras/forms/filtersets.py:504
-#: netbox/extras/forms/model_forms.py:775 netbox/extras/tables/tables.py:750
+#: netbox/extras/forms/model_forms.py:778 netbox/extras/tables/tables.py:750
 #: netbox/netbox/navigation/menu.py:87
 msgid "Platforms"
 msgstr "Platforme"
@@ -9893,8 +9918,8 @@ msgstr "Fuld dybde"
 msgid "Device Count"
 msgstr "Antal enheder"
 
-#: netbox/dcim/tables/devicetypes.py:120 netbox/dcim/views.py:1509
-#: netbox/dcim/views.py:1995 netbox/dcim/views.py:3060
+#: netbox/dcim/tables/devicetypes.py:120 netbox/dcim/views.py:1522
+#: netbox/dcim/views.py:2008 netbox/dcim/views.py:3073
 #: netbox/netbox/navigation/menu.py:108
 #: netbox/templates/dcim/buttons/bulk_add_components.html:10
 #: netbox/templates/dcim/device/base.html:25
@@ -9904,8 +9929,8 @@ msgstr "Antal enheder"
 msgid "Console Ports"
 msgstr "Konsolporte"
 
-#: netbox/dcim/tables/devicetypes.py:123 netbox/dcim/views.py:1524
-#: netbox/dcim/views.py:2010 netbox/dcim/views.py:3076
+#: netbox/dcim/tables/devicetypes.py:123 netbox/dcim/views.py:1537
+#: netbox/dcim/views.py:2023 netbox/dcim/views.py:3089
 #: netbox/netbox/navigation/menu.py:109
 #: netbox/templates/dcim/buttons/bulk_add_components.html:17
 #: netbox/templates/dcim/device/base.html:28
@@ -9915,8 +9940,8 @@ msgstr "Konsolporte"
 msgid "Console Server Ports"
 msgstr "Konsolserverporte"
 
-#: netbox/dcim/tables/devicetypes.py:126 netbox/dcim/views.py:1539
-#: netbox/dcim/views.py:2025 netbox/dcim/views.py:3092
+#: netbox/dcim/tables/devicetypes.py:126 netbox/dcim/views.py:1552
+#: netbox/dcim/views.py:2038 netbox/dcim/views.py:3105
 #: netbox/netbox/navigation/menu.py:110
 #: netbox/templates/dcim/buttons/bulk_add_components.html:24
 #: netbox/templates/dcim/device/base.html:31
@@ -9926,8 +9951,8 @@ msgstr "Konsolserverporte"
 msgid "Power Ports"
 msgstr "Strømstik"
 
-#: netbox/dcim/tables/devicetypes.py:129 netbox/dcim/views.py:1554
-#: netbox/dcim/views.py:2040 netbox/dcim/views.py:3108
+#: netbox/dcim/tables/devicetypes.py:129 netbox/dcim/views.py:1567
+#: netbox/dcim/views.py:2053 netbox/dcim/views.py:3121
 #: netbox/netbox/navigation/menu.py:111
 #: netbox/templates/dcim/buttons/bulk_add_components.html:31
 #: netbox/templates/dcim/device/base.html:34
@@ -9937,8 +9962,8 @@ msgstr "Strømstik"
 msgid "Power Outlets"
 msgstr "Strømudtag"
 
-#: netbox/dcim/tables/devicetypes.py:132 netbox/dcim/views.py:1569
-#: netbox/dcim/views.py:2055 netbox/dcim/views.py:3124
+#: netbox/dcim/tables/devicetypes.py:132 netbox/dcim/views.py:1582
+#: netbox/dcim/views.py:2068 netbox/dcim/views.py:3137
 #: netbox/netbox/navigation/menu.py:112
 #: netbox/templates/dcim/buttons/bulk_add_components.html:38
 #: netbox/templates/dcim/device/base.html:37
@@ -9946,8 +9971,8 @@ msgstr "Strømudtag"
 msgid "Cooling Intakes"
 msgstr "Køleindtag"
 
-#: netbox/dcim/tables/devicetypes.py:135 netbox/dcim/views.py:1584
-#: netbox/dcim/views.py:2070 netbox/dcim/views.py:3140
+#: netbox/dcim/tables/devicetypes.py:135 netbox/dcim/views.py:1597
+#: netbox/dcim/views.py:2083 netbox/dcim/views.py:3153
 #: netbox/netbox/navigation/menu.py:113
 #: netbox/templates/dcim/buttons/bulk_add_components.html:45
 #: netbox/templates/dcim/device/base.html:40
@@ -9955,8 +9980,8 @@ msgstr "Køleindtag"
 msgid "Cooling Outflows"
 msgstr "Udstrømning af køling"
 
-#: netbox/dcim/tables/devicetypes.py:141 netbox/dcim/views.py:1614
-#: netbox/dcim/views.py:2100 netbox/dcim/views.py:3179
+#: netbox/dcim/tables/devicetypes.py:141 netbox/dcim/views.py:1627
+#: netbox/dcim/views.py:2113 netbox/dcim/views.py:3192
 #: netbox/netbox/navigation/menu.py:106
 #: netbox/templates/dcim/device/base.html:46
 #: netbox/templates/dcim/devicetype/base.html:38
@@ -9965,8 +9990,8 @@ msgstr "Udstrømning af køling"
 msgid "Front Ports"
 msgstr "Frontporte"
 
-#: netbox/dcim/tables/devicetypes.py:144 netbox/dcim/views.py:1629
-#: netbox/dcim/views.py:2115 netbox/dcim/views.py:3195
+#: netbox/dcim/tables/devicetypes.py:144 netbox/dcim/views.py:1642
+#: netbox/dcim/views.py:2128 netbox/dcim/views.py:3208
 #: netbox/netbox/navigation/menu.py:107
 #: netbox/templates/dcim/buttons/bulk_add_components.html:59
 #: netbox/templates/dcim/device/base.html:49
@@ -9976,17 +10001,17 @@ msgstr "Frontporte"
 msgid "Rear Ports"
 msgstr "Bageste porte"
 
-#: netbox/dcim/tables/devicetypes.py:147 netbox/dcim/views.py:1659
-#: netbox/dcim/views.py:3227 netbox/netbox/navigation/menu.py:115
+#: netbox/dcim/tables/devicetypes.py:147 netbox/dcim/views.py:1672
+#: netbox/dcim/views.py:3240 netbox/netbox/navigation/menu.py:115
 #: netbox/templates/dcim/buttons/bulk_add_components.html:66
 #: netbox/templates/dcim/device/base.html:55
 #: netbox/templates/dcim/devicetype/base.html:47
 msgid "Device Bays"
 msgstr "Enhedspladser"
 
-#: netbox/dcim/tables/devicetypes.py:150 netbox/dcim/views.py:1644
-#: netbox/dcim/views.py:1765 netbox/dcim/views.py:2130
-#: netbox/dcim/views.py:3211 netbox/netbox/navigation/menu.py:114
+#: netbox/dcim/tables/devicetypes.py:150 netbox/dcim/views.py:1657
+#: netbox/dcim/views.py:1778 netbox/dcim/views.py:2143
+#: netbox/dcim/views.py:3224 netbox/netbox/navigation/menu.py:114
 #: netbox/templates/dcim/buttons/bulk_add_components.html:73
 #: netbox/templates/dcim/device/base.html:52
 #: netbox/templates/dcim/devicetype/base.html:44
@@ -10018,8 +10043,8 @@ msgid "Racks"
 msgstr "Racker"
 
 #: netbox/dcim/tables/racks.py:80 netbox/dcim/tables/racks.py:165
-#: netbox/dcim/ui/panels.py:55 netbox/dcim/ui/panels.py:161
-#: netbox/dcim/ui/panels.py:184
+#: netbox/dcim/ui/panels.py:57 netbox/dcim/ui/panels.py:163
+#: netbox/dcim/ui/panels.py:186
 #: netbox/templates/dcim/inc/panels/racktype_dimensions.html:14
 msgid "Height"
 msgstr "Højde"
@@ -10055,13 +10080,13 @@ msgstr "Køleevne"
 msgid "Space"
 msgstr "Rummet"
 
-#: netbox/dcim/tables/racks.py:258 netbox/dcim/ui/panels.py:100
+#: netbox/dcim/tables/racks.py:258 netbox/dcim/ui/panels.py:102
 msgid "Total U's"
 msgstr "Totalt antal U"
 
 #: netbox/dcim/tables/sites.py:22 netbox/dcim/tables/sites.py:41
 #: netbox/extras/forms/filtersets.py:484
-#: netbox/extras/forms/model_forms.py:755 netbox/ipam/forms/bulk_edit.py:114
+#: netbox/extras/forms/model_forms.py:758 netbox/ipam/forms/bulk_edit.py:114
 #: netbox/ipam/forms/model_forms.py:165 netbox/ipam/tables/asn.py:80
 #: netbox/netbox/navigation/menu.py:18 netbox/netbox/navigation/menu.py:22
 msgid "Sites"
@@ -10071,138 +10096,138 @@ msgstr "Områder"
 msgid "VLAN Groups"
 msgstr "VLAN Grupper"
 
-#: netbox/dcim/tests/test_api.py:111 netbox/dcim/tests/test_api.py:139
-#: netbox/dcim/tests/test_api.py:267
+#: netbox/dcim/tests/test_api.py:114 netbox/dcim/tests/test_api.py:142
+#: netbox/dcim/tests/test_api.py:270
 msgid "Test case must set peer_termination_type"
 msgstr "Testcase skal indstille peer_termination_type"
 
-#: netbox/dcim/ui/panels.py:39
+#: netbox/dcim/ui/panels.py:41
 msgid "Timezone"
 msgstr "Tidszone"
 
-#: netbox/dcim/ui/panels.py:40
+#: netbox/dcim/ui/panels.py:42
 msgid "Physical address"
 msgstr "Fysisk adresse"
 
-#: netbox/dcim/ui/panels.py:41
+#: netbox/dcim/ui/panels.py:43
 msgid "Shipping address"
 msgstr "Leveringsadresse"
 
-#: netbox/dcim/ui/panels.py:59
+#: netbox/dcim/ui/panels.py:61
 #, python-brace-format
 msgid "{0} millimeters"
 msgstr "{0} millimeter"
 
-#: netbox/dcim/ui/panels.py:63
+#: netbox/dcim/ui/panels.py:65
 msgid "Starting unit"
 msgstr "Startenhed"
 
-#: netbox/dcim/ui/panels.py:79 netbox/dcim/ui/panels.py:127
-#: netbox/dcim/ui/panels.py:202 netbox/dcim/ui/panels.py:342
+#: netbox/dcim/ui/panels.py:81 netbox/dcim/ui/panels.py:129
+#: netbox/dcim/ui/panels.py:204 netbox/dcim/ui/panels.py:344
 #: netbox/virtualization/forms/filtersets.py:258
 #: netbox/virtualization/ui/panels.py:50
 msgid "Serial number"
 msgstr "Serienummer"
 
-#: netbox/dcim/ui/panels.py:83 netbox/dcim/ui/panels.py:112
-#: netbox/dcim/ui/panels.py:437 netbox/dcim/ui/panels.py:452
+#: netbox/dcim/ui/panels.py:85 netbox/dcim/ui/panels.py:114
+#: netbox/dcim/ui/panels.py:439 netbox/dcim/ui/panels.py:454
 msgid "{} kW"
 msgstr "{} kW"
 
-#: netbox/dcim/ui/panels.py:84
+#: netbox/dcim/ui/panels.py:86
 msgid "Space utilization"
 msgstr "Rumudnyttelse"
 
-#: netbox/dcim/ui/panels.py:85
+#: netbox/dcim/ui/panels.py:87
 msgid "Power utilization"
 msgstr "Strømudnyttelse"
 
-#: netbox/dcim/ui/panels.py:90
+#: netbox/dcim/ui/panels.py:92
 msgid "Maximum weight"
 msgstr "Maksimal vægt"
 
-#: netbox/dcim/ui/panels.py:91 netbox/dcim/ui/panels.py:169
+#: netbox/dcim/ui/panels.py:93 netbox/dcim/ui/panels.py:171
 msgid "Total weight"
 msgstr "Samlet vægt"
 
-#: netbox/dcim/ui/panels.py:121
+#: netbox/dcim/ui/panels.py:123
 msgid "Parent device"
 msgstr "Forældreenhed"
 
-#: netbox/dcim/ui/panels.py:133 netbox/templates/dcim/device_edit.html:73
+#: netbox/dcim/ui/panels.py:135 netbox/templates/dcim/device_edit.html:73
 #: netbox/virtualization/forms/model_forms.py:306
 msgid "Management"
 msgstr "Ledelse"
 
-#: netbox/dcim/ui/panels.py:150
+#: netbox/dcim/ui/panels.py:152
 msgid "Out-of-band IP"
 msgstr "IP uden for båndet"
 
-#: netbox/dcim/ui/panels.py:162 netbox/dcim/ui/panels.py:192
+#: netbox/dcim/ui/panels.py:164 netbox/dcim/ui/panels.py:194
 msgid "Front image"
 msgstr "Frontbillede"
 
-#: netbox/dcim/ui/panels.py:163 netbox/dcim/ui/panels.py:193
+#: netbox/dcim/ui/panels.py:165 netbox/dcim/ui/panels.py:195
 msgid "Rear image"
 msgstr "Bagbillede"
 
-#: netbox/dcim/ui/panels.py:186
+#: netbox/dcim/ui/panels.py:188
 msgid "Full depth"
 msgstr "Fuld dybde"
 
-#: netbox/dcim/ui/panels.py:188
+#: netbox/dcim/ui/panels.py:190
 msgid "Parent/child"
 msgstr "Overordnet/underordnet"
 
-#: netbox/dcim/ui/panels.py:221
+#: netbox/dcim/ui/panels.py:223
 msgid "Model name"
 msgstr "Modelnavn"
 
-#: netbox/dcim/ui/panels.py:312 netbox/dcim/ui/panels.py:323
+#: netbox/dcim/ui/panels.py:314 netbox/dcim/ui/panels.py:325
 msgid "Positions"
 msgstr "Positioner"
 
-#: netbox/dcim/ui/panels.py:361
+#: netbox/dcim/ui/panels.py:363
 msgid "Parent item"
 msgstr "Overordnet element"
 
-#: netbox/dcim/ui/panels.py:411
+#: netbox/dcim/ui/panels.py:413
 msgid "Connected device"
 msgstr "Tilsluttet enhed"
 
-#: netbox/dcim/ui/panels.py:416
+#: netbox/dcim/ui/panels.py:418
 msgid "Utilization (allocated)"
 msgstr "Udnyttelse (allokeret)"
 
-#: netbox/dcim/ui/panels.py:422
+#: netbox/dcim/ui/panels.py:424
 msgid "Electrical Characteristics"
 msgstr "Elektriske egenskaber"
 
-#: netbox/dcim/ui/panels.py:450
+#: netbox/dcim/ui/panels.py:452
 msgid "Cooling Characteristics"
 msgstr "Køleegenskaber"
 
-#: netbox/dcim/ui/panels.py:459 netbox/vpn/ui/panels.py:93
+#: netbox/dcim/ui/panels.py:461 netbox/vpn/ui/panels.py:93
 msgid "Identifier"
 msgstr "Identifikator"
 
-#: netbox/dcim/ui/panels.py:478
+#: netbox/dcim/ui/panels.py:480
 msgid "Primary for interface"
 msgstr "Primær til grænseflade"
 
-#: netbox/dcim/ui/panels.py:526
+#: netbox/dcim/ui/panels.py:528
 msgid "Virtual Chassis Members"
 msgstr "Virtuelle chassismedlemmer"
 
-#: netbox/dcim/ui/panels.py:561
+#: netbox/dcim/ui/panels.py:563
 msgid "Power Utilization"
 msgstr "Strømforbrug"
 
-#: netbox/dcim/ui/panels.py:592
+#: netbox/dcim/ui/panels.py:594
 msgid "Transmit power"
 msgstr "Sendeeffekt"
 
-#: netbox/dcim/ui/panels.py:616
+#: netbox/dcim/ui/panels.py:618
 msgid "VLAN translation"
 msgstr "VLAN oversættelse"
 
@@ -10228,32 +10253,32 @@ msgstr ""
 msgid "Disconnected {count} {type}"
 msgstr "Afbrudt {count} {type}"
 
-#: netbox/dcim/views.py:277
+#: netbox/dcim/views.py:290
 msgid "Child Regions"
 msgstr "Underordnede regioner"
 
-#: netbox/dcim/views.py:416 netbox/tenancy/views.py:66
+#: netbox/dcim/views.py:429 netbox/tenancy/views.py:66
 #: netbox/tenancy/views.py:253 netbox/wireless/views.py:61
 msgid "Child Groups"
 msgstr "Børnegrupper"
 
-#: netbox/dcim/views.py:576 netbox/dcim/views.py:723 netbox/dcim/views.py:1218
+#: netbox/dcim/views.py:589 netbox/dcim/views.py:736 netbox/dcim/views.py:1231
 msgid "Non-Racked Devices"
 msgstr "Enheder uden rack"
 
-#: netbox/dcim/views.py:708
+#: netbox/dcim/views.py:721
 msgid "Child Locations"
 msgstr "Underordnede placeringer"
 
-#: netbox/dcim/views.py:1199 netbox/netbox/navigation/menu.py:53
+#: netbox/dcim/views.py:1212 netbox/netbox/navigation/menu.py:53
 msgid "Reservations"
 msgstr "Reservationer"
 
-#: netbox/dcim/views.py:1760
+#: netbox/dcim/views.py:1773
 msgid "Compatible Module Types"
 msgstr "Kompatible modultyper"
 
-#: netbox/dcim/views.py:1971
+#: netbox/dcim/views.py:1984
 #, python-format
 msgid ""
 "%(count)d installed module of this type is now incompatible with its module "
@@ -10268,7 +10293,7 @@ msgstr[1] ""
 "%(count)d installerede moduler af denne type er nu uforenelige med deres "
 "modulpladser på grund af modstridende begrænsninger af bugtetypen."
 
-#: netbox/dcim/views.py:2175
+#: netbox/dcim/views.py:2188
 #, python-format
 msgid ""
 "%(count)d installed module is incompatible with its module bay due to "
@@ -10283,7 +10308,7 @@ msgstr[1] ""
 "%(count)d installerede moduler er uforenelige med deres modulpladser på "
 "grund af modstridende begrænsninger af bugtetypen."
 
-#: netbox/dcim/views.py:2217
+#: netbox/dcim/views.py:2230
 #, python-format
 msgid ""
 "%(count)d installed module is now incompatible with its module bay due to "
@@ -10298,65 +10323,65 @@ msgstr[1] ""
 "%(count)d installerede moduler er nu uforenelige med deres modulpladser på "
 "grund af modstridende begrænsninger af bugtetypen."
 
-#: netbox/dcim/views.py:2803
+#: netbox/dcim/views.py:2816
 msgid "Child Device Roles"
 msgstr "Underordnede enhedsroller"
 
-#: netbox/dcim/views.py:2911
+#: netbox/dcim/views.py:2924
 msgid "Child Platforms"
 msgstr "Underordnede platforme"
 
-#: netbox/dcim/views.py:3003 netbox/netbox/navigation/menu.py:226
+#: netbox/dcim/views.py:3016 netbox/netbox/navigation/menu.py:226
 #: netbox/virtualization/views.py:498
 msgid "Application Services"
 msgstr "Applikationstjenester"
 
-#: netbox/dcim/views.py:3264 netbox/extras/forms/filtersets.py:445
-#: netbox/extras/forms/model_forms.py:815 netbox/extras/ui/panels.py:450
+#: netbox/dcim/views.py:3277 netbox/extras/forms/filtersets.py:445
+#: netbox/extras/forms/model_forms.py:818 netbox/extras/ui/panels.py:450
 #: netbox/virtualization/forms/model_forms.py:308
 #: netbox/virtualization/views.py:574
 msgid "Config Context"
 msgstr "Konfigurationskontekst"
 
-#: netbox/dcim/views.py:3275 netbox/virtualization/views.py:585
+#: netbox/dcim/views.py:3288 netbox/virtualization/views.py:585
 msgid "Render Config"
 msgstr "Gengivelseskonfiguration"
 
-#: netbox/dcim/views.py:3288 netbox/extras/tables/tables.py:760
+#: netbox/dcim/views.py:3301 netbox/extras/tables/tables.py:760
 #: netbox/netbox/navigation/menu.py:269 netbox/netbox/navigation/menu.py:271
 #: netbox/virtualization/views.py:283
 msgid "Virtual Machines"
 msgstr "Virtuelle maskiner"
 
-#: netbox/dcim/views.py:3975 netbox/netbox/navigation/menu.py:89
+#: netbox/dcim/views.py:3988 netbox/netbox/navigation/menu.py:89
 msgid "Virtual Device Contexts"
 msgstr "Virtuelle enhedskontekster"
 
-#: netbox/dcim/views.py:4014 netbox/ipam/forms/filtersets.py:469
+#: netbox/dcim/views.py:4027 netbox/ipam/forms/filtersets.py:469
 #: netbox/ipam/models/vlans.py:312 netbox/ipam/tables/ip.py:121
-#: netbox/ipam/tables/vlans.py:52 netbox/ipam/views.py:1413
+#: netbox/ipam/tables/vlans.py:52 netbox/ipam/views.py:1433
 #: netbox/netbox/navigation/menu.py:213 netbox/netbox/navigation/menu.py:215
 msgid "VLANs"
 msgstr "VLAN'er"
 
-#: netbox/dcim/views.py:4016
+#: netbox/dcim/views.py:4029
 msgid "LAG Members"
 msgstr "LAG-medlemmer"
 
-#: netbox/dcim/views.py:4017 netbox/virtualization/ui/panels.py:112
+#: netbox/dcim/views.py:4030 netbox/virtualization/ui/panels.py:112
 #: netbox/virtualization/views.py:692
 msgid "VLAN Translation"
 msgstr "VLAN-oversættelse"
 
-#: netbox/dcim/views.py:4018
+#: netbox/dcim/views.py:4031
 msgid "Bridged Interfaces"
 msgstr "Brobaserede grænseflader"
 
-#: netbox/dcim/views.py:4019 netbox/virtualization/views.py:693
+#: netbox/dcim/views.py:4032 netbox/virtualization/views.py:693
 msgid "Child Interfaces"
 msgstr "Underordnede grænseflader"
 
-#: netbox/dcim/views.py:4421
+#: netbox/dcim/views.py:4434
 msgid ""
 "The module currently installed in this bay is incompatible with the new bay "
 "type constraints. Consider removing or replacing it."
@@ -10364,7 +10389,7 @@ msgstr ""
 "Modulet, der aktuelt er installeret i denne bugt, er uforeneligt med de nye "
 "begrænsninger af bugtetypen. Overvej at fjerne eller udskifte det."
 
-#: netbox/dcim/views.py:4467
+#: netbox/dcim/views.py:4480
 #, python-format
 msgid ""
 "%(count)d module bay now has an incompatible module installed due to "
@@ -10379,45 +10404,45 @@ msgstr[1] ""
 "%(count)d modulpladser har nu inkompatible moduler installeret på grund af "
 "modstridende begrænsninger af bugtetypen."
 
-#: netbox/dcim/views.py:4564
+#: netbox/dcim/views.py:4577
 #, python-brace-format
 msgid "Installed device {device} in bay {device_bay}."
 msgstr "Installeret enhed {device} i pladsen {device_bay}."
 
-#: netbox/dcim/views.py:4605
+#: netbox/dcim/views.py:4618
 #, python-brace-format
 msgid "Removed device {device} from bay {device_bay}."
 msgstr "Fjernet enhed {device} fra pladsen {device_bay}."
 
-#: netbox/dcim/views.py:4731 netbox/ipam/tables/ip.py:184
+#: netbox/dcim/views.py:4744 netbox/ipam/tables/ip.py:184
 msgid "Children"
 msgstr "Underordnede"
 
-#: netbox/dcim/views.py:5358
+#: netbox/dcim/views.py:5371
 #, python-brace-format
 msgid "Added member <a href=\"{url}\">{device}</a>"
 msgstr "Tilføjet medlem <a href=\"{url}\">{device}</a>"
 
-#: netbox/dcim/views.py:5416
+#: netbox/dcim/views.py:5429
 #, python-brace-format
 msgid "Unable to remove master device {device} from the virtual chassis."
 msgstr "Kan ikke fjerne masterenheden {device} fra det virtuelle chassis."
 
-#: netbox/dcim/views.py:5449
+#: netbox/dcim/views.py:5462
 #, python-brace-format
 msgid "Removed {device} from virtual chassis {chassis}"
 msgstr "Fjernet {device} fra virtuelt chassis {chassis}"
 
-#: netbox/dcim/views.py:5986
+#: netbox/dcim/views.py:5999
 msgid "This MAC address is not assigned to an interface."
 msgstr "Denne MAC-adresse er ikke tildelt en grænseflade."
 
-#: netbox/dcim/views.py:5996
+#: netbox/dcim/views.py:6009
 #, python-brace-format
 msgid "You do not have permission to modify {object}."
 msgstr "Du har ikke tilladelse til at ændre {object}."
 
-#: netbox/dcim/views.py:6008
+#: netbox/dcim/views.py:6021
 #, python-brace-format
 msgid "Set {mac} as primary MAC address for {interface}."
 msgstr "Sæt {mac} som primær MAC-adresse for {interface}."
@@ -10968,7 +10993,7 @@ msgstr "Timeout-værdi for hentning af feedet (i sekunder)"
 #: netbox/extras/dashboard/widgets.py:434
 #: netbox/templates/account/base.html:10
 #: netbox/templates/account/bookmarks.html:7
-#: netbox/templates/inc/user_menu.html:41
+#: netbox/templates/inc/user_menu.html:43
 msgid "Bookmarks"
 msgstr "Bogmærker"
 
@@ -10976,7 +11001,7 @@ msgstr "Bogmærker"
 msgid "Show your personal bookmarks"
 msgstr "Vis dine personlige bogmærker"
 
-#: netbox/extras/event_rules.py:28 netbox/extras/forms/model_forms.py:581
+#: netbox/extras/event_rules.py:28 netbox/extras/forms/model_forms.py:584
 #: netbox/extras/ui/panels.py:332
 msgid "Webhook"
 msgstr "Webhook"
@@ -11082,7 +11107,7 @@ msgstr "Lejergruppe"
 msgid "Tenant group (slug)"
 msgstr "Lejergruppe (slug)"
 
-#: netbox/extras/filtersets.py:849 netbox/extras/forms/model_forms.py:703
+#: netbox/extras/filtersets.py:849 netbox/extras/forms/model_forms.py:706
 #: netbox/extras/ui/panels.py:406
 msgid "Tag"
 msgstr "Mærke"
@@ -11197,7 +11222,7 @@ msgid "Shared"
 msgstr "Delt"
 
 #: netbox/extras/forms/bulk_edit.py:263 netbox/extras/forms/filtersets.py:342
-#: netbox/extras/forms/model_forms.py:575 netbox/extras/models/models.py:239
+#: netbox/extras/forms/model_forms.py:578 netbox/extras/models/models.py:239
 #: netbox/extras/ui/panels.py:352
 msgid "HTTP method"
 msgstr "HTTP-metode"
@@ -11226,7 +11251,7 @@ msgid "Timeout"
 msgstr "Timeout"
 
 #: netbox/extras/forms/bulk_edit.py:307 netbox/extras/forms/bulk_import.py:320
-#: netbox/extras/forms/model_forms.py:611
+#: netbox/extras/forms/model_forms.py:614
 msgid "Event types"
 msgstr "Begivenhedstyper"
 
@@ -11234,7 +11259,7 @@ msgstr "Begivenhedstyper"
 msgid "Conditions"
 msgstr "Betingelser"
 
-#: netbox/extras/forms/bulk_edit.py:317 netbox/extras/forms/model_forms.py:619
+#: netbox/extras/forms/bulk_edit.py:317 netbox/extras/forms/model_forms.py:622
 msgid "Enter conditions in <a href=\"https://json.org/\">JSON</a> format."
 msgstr "Indtast betingelser i <a href=\"https://json.org/\">JSON</a> formatere."
 
@@ -11259,8 +11284,8 @@ msgstr "Automatisk synkronisering aktiveret"
 #: netbox/extras/forms/model_forms.py:347
 #: netbox/extras/forms/model_forms.py:379
 #: netbox/extras/forms/model_forms.py:422
-#: netbox/extras/forms/model_forms.py:606
-#: netbox/extras/forms/model_forms.py:697
+#: netbox/extras/forms/model_forms.py:609
+#: netbox/extras/forms/model_forms.py:700
 #: netbox/users/forms/model_forms.py:336
 msgid "Object types"
 msgstr "Objekttyper"
@@ -11346,7 +11371,7 @@ msgstr ""
 
 #: netbox/extras/forms/bulk_import.py:183
 #: netbox/extras/forms/model_forms.py:383
-#: netbox/extras/forms/model_forms.py:862
+#: netbox/extras/forms/model_forms.py:865
 msgid "Template code"
 msgstr "Skabelonkode"
 
@@ -11385,7 +11410,7 @@ msgstr ""
 #: netbox/extras/forms/bulk_import.py:229
 #: netbox/extras/forms/bulk_import.py:285
 #: netbox/extras/forms/model_forms.py:414
-#: netbox/extras/forms/model_forms.py:897
+#: netbox/extras/forms/model_forms.py:900
 msgid "Must specify either local content or a data file"
 msgstr "Skal angive enten lokalt indhold eller en datafil"
 
@@ -11501,7 +11526,7 @@ msgstr "Valg"
 
 #: netbox/extras/forms/filtersets.py:200 netbox/extras/forms/filtersets.py:543
 #: netbox/extras/forms/model_forms.py:392
-#: netbox/extras/forms/model_forms.py:872
+#: netbox/extras/forms/model_forms.py:875
 msgid "Rendering"
 msgstr "Gengivelse"
 
@@ -11527,7 +11552,7 @@ msgid "Event type"
 msgstr "Begivenhedstype"
 
 #: netbox/extras/forms/filtersets.py:381
-#: netbox/extras/forms/model_forms.py:600
+#: netbox/extras/forms/model_forms.py:603
 msgid "Action type"
 msgstr "Handlingstype"
 
@@ -11540,42 +11565,42 @@ msgid "Allowed object type"
 msgstr "Tilladt objekttype"
 
 #: netbox/extras/forms/filtersets.py:474
-#: netbox/extras/forms/model_forms.py:745 netbox/netbox/navigation/menu.py:20
+#: netbox/extras/forms/model_forms.py:748 netbox/netbox/navigation/menu.py:20
 msgid "Regions"
 msgstr "Regioner"
 
 #: netbox/extras/forms/filtersets.py:479
-#: netbox/extras/forms/model_forms.py:750
+#: netbox/extras/forms/model_forms.py:753
 msgid "Site groups"
 msgstr "Områdegrupper"
 
 #: netbox/extras/forms/filtersets.py:489
-#: netbox/extras/forms/model_forms.py:760 netbox/netbox/navigation/menu.py:23
+#: netbox/extras/forms/model_forms.py:763 netbox/netbox/navigation/menu.py:23
 msgid "Locations"
 msgstr "Steder"
 
 #: netbox/extras/forms/filtersets.py:494
-#: netbox/extras/forms/model_forms.py:765
+#: netbox/extras/forms/model_forms.py:768
 msgid "Device types"
 msgstr "Enhedstyper"
 
 #: netbox/extras/forms/filtersets.py:499
-#: netbox/extras/forms/model_forms.py:770
+#: netbox/extras/forms/model_forms.py:773
 msgid "Roles"
 msgstr "Roller"
 
 #: netbox/extras/forms/filtersets.py:509
-#: netbox/extras/forms/model_forms.py:780
+#: netbox/extras/forms/model_forms.py:783
 msgid "Cluster types"
 msgstr "Klyngetyper"
 
 #: netbox/extras/forms/filtersets.py:514
-#: netbox/extras/forms/model_forms.py:785
+#: netbox/extras/forms/model_forms.py:788
 msgid "Cluster groups"
 msgstr "Klyngegrupper"
 
 #: netbox/extras/forms/filtersets.py:519
-#: netbox/extras/forms/model_forms.py:790 netbox/netbox/navigation/menu.py:278
+#: netbox/extras/forms/model_forms.py:793 netbox/netbox/navigation/menu.py:278
 #: netbox/netbox/navigation/menu.py:280
 #: netbox/virtualization/tables/clusters.py:23
 #: netbox/virtualization/tables/clusters.py:46
@@ -11583,7 +11608,7 @@ msgid "Clusters"
 msgstr "Klynger"
 
 #: netbox/extras/forms/filtersets.py:524
-#: netbox/extras/forms/model_forms.py:795
+#: netbox/extras/forms/model_forms.py:798
 msgid "Tenant groups"
 msgstr "Lejergrupper"
 
@@ -11727,7 +11752,7 @@ msgid "Export Template"
 msgstr "Eksport skabelon"
 
 #: netbox/extras/forms/model_forms.py:407
-#: netbox/extras/forms/model_forms.py:890
+#: netbox/extras/forms/model_forms.py:893
 msgid "Template content is populated from the remote source selected below."
 msgstr ""
 "Skabelonindhold udfyldes fra den fjerntliggende kilde, der er valgt "
@@ -11751,31 +11776,31 @@ msgstr ""
 "Angiv en kommasepareret liste med kolonnenavne. Indsæt et navn med en "
 "bindestreg for at vende rækkefølgen."
 
-#: netbox/extras/forms/model_forms.py:465 netbox/utilities/forms/forms.py:173
+#: netbox/extras/forms/model_forms.py:465 netbox/utilities/forms/forms.py:241
 msgid "Available Columns"
 msgstr "Tilgængelige kolonner"
 
-#: netbox/extras/forms/model_forms.py:472 netbox/utilities/forms/forms.py:181
+#: netbox/extras/forms/model_forms.py:472 netbox/utilities/forms/forms.py:249
 msgid "Selected Columns"
 msgstr "Udvalgte kolonner"
 
-#: netbox/extras/forms/model_forms.py:557
+#: netbox/extras/forms/model_forms.py:560
 msgid "A notification group specify at least one user or group."
 msgstr "En meddelelsesgruppe angiver mindst én bruger eller gruppe."
 
-#: netbox/extras/forms/model_forms.py:584 netbox/extras/ui/panels.py:350
+#: netbox/extras/forms/model_forms.py:587 netbox/extras/ui/panels.py:350
 msgid "HTTP Request"
 msgstr "HTTP-anmodning"
 
-#: netbox/extras/forms/model_forms.py:586 netbox/extras/ui/panels.py:360
+#: netbox/extras/forms/model_forms.py:589 netbox/extras/ui/panels.py:360
 msgid "SSL"
 msgstr "SSL"
 
-#: netbox/extras/forms/model_forms.py:614
+#: netbox/extras/forms/model_forms.py:617
 msgid "Action choice"
 msgstr "Valg af handling"
 
-#: netbox/extras/forms/model_forms.py:623
+#: netbox/extras/forms/model_forms.py:626
 msgid ""
 "Enter parameters to pass to the action in <a "
 "href=\"https://json.org/\">JSON</a> format."
@@ -11783,28 +11808,28 @@ msgstr ""
 "Indtast parametre, der skal overføres til handlingen i <a "
 "href=\"https://json.org/\">JSON</a> formatere."
 
-#: netbox/extras/forms/model_forms.py:628 netbox/extras/ui/panels.py:371
+#: netbox/extras/forms/model_forms.py:631 netbox/extras/ui/panels.py:371
 msgid "Event Rule"
 msgstr "Begivenhedsregel"
 
-#: netbox/extras/forms/model_forms.py:629
+#: netbox/extras/forms/model_forms.py:632
 msgid "Triggers"
 msgstr "Udløsere"
 
-#: netbox/extras/forms/model_forms.py:726 netbox/extras/ui/panels.py:439
+#: netbox/extras/forms/model_forms.py:729 netbox/extras/ui/panels.py:439
 msgid "Config Context Profile"
 msgstr "Konfigurer kontekstprofil"
 
-#: netbox/extras/forms/model_forms.py:800 netbox/netbox/navigation/menu.py:29
+#: netbox/extras/forms/model_forms.py:803 netbox/netbox/navigation/menu.py:29
 #: netbox/tenancy/tables/tenants.py:18
 msgid "Tenants"
 msgstr "Lejere"
 
-#: netbox/extras/forms/model_forms.py:844
+#: netbox/extras/forms/model_forms.py:847
 msgid "Data is populated from the remote source selected below."
 msgstr "Data udfyldes fra den fjerntliggende kilde, der er valgt nedenfor."
 
-#: netbox/extras/forms/model_forms.py:850
+#: netbox/extras/forms/model_forms.py:853
 msgid "Must specify either local data or a data file"
 msgstr "Skal angive enten lokale data eller en datafil"
 
@@ -11847,7 +11872,7 @@ msgstr "Interval, hvor scriptet køres igen (i minutter)"
 
 #: netbox/extras/forms/scripts.py:43 netbox/templates/account/base.html:13
 #: netbox/templates/account/notifications.html:7
-#: netbox/templates/inc/user_menu.html:15
+#: netbox/templates/inc/user_menu.html:16
 msgid "Notifications"
 msgstr "Meddelelser"
 
@@ -11892,7 +11917,7 @@ msgstr "konfig-kontekstprofiler"
 #: netbox/extras/models/configs.py:96 netbox/extras/models/models.py:440
 #: netbox/extras/models/models.py:615 netbox/extras/models/models.py:699
 #: netbox/extras/models/search.py:49 netbox/extras/models/tags.py:45
-#: netbox/ipam/models/ip.py:202 netbox/netbox/models/mixins.py:33
+#: netbox/ipam/models/ip.py:230 netbox/netbox/models/mixins.py:33
 #: netbox/utilities/conversion.py:57
 msgid "weight"
 msgstr "vægt"
@@ -13611,7 +13636,7 @@ msgid "VLAN number (1-4094)"
 msgstr "VLAN-nummer (1-4094)"
 
 #: netbox/ipam/filtersets.py:519 netbox/ipam/filtersets.py:523
-#: netbox/ipam/filtersets.py:622 netbox/ipam/forms/model_forms.py:582
+#: netbox/ipam/filtersets.py:622 netbox/ipam/forms/model_forms.py:583
 #: netbox/tenancy/forms/bulk_edit.py:108 netbox/tenancy/ui/panels.py:17
 msgid "Address"
 msgstr "Adresse"
@@ -13676,7 +13701,7 @@ msgstr "FHRP-gruppen (ID)"
 msgid "IP address (ID)"
 msgstr "IP-adresse (ID)"
 
-#: netbox/ipam/filtersets.py:1441 netbox/ipam/models/ip.py:1037
+#: netbox/ipam/filtersets.py:1441 netbox/ipam/models/ip.py:1065
 msgid "IP address"
 msgstr "IP adresse"
 
@@ -13726,7 +13751,7 @@ msgstr "CIDR-maske (f.eks. /24) er påkrævet."
 msgid "Pattern"
 msgstr "Mønster"
 
-#: netbox/ipam/forms/bulk_create.py:28 netbox/ipam/forms/model_forms.py:678
+#: netbox/ipam/forms/bulk_create.py:28 netbox/ipam/forms/model_forms.py:679
 #: netbox/ipam/ui/panels.py:162
 msgid "VLAN IDs"
 msgstr "VLAN-id'er"
@@ -13755,7 +13780,7 @@ msgstr "Er privat"
 #: netbox/ipam/forms/model_forms.py:101 netbox/ipam/forms/model_forms.py:114
 #: netbox/ipam/forms/model_forms.py:136 netbox/ipam/forms/model_forms.py:154
 #: netbox/ipam/models/asns.py:32 netbox/ipam/models/asns.py:132
-#: netbox/ipam/models/ip.py:74 netbox/ipam/models/ip.py:90
+#: netbox/ipam/models/ip.py:102 netbox/ipam/models/ip.py:118
 #: netbox/ipam/tables/asn.py:20 netbox/ipam/tables/asn.py:55
 #: netbox/ipam/ui/panels.py:60 netbox/ipam/ui/panels.py:68
 #: netbox/ipam/ui/panels.py:76
@@ -13767,14 +13792,14 @@ msgid "Date added"
 msgstr "Dato tilføjet"
 
 #: netbox/ipam/forms/bulk_edit.py:181 netbox/ipam/forms/filtersets.py:286
-#: netbox/ipam/forms/model_forms.py:689 netbox/ipam/forms/model_forms.py:720
+#: netbox/ipam/forms/model_forms.py:690 netbox/ipam/forms/model_forms.py:721
 #: netbox/ipam/tables/ip.py:205 netbox/templates/ipam/vlan_edit.html:53
 msgid "VLAN Group"
 msgstr "VLAN-gruppen"
 
 #: netbox/ipam/forms/bulk_edit.py:186 netbox/ipam/forms/bulk_import.py:202
 #: netbox/ipam/forms/filtersets.py:291 netbox/ipam/forms/model_forms.py:226
-#: netbox/ipam/forms/model_forms.py:768 netbox/ipam/models/vlans.py:311
+#: netbox/ipam/forms/model_forms.py:769 netbox/ipam/models/vlans.py:311
 #: netbox/ipam/tables/ip.py:210 netbox/ipam/ui/panels.py:148
 #: netbox/templates/ipam/inc/vlan_edit_header.html:9
 #: netbox/templates/ipam/vlan_edit.html:18 netbox/vpn/forms/bulk_import.py:309
@@ -13797,7 +13822,7 @@ msgstr "Er en pool"
 
 #: netbox/ipam/forms/bulk_edit.py:225 netbox/ipam/forms/bulk_edit.py:269
 #: netbox/ipam/forms/filtersets.py:278 netbox/ipam/forms/filtersets.py:337
-#: netbox/ipam/models/ip.py:273
+#: netbox/ipam/models/ip.py:301
 msgid "Treat as fully utilized"
 msgstr "Behandl som fuldt udnyttet"
 
@@ -13810,13 +13835,13 @@ msgstr "VLAN-tildeling"
 msgid "Treat as populated"
 msgstr "Behandl som befolket"
 
-#: netbox/ipam/forms/bulk_edit.py:311 netbox/ipam/models/ip.py:1015
+#: netbox/ipam/forms/bulk_edit.py:311 netbox/ipam/models/ip.py:1043
 msgid "DNS name"
 msgstr "DNS-navn"
 
 #: netbox/ipam/forms/bulk_edit.py:326 netbox/ipam/forms/bulk_import.py:470
 #: netbox/ipam/forms/filtersets.py:443 netbox/ipam/forms/filtersets.py:664
-#: netbox/ipam/forms/model_forms.py:565
+#: netbox/ipam/forms/model_forms.py:566
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:8
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:20
 #: netbox/ipam/templates/ipam/widgets/port_mappings.html:48
@@ -13832,7 +13857,7 @@ msgid "Group ID"
 msgstr "Gruppe-ID"
 
 #: netbox/ipam/forms/bulk_edit.py:338 netbox/ipam/forms/filtersets.py:455
-#: netbox/ipam/forms/model_forms.py:569 netbox/wireless/forms/bulk_edit.py:65
+#: netbox/ipam/forms/model_forms.py:570 netbox/wireless/forms/bulk_edit.py:65
 #: netbox/wireless/forms/bulk_edit.py:107
 #: netbox/wireless/forms/bulk_import.py:63
 #: netbox/wireless/forms/bulk_import.py:66
@@ -13849,7 +13874,7 @@ msgid "Authentication key"
 msgstr "Autentificeringsnøgle"
 
 #: netbox/ipam/forms/bulk_edit.py:354 netbox/ipam/forms/filtersets.py:435
-#: netbox/ipam/forms/model_forms.py:592 netbox/ipam/ui/panels.py:189
+#: netbox/ipam/forms/model_forms.py:593 netbox/ipam/ui/panels.py:189
 #: netbox/netbox/navigation/menu.py:445 netbox/vpn/forms/model_forms.py:378
 #: netbox/wireless/forms/bulk_edit.py:83
 #: netbox/wireless/forms/bulk_edit.py:135
@@ -13865,7 +13890,7 @@ msgid "VLAN ID ranges"
 msgstr "VLAN-ID-intervaller"
 
 #: netbox/ipam/forms/bulk_edit.py:430 netbox/ipam/forms/bulk_import.py:548
-#: netbox/ipam/forms/filtersets.py:626 netbox/ipam/forms/model_forms.py:711
+#: netbox/ipam/forms/filtersets.py:626 netbox/ipam/forms/model_forms.py:712
 #: netbox/ipam/models/vlans.py:268 netbox/ipam/tables/vlans.py:110
 msgid "Q-in-Q role"
 msgstr "Q-in-Q-rolle"
@@ -13879,7 +13904,7 @@ msgid "Site & Group"
 msgstr "Område & Gruppe"
 
 #: netbox/ipam/forms/bulk_edit.py:464 netbox/ipam/forms/bulk_import.py:578
-#: netbox/ipam/forms/model_forms.py:795 netbox/ipam/tables/vlans.py:234
+#: netbox/ipam/forms/model_forms.py:796 netbox/ipam/tables/vlans.py:234
 #: netbox/ipam/ui/panels.py:174 netbox/vpn/forms/model_forms.py:360
 #: netbox/vpn/forms/model_forms.py:407
 msgid "Policy"
@@ -13936,7 +13961,7 @@ msgstr "Område-id"
 
 #: netbox/ipam/forms/bulk_import.py:337 netbox/ipam/forms/filtersets.py:697
 #: netbox/ipam/forms/model_forms.py:355 netbox/ipam/forms/model_forms.py:384
-#: netbox/ipam/forms/model_forms.py:591
+#: netbox/ipam/forms/model_forms.py:592
 msgid "FHRP Group"
 msgstr "FHRP-gruppen"
 
@@ -14131,7 +14156,7 @@ msgstr "Lokalt VLAN-id"
 msgid "Remote VLAN ID"
 msgstr "Fjernbetjent VLAN-id"
 
-#: netbox/ipam/forms/filtersets.py:572 netbox/ipam/forms/model_forms.py:769
+#: netbox/ipam/forms/filtersets.py:572 netbox/ipam/forms/model_forms.py:770
 msgid "Q-in-Q/802.1ad"
 msgstr "Q-i-Q/802.1ad"
 
@@ -14161,11 +14186,11 @@ msgstr "Aggregeret"
 msgid "ASN Range"
 msgstr "ASN-interval"
 
-#: netbox/ipam/forms/model_forms.py:212 netbox/ipam/models/ip.py:255
+#: netbox/ipam/forms/model_forms.py:212 netbox/ipam/models/ip.py:283
 msgid "Operational status of this prefix"
 msgstr "Driftsstatus for dette præfiks"
 
-#: netbox/ipam/forms/model_forms.py:290 netbox/ipam/models/ip.py:686
+#: netbox/ipam/forms/model_forms.py:290 netbox/ipam/models/ip.py:714
 msgid "Operational status of this range"
 msgstr "Driftsstatus for denne rækkevidde"
 
@@ -14173,13 +14198,13 @@ msgstr "Driftsstatus for denne rækkevidde"
 msgid "IP Range"
 msgstr "IP-interval"
 
-#: netbox/ipam/forms/model_forms.py:325 netbox/ipam/forms/model_forms.py:524
-#: netbox/ipam/models/ip.py:977
+#: netbox/ipam/forms/model_forms.py:325 netbox/ipam/forms/model_forms.py:525
+#: netbox/ipam/models/ip.py:1005
 msgid "The operational status of this IP"
 msgstr "Den operationelle status for denne IP"
 
-#: netbox/ipam/forms/model_forms.py:331 netbox/ipam/forms/model_forms.py:530
-#: netbox/ipam/models/ip.py:985
+#: netbox/ipam/forms/model_forms.py:331 netbox/ipam/forms/model_forms.py:531
+#: netbox/ipam/models/ip.py:1013
 msgid "The functional role of this IP"
 msgstr "Den funktionelle rolle af denne IP"
 
@@ -14195,28 +14220,28 @@ msgstr "Gør dette til enhedens off-band IP"
 msgid "NAT IP (Inside)"
 msgstr "NAT IP (intern)"
 
-#: netbox/ipam/forms/model_forms.py:450
+#: netbox/ipam/forms/model_forms.py:451
 msgid "An IP address can only be assigned to a single object."
 msgstr "En IP-adresse kan kun tildeles et enkelt objekt."
 
-#: netbox/ipam/forms/model_forms.py:457
+#: netbox/ipam/forms/model_forms.py:458
 msgid "Cannot reassign primary IP address for the parent device/VM"
 msgstr "Kan ikke omtildele primær IP-adresse til den overordnede enhed/VM"
 
-#: netbox/ipam/forms/model_forms.py:461
+#: netbox/ipam/forms/model_forms.py:462
 msgid "Cannot reassign out-of-Band IP address for the parent device"
 msgstr ""
 "Det er ikke muligt at omfordele IP-adressen uden for båndet til den "
 "overordnede enhed"
 
-#: netbox/ipam/forms/model_forms.py:471
+#: netbox/ipam/forms/model_forms.py:472
 msgid ""
 "Only IP addresses assigned to an interface can be designated as primary IPs."
 msgstr ""
 "Kun IP-adresser, der er tildelt en grænseflade, kan betegnes som primære "
 "IP'er."
 
-#: netbox/ipam/forms/model_forms.py:479
+#: netbox/ipam/forms/model_forms.py:480
 msgid ""
 "Only IP addresses assigned to a device interface can be designated as the "
 "out-of-band IP for a device."
@@ -14224,27 +14249,27 @@ msgstr ""
 "Kun IP-adresser, der er tildelt en enhedsgrænseflade, kan betegnes som en "
 "enheds off-band IP."
 
-#: netbox/ipam/forms/model_forms.py:593
+#: netbox/ipam/forms/model_forms.py:594
 msgid "Virtual IP Address"
 msgstr "Virtuel IP-adresse"
 
-#: netbox/ipam/forms/model_forms.py:670
+#: netbox/ipam/forms/model_forms.py:671
 msgid "Assignment already exists"
 msgstr "Opgaven findes allerede"
 
-#: netbox/ipam/forms/model_forms.py:690
+#: netbox/ipam/forms/model_forms.py:691
 msgid "Child VLANs"
 msgstr "Underordnede VLAN"
 
-#: netbox/ipam/forms/model_forms.py:708 netbox/ipam/models/vlans.py:250
+#: netbox/ipam/forms/model_forms.py:709 netbox/ipam/models/vlans.py:250
 msgid "Operational status of this VLAN"
 msgstr "Driftsstatus for dette VLAN"
 
-#: netbox/ipam/forms/model_forms.py:714 netbox/ipam/models/vlans.py:273
+#: netbox/ipam/forms/model_forms.py:715 netbox/ipam/models/vlans.py:273
 msgid "Customer/service VLAN designation (for Q-in-Q/IEEE 802.1ad)"
 msgstr "Kunde/service VLAN-betegnelse (til Q-in-Q/IEEE 802.1ad)"
 
-#: netbox/ipam/forms/model_forms.py:731
+#: netbox/ipam/forms/model_forms.py:732
 msgid ""
 "The direct assignment of VLANs to a site is deprecated and will be removed "
 "in a future release. Users are encouraged to utilize VLAN groups for this "
@@ -14254,16 +14279,16 @@ msgstr ""
 "fremtidig version. Brugere opfordres til at bruge VLAN-grupper til dette "
 "formål."
 
-#: netbox/ipam/forms/model_forms.py:776
+#: netbox/ipam/forms/model_forms.py:777
 #, python-brace-format
 msgid "Use {vid} as a placeholder for the VLAN ID. Example: VLAN-{vid}."
 msgstr "Brug {vid} som pladsholder for VLAN-id'et. Eksempel: VLAN-{vid}."
 
-#: netbox/ipam/forms/model_forms.py:801
+#: netbox/ipam/forms/model_forms.py:802
 msgid "VLAN Translation Rule"
 msgstr "VLAN-oversættelsesregel"
 
-#: netbox/ipam/forms/model_forms.py:817 netbox/ipam/tables/services.py:23
+#: netbox/ipam/forms/model_forms.py:818 netbox/ipam/tables/services.py:23
 #: netbox/ipam/tables/services.py:53 netbox/ipam/ui/panels.py:239
 #: netbox/ipam/ui/panels.py:246
 #: netbox/templates/dcim/panels/front_port_mappings.html:4
@@ -14271,7 +14296,7 @@ msgstr "VLAN-oversættelsesregel"
 msgid "Port Mappings"
 msgstr "Havnekortlægninger"
 
-#: netbox/ipam/forms/model_forms.py:819
+#: netbox/ipam/forms/model_forms.py:820
 msgid ""
 "One protocol per row, each with one or more port numbers. A range may be "
 "specified using a hyphen (e.g. 80,443,8000-8010)."
@@ -14279,27 +14304,27 @@ msgstr ""
 "En protokol pr. række, hver med et eller flere portnumre. Et interval kan "
 "specificeres ved hjælp af en bindestreg (f.eks. 80.443.8000-8010)."
 
-#: netbox/ipam/forms/model_forms.py:827
+#: netbox/ipam/forms/model_forms.py:828
 msgid "Application Service Template"
 msgstr "Applikationstjenesteskabelon"
 
-#: netbox/ipam/forms/model_forms.py:852 netbox/ipam/forms/model_forms.py:891
+#: netbox/ipam/forms/model_forms.py:853 netbox/ipam/forms/model_forms.py:892
 msgid "Application Service"
 msgstr "Applikationsservice"
 
-#: netbox/ipam/forms/model_forms.py:879
+#: netbox/ipam/forms/model_forms.py:880
 msgid "Application Service template"
 msgstr "Skabelon til applikationstjeneste"
 
-#: netbox/ipam/forms/model_forms.py:888
+#: netbox/ipam/forms/model_forms.py:889
 msgid "From Template"
 msgstr "Fra skabelon"
 
-#: netbox/ipam/forms/model_forms.py:889
+#: netbox/ipam/forms/model_forms.py:890
 msgid "Custom"
 msgstr "Brugerdefineret"
 
-#: netbox/ipam/forms/model_forms.py:921
+#: netbox/ipam/forms/model_forms.py:924
 msgid ""
 "Must specify name and port mapping(s) if not using an application service "
 "template."
@@ -14364,43 +14389,43 @@ msgstr "FHRP-grupper"
 msgid "FHRP group assignment"
 msgstr "FHRP-gruppeopgave"
 
-#: netbox/ipam/models/ip.py:68
+#: netbox/ipam/models/ip.py:96
 msgid "private"
 msgstr "privat"
 
-#: netbox/ipam/models/ip.py:69
+#: netbox/ipam/models/ip.py:97
 msgid "IP space managed by this RIR is considered private"
 msgstr "IP-plads administreret af denne RIR betragtes som privat"
 
-#: netbox/ipam/models/ip.py:75 netbox/netbox/navigation/menu.py:202
+#: netbox/ipam/models/ip.py:103 netbox/netbox/navigation/menu.py:202
 msgid "RIRs"
 msgstr "RIR'er"
 
-#: netbox/ipam/models/ip.py:84
+#: netbox/ipam/models/ip.py:112
 msgid "IPv4 or IPv6 network"
 msgstr "IPv4- eller IPv6-netværk"
 
-#: netbox/ipam/models/ip.py:91
+#: netbox/ipam/models/ip.py:119
 msgid "Regional Internet Registry responsible for this IP space"
 msgstr "Regionalt internetregister, der er ansvarlig for dette IP-rum"
 
-#: netbox/ipam/models/ip.py:101
+#: netbox/ipam/models/ip.py:129
 msgid "date added"
 msgstr "dato tilføjet"
 
-#: netbox/ipam/models/ip.py:118
+#: netbox/ipam/models/ip.py:146
 msgid "aggregate"
 msgstr "aggregat"
 
-#: netbox/ipam/models/ip.py:119
+#: netbox/ipam/models/ip.py:147
 msgid "aggregates"
 msgstr "aggregater"
 
-#: netbox/ipam/models/ip.py:132
+#: netbox/ipam/models/ip.py:160
 msgid "Cannot create aggregate with /0 mask."
 msgstr "Kan ikke oprette aggregat med /0-maske."
 
-#: netbox/ipam/models/ip.py:144
+#: netbox/ipam/models/ip.py:172
 #, python-brace-format
 msgid ""
 "Aggregates cannot overlap. {prefix} is already covered by an existing "
@@ -14409,7 +14434,7 @@ msgstr ""
 "Aggregater kan ikke overlappe hinanden. {prefix} er allerede dækket af et "
 "eksisterende aggregat ({aggregate})."
 
-#: netbox/ipam/models/ip.py:158
+#: netbox/ipam/models/ip.py:186
 #, python-brace-format
 msgid ""
 "Prefixes cannot overlap aggregates. {prefix} covers an existing aggregate "
@@ -14418,102 +14443,102 @@ msgstr ""
 "Præfikser kan ikke overlappe aggregater. {prefix} dækker et eksisterende "
 "aggregat ({aggregate})."
 
-#: netbox/ipam/models/ip.py:212
+#: netbox/ipam/models/ip.py:240
 msgid "roles"
 msgstr "roller"
 
-#: netbox/ipam/models/ip.py:225 netbox/ipam/models/ip.py:294
+#: netbox/ipam/models/ip.py:253 netbox/ipam/models/ip.py:322
 msgid "prefix"
 msgstr "præfiks"
 
-#: netbox/ipam/models/ip.py:226
+#: netbox/ipam/models/ip.py:254
 msgid "IPv4 or IPv6 network with mask"
 msgstr "IPv4- eller IPv6-netværk med maske"
 
-#: netbox/ipam/models/ip.py:263
+#: netbox/ipam/models/ip.py:291
 msgid "The primary function of this prefix"
 msgstr "Den primære funktion af dette præfiks"
 
-#: netbox/ipam/models/ip.py:266
+#: netbox/ipam/models/ip.py:294
 msgid "is a pool"
 msgstr "er en pool"
 
-#: netbox/ipam/models/ip.py:268
+#: netbox/ipam/models/ip.py:296
 msgid "All IP addresses within this prefix are considered usable"
 msgstr "Alle IP-adresser inden for dette præfiks betragtes som brugbare"
 
-#: netbox/ipam/models/ip.py:271 netbox/ipam/models/ip.py:702
+#: netbox/ipam/models/ip.py:299 netbox/ipam/models/ip.py:730
 msgid "mark utilized"
 msgstr "brugt mærke"
 
-#: netbox/ipam/models/ip.py:295
+#: netbox/ipam/models/ip.py:323
 msgid "prefixes"
 msgstr "præfikser"
 
-#: netbox/ipam/models/ip.py:319
+#: netbox/ipam/models/ip.py:347
 msgid "Cannot create prefix with /0 mask."
 msgstr "Kan ikke oprette præfiks med /0-maske."
 
-#: netbox/ipam/models/ip.py:326 netbox/ipam/models/ip.py:1127
+#: netbox/ipam/models/ip.py:354 netbox/ipam/models/ip.py:1155
 #, python-brace-format
 msgid "VRF {vrf}"
 msgstr "VRF {vrf}"
 
-#: netbox/ipam/models/ip.py:326 netbox/ipam/models/ip.py:1127
+#: netbox/ipam/models/ip.py:354 netbox/ipam/models/ip.py:1155
 msgid "global table"
 msgstr "global tabel"
 
-#: netbox/ipam/models/ip.py:328
+#: netbox/ipam/models/ip.py:356
 #, python-brace-format
 msgid "Duplicate prefix found in {table}: {prefix}"
 msgstr "Duplikat præfiks fundet i {table}: {prefix}"
 
-#: netbox/ipam/models/ip.py:655
+#: netbox/ipam/models/ip.py:683
 msgid "start address"
 msgstr "startadresse"
 
-#: netbox/ipam/models/ip.py:656 netbox/ipam/models/ip.py:660
-#: netbox/ipam/models/ip.py:955
+#: netbox/ipam/models/ip.py:684 netbox/ipam/models/ip.py:688
+#: netbox/ipam/models/ip.py:983
 msgid "IPv4 or IPv6 address (with mask)"
 msgstr "IPv4- eller IPv6-adresse (med maske)"
 
-#: netbox/ipam/models/ip.py:659
+#: netbox/ipam/models/ip.py:687
 msgid "end address"
 msgstr "slutadresse"
 
-#: netbox/ipam/models/ip.py:694
+#: netbox/ipam/models/ip.py:722
 msgid "The primary function of this range"
 msgstr "Dette intervals primære funktion"
 
-#: netbox/ipam/models/ip.py:697
+#: netbox/ipam/models/ip.py:725
 msgid "mark populated"
 msgstr "mærke befolket"
 
-#: netbox/ipam/models/ip.py:699
+#: netbox/ipam/models/ip.py:727
 msgid "Prevent the creation of IP addresses within this range"
 msgstr "Forhindre oprettelse af IP-adresser inden for dette interval"
 
-#: netbox/ipam/models/ip.py:704
+#: netbox/ipam/models/ip.py:732
 msgid "Report space as fully utilized"
 msgstr "Rapportplads som fuldt udnyttet"
 
-#: netbox/ipam/models/ip.py:725
+#: netbox/ipam/models/ip.py:753
 msgid "IP range"
 msgstr "IP-interval"
 
-#: netbox/ipam/models/ip.py:726
+#: netbox/ipam/models/ip.py:754
 msgid "IP ranges"
 msgstr "IP-intervaller"
 
-#: netbox/ipam/models/ip.py:739
+#: netbox/ipam/models/ip.py:767
 msgid "Starting and ending IP address versions must match"
 msgstr "Startende og afsluttende IP-adresseversioner skal matche"
 
-#: netbox/ipam/models/ip.py:745
+#: netbox/ipam/models/ip.py:773
 msgid "Starting and ending IP address masks must match"
 msgstr "Startende og afsluttende IP-adressemasker skal matche"
 
-#: netbox/ipam/models/ip.py:753
+#: netbox/ipam/models/ip.py:781
 #, python-brace-format
 msgid ""
 "Ending address must be greater than or equal to the starting address "
@@ -14522,67 +14547,67 @@ msgstr ""
 "Slutadressen skal være større end eller lig med startadressen "
 "({start_address})"
 
-#: netbox/ipam/models/ip.py:781
+#: netbox/ipam/models/ip.py:809
 #, python-brace-format
 msgid "Defined addresses overlap with range {overlapping_range} in VRF {vrf}"
 msgstr ""
 "Definerede adresser overlapper med intervallet {overlapping_range} i VRF "
 "{vrf}"
 
-#: netbox/ipam/models/ip.py:790
+#: netbox/ipam/models/ip.py:818
 #, python-brace-format
 msgid "Defined range exceeds maximum supported size ({max_size})"
 msgstr ""
 "Defineret interval overstiger den maksimale understøttede størrelse "
 "({max_size})"
 
-#: netbox/ipam/models/ip.py:954 netbox/tenancy/models/contacts.py:105
+#: netbox/ipam/models/ip.py:982 netbox/tenancy/models/contacts.py:105
 msgid "address"
 msgstr "adresse"
 
-#: netbox/ipam/models/ip.py:1008 netbox/ipam/ui/panels.py:127
+#: netbox/ipam/models/ip.py:1036 netbox/ipam/ui/panels.py:127
 msgid "NAT (inside)"
 msgstr "NAT (indvendigt)"
 
-#: netbox/ipam/models/ip.py:1009
+#: netbox/ipam/models/ip.py:1037
 msgid "The IP for which this address is the \"outside\" IP"
 msgstr "Den IP, som denne adresse er den „eksterne“ IP for"
 
-#: netbox/ipam/models/ip.py:1016
+#: netbox/ipam/models/ip.py:1044
 msgid "Hostname or FQDN (not case-sensitive)"
 msgstr "Værtsnavn eller FQDN (skelner ikke mellem store og små bogstaver)"
 
-#: netbox/ipam/models/ip.py:1038 netbox/ipam/models/services.py:180
+#: netbox/ipam/models/ip.py:1066 netbox/ipam/models/services.py:180
 msgid "IP addresses"
 msgstr "IP-adresser"
 
-#: netbox/ipam/models/ip.py:1098
+#: netbox/ipam/models/ip.py:1126
 msgid "Cannot create IP address with /0 mask."
 msgstr "Kan ikke oprette IP-adresse med /0-maske."
 
-#: netbox/ipam/models/ip.py:1104
+#: netbox/ipam/models/ip.py:1132
 #, python-brace-format
 msgid "{ip} is a network ID, which may not be assigned to an interface."
 msgstr "{ip} er et netværks-id, som muligvis ikke tildeles en grænseflade."
 
-#: netbox/ipam/models/ip.py:1115
+#: netbox/ipam/models/ip.py:1143
 #, python-brace-format
 msgid ""
 "{ip} is a broadcast address, which may not be assigned to an interface."
 msgstr ""
 "{ip} er en udsendelsesadresse, som muligvis ikke tildeles en grænseflade."
 
-#: netbox/ipam/models/ip.py:1129
+#: netbox/ipam/models/ip.py:1157
 #, python-brace-format
 msgid "Duplicate IP address found in {table}: {ipaddress}"
 msgstr "Duplikat IP-adresse fundet i {table}: {ipaddress}"
 
-#: netbox/ipam/models/ip.py:1145
+#: netbox/ipam/models/ip.py:1173
 #, python-brace-format
 msgid "Cannot create IP address {ip} inside range {range}."
 msgstr "Kan ikke oprette IP-adresse {ip} inden for intervallet {range}."
 
-#: netbox/ipam/models/ip.py:1166
+#: netbox/ipam/models/ip.py:1194
 msgid ""
 "Cannot reassign IP address while it is designated as the primary IP for the "
 "parent object"
@@ -14590,7 +14615,7 @@ msgstr ""
 "Kan ikke omtildele IP-adresse, mens den er angivet som den primære IP for "
 "det overordnede objekt"
 
-#: netbox/ipam/models/ip.py:1173
+#: netbox/ipam/models/ip.py:1201
 msgid ""
 "Cannot reassign IP address while it is designated as the OOB IP for the "
 "parent object"
@@ -14598,7 +14623,7 @@ msgstr ""
 "Kan ikke omtildele IP-adresse, mens den er angivet som OOB-IP for det "
 "overordnede objekt"
 
-#: netbox/ipam/models/ip.py:1179
+#: netbox/ipam/models/ip.py:1207
 msgid "Only IPv6 addresses can be assigned SLAAC status"
 msgstr "Kun IPv6-adresser kan tildeles SLAAC-status"
 
@@ -14789,8 +14814,8 @@ msgid "Added"
 msgstr "Tilføjet"
 
 #: netbox/ipam/tables/ip.py:76 netbox/ipam/tables/ip.py:111
-#: netbox/ipam/tables/vlans.py:125 netbox/ipam/views.py:636
-#: netbox/ipam/views.py:1768 netbox/netbox/navigation/menu.py:185
+#: netbox/ipam/tables/vlans.py:125 netbox/ipam/views.py:650
+#: netbox/ipam/views.py:1788 netbox/netbox/navigation/menu.py:185
 #: netbox/netbox/navigation/menu.py:187
 msgid "Prefixes"
 msgstr "Præfikser"
@@ -14993,20 +15018,20 @@ msgstr "Kunde-VLAN'er"
 msgid "Add a VLAN"
 msgstr "Tilføj et VLAN"
 
-#: netbox/ipam/utils.py:43
+#: netbox/ipam/utils.py:45
 msgid "1 IP available"
 msgstr "1 IP tilgængelig"
 
-#: netbox/ipam/utils.py:45
+#: netbox/ipam/utils.py:47
 #, python-brace-format
 msgid "{count} IPs available"
 msgstr "{count} IP'er til rådighed"
 
-#: netbox/ipam/utils.py:46
+#: netbox/ipam/utils.py:48
 msgid "Many IPs available"
 msgstr "Mange tilgængelige IP'er"
 
-#: netbox/ipam/utils.py:552
+#: netbox/ipam/utils.py:673
 msgid "Each port mapping must specify a protocol."
 msgstr "Hver portkortlægning skal angive en protokol."
 
@@ -15062,11 +15087,11 @@ msgstr ""
 "Kun alfanumeriske tegn, stjerner, bindestreger, punktum og understregninger "
 "er tilladt i DNS-navne"
 
-#: netbox/ipam/views.py:108 netbox/ipam/views.py:1798
+#: netbox/ipam/views.py:108 netbox/ipam/views.py:1818
 msgid "Device Interfaces"
 msgstr "Enhedsgrænseflader"
 
-#: netbox/ipam/views.py:113 netbox/ipam/views.py:1816
+#: netbox/ipam/views.py:113 netbox/ipam/views.py:1836
 msgid "VM Interfaces"
 msgstr "VM-grænseflader"
 
@@ -15086,53 +15111,53 @@ msgstr "Import af L2VPN'er"
 msgid "Exporting L2VPNs"
 msgstr "Eksport af L2VPN'er"
 
-#: netbox/ipam/views.py:816
+#: netbox/ipam/views.py:833
 msgid "Duplicate prefixes"
 msgstr "Duplicerede præfikser"
 
-#: netbox/ipam/views.py:817 netbox/ipam/views.py:1037
-#: netbox/ipam/views.py:1149
+#: netbox/ipam/views.py:834 netbox/ipam/views.py:1057
+#: netbox/ipam/views.py:1169
 msgid "Parent prefixes"
 msgstr "Overordnede præfikser"
 
-#: netbox/ipam/views.py:869
+#: netbox/ipam/views.py:886
 msgid "Child Prefixes"
 msgstr "Underordnede præfikser"
 
-#: netbox/ipam/views.py:913
+#: netbox/ipam/views.py:933
 msgid "Child Ranges"
 msgstr "Underordnede intervaller"
 
-#: netbox/ipam/views.py:1150
+#: netbox/ipam/views.py:1170
 msgid "Duplicate IPs"
 msgstr "Duplikater IP'er"
 
-#: netbox/ipam/views.py:1154
+#: netbox/ipam/views.py:1174
 msgid "Application services"
 msgstr "Applikationstjenester"
 
-#: netbox/ipam/views.py:1320
+#: netbox/ipam/views.py:1340
 msgid "Related IPs"
 msgstr "Relaterede IP'er"
 
-#: netbox/ipam/views.py:1464
+#: netbox/ipam/views.py:1484
 msgid "VLAN translation rules"
 msgstr "VLAN-oversættelsesregler"
 
-#: netbox/ipam/views.py:1470
+#: netbox/ipam/views.py:1490
 msgid "Add Rule"
 msgstr "Tilføj regel"
 
-#: netbox/ipam/views.py:1612
+#: netbox/ipam/views.py:1632
 msgid "Virtual IP addresses"
 msgstr "Virtuelle IP-adresser"
 
-#: netbox/ipam/views.py:1617 netbox/templates/ipam/iprange/ip_addresses.html:8
+#: netbox/ipam/views.py:1637 netbox/templates/ipam/iprange/ip_addresses.html:8
 #: netbox/templates/ipam/prefix/ip_addresses.html:7
 msgid "Add IP Address"
 msgstr "Tilføj IP-adresse"
 
-#: netbox/ipam/views.py:1781
+#: netbox/ipam/views.py:1801
 msgid "Add a Prefix"
 msgstr "Tilføj et præfiks"
 
@@ -15241,94 +15266,94 @@ msgstr ""
 msgid "{class_name} must implement get_view_name()"
 msgstr "{class_name} skal implementere get_view_name ()"
 
-#: netbox/netbox/api/viewsets/mixins.py:54
+#: netbox/netbox/api/viewsets/mixins.py:56
 msgid "You do not have permission to perform this action on this object."
 msgstr "Du har ikke tilladelse til at udføre denne handling på dette objekt."
 
-#: netbox/netbox/api/viewsets/mixins.py:94
+#: netbox/netbox/api/viewsets/mixins.py:96
 msgid "Expected a list of objects, but no data was submitted."
 msgstr "Forventede en liste over objekter, men ingen data blev indsendt."
 
-#: netbox/netbox/api/viewsets/mixins.py:99
+#: netbox/netbox/api/viewsets/mixins.py:101
 #, python-brace-format
 msgid "Expected a list of objects, but got {datatype}."
 msgstr "Forventede en liste over objekter, men fik {datatype}."
 
-#: netbox/netbox/api/viewsets/mixins.py:147
+#: netbox/netbox/api/viewsets/mixins.py:149
 #, python-brace-format
 msgid "{failed_count} of {total} objects failed validation."
 msgstr "{failed_count} af {total} objekter fejlede validering."
 
-#: netbox/netbox/api/viewsets/mixins.py:174
+#: netbox/netbox/api/viewsets/mixins.py:176
 #, python-brace-format
 msgid ""
 "Each object may be specified only once; ID {id} is listed {count} times"
 msgstr ""
 "Hvert objekt kan kun specificeres én gang; ID {id} er opført {count} gange"
 
-#: netbox/netbox/api/viewsets/mixins.py:189
+#: netbox/netbox/api/viewsets/mixins.py:191
 #, python-brace-format
 msgid "{failed_count} of {total} objects are listed more than once."
 msgstr "{failed_count} af {total} objekter er opført mere end én gang."
 
-#: netbox/netbox/api/viewsets/mixins.py:208
-#: netbox/netbox/views/generic/bulk_views.py:651
+#: netbox/netbox/api/viewsets/mixins.py:210
+#: netbox/netbox/views/generic/bulk_views.py:660
 #, python-brace-format
 msgid "Object with ID {id} does not exist"
 msgstr "Objekt med ID {id} findes ikke"
 
-#: netbox/netbox/api/viewsets/mixins.py:226
+#: netbox/netbox/api/viewsets/mixins.py:228
 #, python-brace-format
 msgid "{failed_count} of {total} objects could not be found."
 msgstr "{failed_count} af {total} Objekter kunne ikke findes."
 
-#: netbox/netbox/api/viewsets/mixins.py:323
+#: netbox/netbox/api/viewsets/mixins.py:325
 msgid "Background processing is not supported for this endpoint."
 msgstr "Baggrundsbehandling understøttes ikke for dette slutpunkt."
 
-#: netbox/netbox/api/viewsets/mixins.py:357
+#: netbox/netbox/api/viewsets/mixins.py:359
 msgid "The If-Match header is not supported with background processing."
 msgstr "If-Match-overskriften understøttes ikke med baggrundsbehandling."
 
-#: netbox/netbox/api/viewsets/mixins.py:367
-#: netbox/netbox/api/viewsets/mixins.py:368
+#: netbox/netbox/api/viewsets/mixins.py:369
+#: netbox/netbox/api/viewsets/mixins.py:370
 msgid "create"
 msgstr "skabe"
 
-#: netbox/netbox/api/viewsets/mixins.py:369
+#: netbox/netbox/api/viewsets/mixins.py:371
 msgid "delete"
 msgstr "slet"
 
-#: netbox/netbox/api/viewsets/mixins.py:370
+#: netbox/netbox/api/viewsets/mixins.py:372
 msgid "update"
 msgstr "opdatering"
 
-#: netbox/netbox/api/viewsets/mixins.py:371
+#: netbox/netbox/api/viewsets/mixins.py:373
 #, python-brace-format
 msgid "Bulk {verb} {object_type}"
 msgstr "Bulk {verb} {object_type}"
 
-#: netbox/netbox/api/viewsets/mixins.py:464
+#: netbox/netbox/api/viewsets/mixins.py:491
 #, python-brace-format
 msgid "{failed_count} of {total} objects could not be created."
 msgstr "{failed_count} af {total} Objekter kunne ikke oprettes."
 
-#: netbox/netbox/api/viewsets/mixins.py:504
+#: netbox/netbox/api/viewsets/mixins.py:538
 #, python-brace-format
 msgid "Invalid data. Expected a dictionary, but got {datatype}."
 msgstr "Ugyldige data. Forventede en ordbog, men fik {datatype}."
 
-#: netbox/netbox/api/viewsets/mixins.py:611
+#: netbox/netbox/api/viewsets/mixins.py:655
 #, python-brace-format
 msgid "{failed_count} of {total} objects could not be updated."
 msgstr "{failed_count} af {total} objekter kunne ikke opdateres."
 
-#: netbox/netbox/api/viewsets/mixins.py:764
+#: netbox/netbox/api/viewsets/mixins.py:825
 #, python-brace-format
 msgid "{failed_count} of {total} objects could not be deleted."
 msgstr "{failed_count} af {total} Objekter kunne ikke slettes."
 
-#: netbox/netbox/api/viewsets/mixins.py:813
+#: netbox/netbox/api/viewsets/mixins.py:878
 #, python-brace-format
 msgid "Unable to delete: {n} dependent object(s) prevent deletion."
 msgstr "Kan ikke slette: {n} afhængige objekter forhindrer sletning."
@@ -15794,7 +15819,7 @@ msgstr "Enkelt login mislykkedes. Prøv igen, eller kontakt din administrator."
 msgid "Cannot assign self or a descendant as parent."
 msgstr "Kan ikke tildele selv eller en efterkommer som forælder."
 
-#: netbox/netbox/models/deletion.py:233
+#: netbox/netbox/models/deletion.py:268
 #, python-brace-format
 msgid ""
 "{object_name} object can't be deleted because its {pk_attname} attribute is "
@@ -15818,35 +15843,35 @@ msgstr "Brugerdefineret felt '{name}“ skal have en unik værdi."
 msgid "Missing required custom field '{name}'."
 msgstr "Mangler påkrævet brugerdefineret felt '{name}„."
 
-#: netbox/netbox/models/features.py:599
+#: netbox/netbox/models/features.py:603
 msgid "Remote data source"
 msgstr "Fjerndatakilde"
 
-#: netbox/netbox/models/features.py:609
+#: netbox/netbox/models/features.py:613
 msgid "data path"
 msgstr "datastie"
 
-#: netbox/netbox/models/features.py:613
+#: netbox/netbox/models/features.py:617
 msgid "Path to remote file (relative to data source root)"
 msgstr "Sti til fjernfil (i forhold til datakildens rod)"
 
-#: netbox/netbox/models/features.py:616
+#: netbox/netbox/models/features.py:620
 msgid "auto sync enabled"
 msgstr "automatisk synkronisering aktiveret"
 
-#: netbox/netbox/models/features.py:618
+#: netbox/netbox/models/features.py:622
 msgid "Enable automatic synchronization of data when the data file is updated"
 msgstr "Aktivér automatisk synkronisering af data, når datafilen opdateres"
 
-#: netbox/netbox/models/features.py:621
+#: netbox/netbox/models/features.py:625
 msgid "date synced"
 msgstr "dato synkroniseret"
 
-#: netbox/netbox/models/features.py:704
+#: netbox/netbox/models/features.py:708
 msgid "The selected data file is empty or its content could not be read."
 msgstr "Den valgte datafil er tom, eller dens indhold kunne ikke læses."
 
-#: netbox/netbox/models/features.py:739
+#: netbox/netbox/models/features.py:743
 #, python-brace-format
 msgid "{class_name} must implement a sync_data() method."
 msgstr "{class_name} skal implementere en sync_data () metode."
@@ -16167,7 +16192,7 @@ msgid "Webhooks"
 msgstr "Webhooks"
 
 #: netbox/netbox/navigation/menu.py:420 netbox/netbox/navigation/menu.py:424
-#: netbox/netbox/views/generic/feature_views.py:185
+#: netbox/netbox/views/generic/feature_views.py:197
 #: netbox/templates/extras/report/base.html:37
 #: netbox/templates/extras/script/base.html:36
 msgid "Jobs"
@@ -16185,12 +16210,12 @@ msgstr "Meddelelsesgrupper"
 msgid "Journal Entries"
 msgstr "Journalposter"
 
-#: netbox/netbox/navigation/menu.py:441 netbox/templates/inc/user_menu.html:29
+#: netbox/netbox/navigation/menu.py:441 netbox/templates/inc/user_menu.html:31
 msgid "Admin"
 msgstr "Administrator"
 
 #: netbox/netbox/navigation/menu.py:449 netbox/templates/account/base.html:27
-#: netbox/templates/inc/user_menu.html:50
+#: netbox/templates/inc/user_menu.html:52
 msgid "API Tokens"
 msgstr "API-tokens"
 
@@ -16562,71 +16587,71 @@ msgstr ""
 msgid "Cannot delete stores from registry"
 msgstr "Kan ikke slette butikker fra registreringsdatabasen"
 
-#: netbox/netbox/settings.py:920
+#: netbox/netbox/settings.py:924
 msgid "Czech"
 msgstr "Tjekkisk"
 
-#: netbox/netbox/settings.py:921
+#: netbox/netbox/settings.py:925
 msgid "Danish"
 msgstr "dansk"
 
-#: netbox/netbox/settings.py:922
+#: netbox/netbox/settings.py:926
 msgid "German"
 msgstr "Tysk"
 
-#: netbox/netbox/settings.py:923
+#: netbox/netbox/settings.py:927
 msgid "English"
 msgstr "engelsk"
 
-#: netbox/netbox/settings.py:924
+#: netbox/netbox/settings.py:928
 msgid "Spanish"
 msgstr "spansk"
 
-#: netbox/netbox/settings.py:925
+#: netbox/netbox/settings.py:929
 msgid "French"
 msgstr "franskmænd"
 
-#: netbox/netbox/settings.py:926
+#: netbox/netbox/settings.py:930
 msgid "Italian"
 msgstr "Italiensk"
 
-#: netbox/netbox/settings.py:927
+#: netbox/netbox/settings.py:931
 msgid "Japanese"
 msgstr "Japansk"
 
-#: netbox/netbox/settings.py:928
+#: netbox/netbox/settings.py:932
 msgid "Korean"
 msgstr "Koreansk"
 
-#: netbox/netbox/settings.py:929
+#: netbox/netbox/settings.py:933
 msgid "Latvian"
 msgstr "Lettisk"
 
-#: netbox/netbox/settings.py:930
+#: netbox/netbox/settings.py:934
 msgid "Dutch"
 msgstr "Hollandsk"
 
-#: netbox/netbox/settings.py:931
+#: netbox/netbox/settings.py:935
 msgid "Polish"
 msgstr "Polere"
 
-#: netbox/netbox/settings.py:932
+#: netbox/netbox/settings.py:936
 msgid "Portuguese"
 msgstr "portugisisk"
 
-#: netbox/netbox/settings.py:933
+#: netbox/netbox/settings.py:937
 msgid "Russian"
 msgstr "Russisk"
 
-#: netbox/netbox/settings.py:934
+#: netbox/netbox/settings.py:938
 msgid "Turkish"
 msgstr "Tyrkisk"
 
-#: netbox/netbox/settings.py:935
+#: netbox/netbox/settings.py:939
 msgid "Ukrainian"
 msgstr "Ukrainsk"
 
-#: netbox/netbox/settings.py:936
+#: netbox/netbox/settings.py:940
 msgid "Chinese"
 msgstr "kinesisk"
 
@@ -16692,7 +16717,7 @@ msgstr ""
 msgid "GPS coordinates"
 msgstr "GPS-koordinater"
 
-#: netbox/netbox/views/generic/bulk_views.py:172
+#: netbox/netbox/views/generic/bulk_views.py:174
 #, python-brace-format
 msgid ""
 "There was an error rendering the selected export template ({template}): "
@@ -16701,36 +16726,36 @@ msgstr ""
 "Der opstod en fejl ved gengivelse af den valgte eksportskabelon "
 "({template}): {error}"
 
-#: netbox/netbox/views/generic/bulk_views.py:353
+#: netbox/netbox/views/generic/bulk_views.py:355
 msgid "General"
 msgstr "Generel"
 
-#: netbox/netbox/views/generic/bulk_views.py:363
+#: netbox/netbox/views/generic/bulk_views.py:365
 #, python-brace-format
 msgid "{value}: {field}: {error}"
 msgstr "{value}: {field}: {error}"
 
-#: netbox/netbox/views/generic/bulk_views.py:565
+#: netbox/netbox/views/generic/bulk_views.py:567
 msgid "Must be a list."
 msgstr "Det må være en liste."
 
-#: netbox/netbox/views/generic/bulk_views.py:578
+#: netbox/netbox/views/generic/bulk_views.py:580
 #, python-brace-format
 msgid "Permission {permission} is required."
 msgstr "Tilladelse {permission} er påkrævet."
 
-#: netbox/netbox/views/generic/bulk_views.py:588
+#: netbox/netbox/views/generic/bulk_views.py:591
 msgid "Must be a dictionary."
 msgstr "Det må være en ordbog."
 
-#: netbox/netbox/views/generic/bulk_views.py:714
+#: netbox/netbox/views/generic/bulk_views.py:727
 #, python-brace-format
 msgid ""
 "Duplicate objects found: {model} with ID(s) {ids} appears multiple times"
 msgstr ""
 "Duplicerede objekter fundet: {model} med ID (er) {ids} vises flere gange"
 
-#: netbox/netbox/views/generic/bulk_views.py:731
+#: netbox/netbox/views/generic/bulk_views.py:744
 #, python-brace-format
 msgid ""
 "This import includes {count} record(s) that reference an existing object by "
@@ -16741,95 +16766,95 @@ msgstr ""
 "objekt ved ID og vil opdatere det, hvilket kræver {permission} tilladelse. "
 "Fjern ID-kolonnen for at oprette nye objekter i stedet."
 
-#: netbox/netbox/views/generic/bulk_views.py:795
+#: netbox/netbox/views/generic/bulk_views.py:810
 #, python-brace-format
 msgid "Bulk import {count} {object_type}"
 msgstr "Masseimport {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:808
+#: netbox/netbox/views/generic/bulk_views.py:824
 #, python-brace-format
 msgid "Imported {count} {object_type}"
 msgstr "Importeret {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:933
+#: netbox/netbox/views/generic/bulk_views.py:949
 #, python-brace-format
 msgid "Custom field form field name must begin with 'cf_': {name}"
 msgstr "Brugerdefineret feltformularfeltnavn skal begynde med 'cf_': {name}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1025
+#: netbox/netbox/views/generic/bulk_views.py:1041
 #, python-brace-format
 msgid "Bulk edit {count} {object_type}"
 msgstr "Masseredigering {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1041
+#: netbox/netbox/views/generic/bulk_views.py:1057
 #, python-brace-format
 msgid "Updated {count} {object_type}"
 msgstr "Opdateret {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1074
-#: netbox/netbox/views/generic/bulk_views.py:1350
-#: netbox/netbox/views/generic/bulk_views.py:1399
+#: netbox/netbox/views/generic/bulk_views.py:1090
+#: netbox/netbox/views/generic/bulk_views.py:1366
+#: netbox/netbox/views/generic/bulk_views.py:1415
 #, python-brace-format
 msgid "No {object_type} were selected."
 msgstr "Nej {object_type} blev udvalgt."
 
-#: netbox/netbox/views/generic/bulk_views.py:1181
+#: netbox/netbox/views/generic/bulk_views.py:1197
 msgid "Select at least one field to rename."
 msgstr "Vælg mindst ét felt, der skal omdøbes."
 
-#: netbox/netbox/views/generic/bulk_views.py:1206
+#: netbox/netbox/views/generic/bulk_views.py:1222
 #, python-brace-format
 msgid "Renamed {count} {object_type}"
 msgstr "Omdøbt {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1277
+#: netbox/netbox/views/generic/bulk_views.py:1293
 #, python-brace-format
 msgid "Bulk delete {count} {object_type}"
 msgstr "Massesletning {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1304
+#: netbox/netbox/views/generic/bulk_views.py:1320
 #, python-brace-format
 msgid "Deleted {count} {object_type}"
 msgstr "Slettet {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1322
+#: netbox/netbox/views/generic/bulk_views.py:1338
 msgid "Deletion failed due to the presence of one or more dependent objects."
 msgstr ""
 "Sletning mislykkedes på grund af tilstedeværelsen af et eller flere "
 "afhængige objekter."
 
-#: netbox/netbox/views/generic/bulk_views.py:1416
+#: netbox/netbox/views/generic/bulk_views.py:1432
 #, python-brace-format
 msgid "Bulk add {count} {object_type}"
 msgstr "Massetilføjelse {count} {object_type}"
 
-#: netbox/netbox/views/generic/bulk_views.py:1469
+#: netbox/netbox/views/generic/bulk_views.py:1485
 msgid "An integrity error occurred while creating components"
 msgstr "Der opstod en integritetsfejl under oprettelse af komponenter"
 
-#: netbox/netbox/views/generic/bulk_views.py:1481
+#: netbox/netbox/views/generic/bulk_views.py:1497
 #, python-brace-format
 msgid "Added {count} {component} to {parent_count} {parent}."
 msgstr "Tilføjede {count} {component} til {parent_count} {parent}."
 
-#: netbox/netbox/views/generic/feature_views.py:48
+#: netbox/netbox/views/generic/feature_views.py:60
 msgid "Changelog"
 msgstr "Ændringslog"
 
-#: netbox/netbox/views/generic/feature_views.py:125
+#: netbox/netbox/views/generic/feature_views.py:137
 msgid "Journal"
 msgstr "Tidsskrift"
 
-#: netbox/netbox/views/generic/feature_views.py:230
+#: netbox/netbox/views/generic/feature_views.py:242
 msgid "Unable to synchronize data: No data file set."
 msgstr "Kan ikke synkronisere data: Der er ikke angivet nogen datafil."
 
-#: netbox/netbox/views/generic/feature_views.py:234
+#: netbox/netbox/views/generic/feature_views.py:246
 #, python-brace-format
 msgid "Synchronized data for {object_type} {object}."
 msgstr "Synkroniserede data for {object_type} {object}."
 
-#: netbox/netbox/views/generic/feature_views.py:259
+#: netbox/netbox/views/generic/feature_views.py:271
 #, python-brace-format
 msgid "Synced {count} {object_type}"
 msgstr "Synkroniseret {count} {object_type}"
@@ -16910,12 +16935,12 @@ msgstr "Hjemmesiden"
 
 #: netbox/templates/account/base.html:16
 #: netbox/templates/account/subscriptions.html:7
-#: netbox/templates/inc/user_menu.html:44
+#: netbox/templates/inc/user_menu.html:46
 msgid "Subscriptions"
 msgstr "Abonnementer"
 
 #: netbox/templates/account/base.html:19
-#: netbox/templates/inc/user_menu.html:47
+#: netbox/templates/inc/user_menu.html:49
 msgid "Preferences"
 msgstr "Præferencer"
 
@@ -17080,6 +17105,8 @@ msgstr "NetBox Motiv"
 
 #: netbox/templates/base/layout.html:38 netbox/templates/base/layout.html:39
 #: netbox/templates/login.html:14 netbox/templates/login.html:15
+#: netbox/templates/rest_framework/api.html:27
+#: netbox/templates/rest_framework/api.html:28
 msgid "NetBox Logo"
 msgstr "NetBox-logoet"
 
@@ -17087,16 +17114,28 @@ msgstr "NetBox-logoet"
 msgid "Get"
 msgstr "Få"
 
+#: netbox/templates/base/layout.html:88
+#: netbox/utilities/templates/navigation/menu.html:14
+msgid "Search…"
+msgstr "Søg..."
+
+#: netbox/templates/base/layout.html:88
+#: netbox/utilities/templates/navigation/menu.html:14
+msgid "Search NetBox"
+msgstr "Søg i NetBox"
+
 #: netbox/templates/base/layout.html:161 netbox/templates/base/layout.html:162
 msgid "Docs"
 msgstr "Dokumenter"
 
 #: netbox/templates/base/layout.html:167 netbox/templates/base/layout.html:168
-#: netbox/templates/rest_framework/api.html:10
+#: netbox/templates/rest_framework/api.html:7
+#: netbox/templates/rest_framework/api.html:30
 msgid "REST API"
 msgstr "REST API"
 
 #: netbox/templates/base/layout.html:173 netbox/templates/base/layout.html:174
+#: netbox/templates/rest_framework/api.html:33
 msgid "REST API documentation"
 msgstr "REST API-dokumentation"
 
@@ -17138,8 +17177,9 @@ msgstr "til"
 #: netbox/templates/dcim/inc/connection_endpoints.html:7
 #: netbox/templates/dcim/panels/connection.html:17
 #: netbox/templates/dcim/panels/connection.html:54
-#: netbox/templates/dcim/panels/interface_connection.html:16
-#: netbox/templates/dcim/panels/interface_connection.html:53
+#: netbox/templates/dcim/panels/interface_connection.html:17
+#: netbox/templates/dcim/panels/interface_connection.html:69
+#: netbox/templates/dcim/panels/interface_connection.html:113
 msgid "Trace"
 msgstr "Spor"
 
@@ -17163,8 +17203,8 @@ msgstr "Afbryd forbindelsen"
 #: netbox/templates/circuits/inc/circuit_termination_fields.html:53
 #: netbox/templates/dcim/panels/connection.html:78
 #: netbox/templates/dcim/panels/connection.html:90
-#: netbox/templates/dcim/panels/interface_connection.html:79
-#: netbox/templates/dcim/panels/interface_connection.html:99
+#: netbox/templates/dcim/panels/interface_connection.html:139
+#: netbox/templates/dcim/panels/interface_connection.html:159
 msgid "Connect"
 msgstr "Forbind"
 
@@ -17380,10 +17420,12 @@ msgid "Difference"
 msgstr "Forskel"
 
 #: netbox/templates/core/panels/objectchange_difference.html:8
+#: netbox/templates/rest_framework/pagination/numbers.html:4
 msgid "Previous"
 msgstr "Tidligere"
 
 #: netbox/templates/core/panels/objectchange_difference.html:11
+#: netbox/templates/rest_framework/pagination/numbers.html:20
 msgid "Next"
 msgstr "Næste"
 
@@ -17815,7 +17857,8 @@ msgstr "Stistatus"
 
 #: netbox/templates/dcim/inc/connection_endpoints.html:18
 #: netbox/templates/dcim/panels/connection.html:28
-#: netbox/templates/dcim/panels/interface_connection.html:27
+#: netbox/templates/dcim/panels/interface_connection.html:30
+#: netbox/templates/dcim/panels/interface_connection.html:78
 msgid "Not Reachable"
 msgstr "Ikke tilgængelig"
 
@@ -17934,17 +17977,19 @@ msgstr ""
 "        "
 
 #: netbox/templates/dcim/panels/connection.html:23
-#: netbox/templates/dcim/panels/interface_connection.html:22
+#: netbox/templates/dcim/panels/interface_connection.html:25
+#: netbox/templates/dcim/panels/interface_connection.html:58
 msgid "Path status"
 msgstr "Stistatus"
 
 #: netbox/templates/dcim/panels/connection.html:33
-#: netbox/templates/dcim/panels/interface_connection.html:32
+#: netbox/templates/dcim/panels/interface_connection.html:35
+#: netbox/templates/dcim/panels/interface_connection.html:59
 msgid "Path endpoints"
 msgstr "Stien endepunkter"
 
 #: netbox/templates/dcim/panels/connection.html:73
-#: netbox/templates/dcim/panels/interface_connection.html:75
+#: netbox/templates/dcim/panels/interface_connection.html:135
 msgid "Not Connected"
 msgstr "Ikke tilsluttet"
 
@@ -17953,7 +17998,15 @@ msgstr "Ikke tilsluttet"
 msgid "No mappings defined"
 msgstr "Der er ikke defineret nogen kortlægninger"
 
-#: netbox/templates/dcim/panels/interface_connection.html:50
+#: netbox/templates/dcim/panels/interface_connection.html:96
+msgid "No channel interfaces found"
+msgstr "Ingen kanalgrænseflader fundet"
+
+#: netbox/templates/dcim/panels/interface_connection.html:103
+msgid "A cable profile is required to trace individual channels."
+msgstr "En kabelprofil er påkrævet for at spore individuelle kanaler."
+
+#: netbox/templates/dcim/panels/interface_connection.html:110
 msgid "Wireless Link"
 msgstr "Trådløs forbindelse"
 
@@ -18844,15 +18897,15 @@ msgstr "Luk"
 msgid "Help center"
 msgstr "Hjælpecenter"
 
-#: netbox/templates/inc/user_menu.html:24
+#: netbox/templates/inc/user_menu.html:26
 msgid "Open user menu"
 msgstr "Åbn brugermenu"
 
-#: netbox/templates/inc/user_menu.html:54
+#: netbox/templates/inc/user_menu.html:56
 msgid "Log Out"
 msgstr "Log ud"
 
-#: netbox/templates/inc/user_menu.html:61 netbox/templates/login.html:39
+#: netbox/templates/inc/user_menu.html:63 netbox/templates/login.html:39
 #: netbox/templates/login.html:84
 msgid "Log In"
 msgstr "Log ind"
@@ -19034,6 +19087,22 @@ msgstr ""
 msgid "Click <a href=\"%(home_url)s\">here</a> to attempt loading NetBox again."
 msgstr ""
 "Klik <a href=\"%(home_url)s\">her</a> for at forsøge at indlæse NetBox igen."
+
+#: netbox/templates/rest_framework/api.html:35
+msgid "API Docs"
+msgstr "API-dokumenter"
+
+#: netbox/templates/rest_framework/api.html:52
+msgid "breadcrumbs"
+msgstr "rasp"
+
+#: netbox/templates/rest_framework/api.html:69
+msgid "Extra Actions"
+msgstr "Ekstra handlinger"
+
+#: netbox/templates/rest_framework/api.html:85
+msgid "Select format"
+msgstr "Vælg format"
 
 #: netbox/templates/tenancy/object_contacts.html:8
 msgid "Add a contact"
@@ -19859,19 +19928,15 @@ msgstr "Ejermedlemskab"
 msgid "Assigned Users"
 msgstr "Tildelte brugere"
 
-#: netbox/utilities/api.py:299
-#, python-brace-format
-msgid "Related object not found using the provided attributes: {params}"
+#: netbox/utilities/api.py:322
+msgid ""
+"No user available to enforce view permissions. Pass a request in the "
+"serializer context."
 msgstr ""
-"Relateret objekt blev ikke fundet ved hjælp af de angivne attributter: "
-"{params}"
+"Ingen bruger tilgængelig til at håndhæve visningstilladelser. Videresend en "
+"anmodning i serialiseringskonteksten."
 
-#: netbox/utilities/api.py:302
-#, python-brace-format
-msgid "Multiple objects match the provided attributes: {params}"
-msgstr "Flere objekter matcher de angivne attributter: {params}"
-
-#: netbox/utilities/api.py:314
+#: netbox/utilities/api.py:341
 #, python-brace-format
 msgid ""
 "Related objects must be referenced by numeric ID or by dictionary of "
@@ -19880,12 +19945,34 @@ msgstr ""
 "Relaterede objekter skal refereres med numerisk id eller ved ordbog over "
 "attributter. Modtaget en ukendt værdi: {value}"
 
-#: netbox/utilities/api.py:323
+#: netbox/utilities/api.py:350
 #, python-brace-format
 msgid "Related object not found using the provided numeric ID: {id}"
 msgstr ""
 "Relateret objekt blev ikke fundet ved hjælp af det angivne numeriske ID: "
 "{id}"
+
+#: netbox/utilities/api.py:410 netbox/utilities/api.py:428
+#, python-brace-format
+msgid "{field} cannot be traversed by attribute lookup"
+msgstr "{field} kan ikke gennemgås ved attributopslag"
+
+#: netbox/utilities/api.py:438
+#, python-brace-format
+msgid "{field} is not a permitted lookup field"
+msgstr "{field} er ikke et tilladt opslagsfelt"
+
+#: netbox/utilities/api.py:532
+#, python-brace-format
+msgid "Related object not found using the provided attributes: {params}"
+msgstr ""
+"Relateret objekt blev ikke fundet ved hjælp af de angivne attributter: "
+"{params}"
+
+#: netbox/utilities/api.py:535
+#, python-brace-format
+msgid "Multiple objects match the provided attributes: {params}"
+msgstr "Flere objekter matcher de angivne attributter: {params}"
 
 #: netbox/utilities/choices.py:58
 #, python-brace-format
@@ -20021,27 +20108,27 @@ msgstr ""
 "Ugyldige intervaller ({value}). Skal være en række heltal i stigende "
 "rækkefølge."
 
-#: netbox/utilities/forms/fields/csv.py:59
+#: netbox/utilities/forms/fields/csv.py:61
 #, python-brace-format
 msgid "Invalid value for a multiple choice field: {value}"
 msgstr "Ugyldig værdi for et flervalgsfelt: {value}"
 
-#: netbox/utilities/forms/fields/csv.py:88
-#: netbox/utilities/forms/fields/csv.py:109
+#: netbox/utilities/forms/fields/csv.py:116
+#: netbox/utilities/forms/fields/csv.py:143
 #, python-format
 msgid "Object not found: %(value)s"
 msgstr "Objektet blev ikke fundet: %(value)s"
 
-#: netbox/utilities/forms/fields/csv.py:100
+#: netbox/utilities/forms/fields/csv.py:134
 #, python-brace-format
 msgid "\"{field_name}\" is an invalid accessor field name."
 msgstr "„{field_name}„er et ugyldigt adgangsfeltnavn."
 
-#: netbox/utilities/forms/fields/csv.py:133
+#: netbox/utilities/forms/fields/csv.py:167
 msgid "Object type must be specified as \"<app>.<model>\""
 msgstr "Objekttype skal angives som“<app>.<model>„"
 
-#: netbox/utilities/forms/fields/csv.py:137
+#: netbox/utilities/forms/fields/csv.py:171
 msgid "Invalid object type"
 msgstr "Ugyldig objekttype"
 
@@ -20075,7 +20162,7 @@ msgstr ""
 "/64</code>"
 
 #: netbox/utilities/forms/fields/fields.py:70
-#: netbox/utilities/tests/test_forms.py:708
+#: netbox/utilities/tests/test_forms.py:820
 #, python-brace-format
 msgid ""
 "<i class=\"mdi mdi-information-outline\" aria-hidden=\"true\"></i> <a "
@@ -20117,21 +20204,36 @@ msgstr "Ugyldig objekttype."
 msgid "Please select a {object_type}."
 msgstr "Vælg venligst en {object_type}."
 
-#: netbox/utilities/forms/forms.py:78
+#: netbox/utilities/forms/forms.py:79
 msgid "Use regular expressions"
 msgstr "Brug regulære udtryk"
 
-#: netbox/utilities/forms/forms.py:121
+#: netbox/utilities/forms/forms.py:122
 msgid ""
 "Numeric ID of an existing object to update (if not creating a new object)"
 msgstr ""
 "Numerisk id for et eksisterende objekt, der skal opdateres (hvis der ikke "
 "oprettes et nyt objekt)"
 
-#: netbox/utilities/forms/forms.py:147
+#: netbox/utilities/forms/forms.py:190
 #, python-brace-format
 msgid "Unrecognized header: {name}"
 msgstr "Ikke-genkendt header: {name}"
+
+#: netbox/utilities/forms/forms.py:199
+#, python-brace-format
+msgid ""
+"Unsupported header: {name} ({field} cannot be referenced by {attribute})"
+msgstr ""
+"Ikke-understøttet header: {name} ({field} Kan ikke henvises til {attribute})"
+
+#: netbox/utilities/forms/forms.py:208
+msgid ""
+"No user available to enforce view permissions. Pass the user to the import "
+"form."
+msgstr ""
+"Ingen bruger tilgængelig til at håndhæve visningstilladelser. Send brugeren "
+"til importformularen."
 
 #: netbox/utilities/forms/mixins.py:30 netbox/utilities/forms/mixins.py:35
 #: netbox/utilities/forms/mixins.py:47 netbox/utilities/forms/mixins.py:57
@@ -20438,14 +20540,6 @@ msgstr "Ryd alle"
 #, python-format
 msgid "Utilization: %(value)s%%"
 msgstr "Udnyttelse: %(value)s%%"
-
-#: netbox/utilities/templates/navigation/menu.html:14
-msgid "Search…"
-msgstr "Søg..."
-
-#: netbox/utilities/templates/navigation/menu.html:14
-msgid "Search NetBox"
-msgstr "Søg i NetBox"
 
 #: netbox/utilities/templates/widgets/apiselect.html:8
 #: netbox/utilities/templates/widgets/apiselect.html:9

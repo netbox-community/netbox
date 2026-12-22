@@ -1,4 +1,5 @@
 import itertools
+import signal
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -46,7 +47,15 @@ class RQQueueTestMixin(SerializeMixin):
         so the connection is never shared.
         """
         worker = get_worker(*(queue_names or ('default',)), worker_class=SimpleWorker)
-        worker.work(burst=burst)
+
+        # RQ replaces these handlers in the test process.
+        handlers = {signum: signal.getsignal(signum) for signum in (signal.SIGINT, signal.SIGTERM)}
+        try:
+            worker.work(burst=burst)
+        finally:
+            for signum, handler in handlers.items():
+                if handler is not None:
+                    signal.signal(signum, handler)
 
     def setUp(self):
         super().setUp()

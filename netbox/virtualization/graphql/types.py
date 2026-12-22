@@ -2,11 +2,12 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from strawberry.types import Info
 
 from dcim.models import Location, Region, Site, SiteGroup
 from extras.graphql.mixins import ConfigContextMixin, ContactsMixin
 from ipam.graphql.mixins import IPAddressesMixin, VLANGroupsMixin
-from netbox.graphql.optimization import build_gfk_prefetch
+from netbox.graphql.optimization import RestrictedGFKResolver
 from netbox.graphql.scalars import BigInt
 from netbox.graphql.types import NetBoxObjectType, OrganizationalObjectType, PrimaryObjectType, register_type
 from users.graphql.mixins import OwnerMixin
@@ -48,6 +49,17 @@ class ComponentType(OwnerMixin, NetBoxObjectType):
     virtual_machine: Annotated["VirtualMachineType", strawberry.lazy('virtualization.graphql.types')]
 
 
+_cluster_scope_resolver = RestrictedGFKResolver(
+    'scope',
+    [
+        Region,
+        SiteGroup,
+        Site,
+        Location,
+    ],
+)
+
+
 @register_type(
     models.Cluster,
     exclude=['scope_type', 'scope_id', '_location', '_region', '_site', '_site_group'],
@@ -62,25 +74,17 @@ class ClusterType(ContactsMixin, VLANGroupsMixin, PrimaryObjectType):
     devices: list[Annotated["DeviceType", strawberry.lazy('dcim.graphql.types')]]
 
     @strawberry_django.field(
-        prefetch_related=build_gfk_prefetch(
-            'scope',
-            [
-                Region,
-                SiteGroup,
-                Site,
-                Location,
-            ],
-        ),
+        prefetch_related=_cluster_scope_resolver.prefetch,
         only=['scope_type', 'scope_id'],
     )
-    def scope(self) -> Annotated[
+    def scope(self, info: Info) -> Annotated[
         Annotated['LocationType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['RegionType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['SiteGroupType', strawberry.lazy('dcim.graphql.types')]
         | Annotated['SiteType', strawberry.lazy('dcim.graphql.types')],
         strawberry.union('ClusterScopeType'),
     ] | None:
-        return self.scope
+        return _cluster_scope_resolver.resolve(self, info)
 
 
 @register_type(

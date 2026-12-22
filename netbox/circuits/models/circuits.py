@@ -11,7 +11,7 @@ from circuits.choices import *
 from dcim.models import CabledObjectModel
 from dcim.utils import rebuild_paths
 from netbox.models import ChangeLoggedModel, OrganizationalModel, PrimaryModel
-from netbox.models.deletion import release_update_fields
+from netbox.models.deletion import model_is_managed, release_update_fields
 from netbox.models.features import (
     ContactsMixin,
     CustomFieldsMixin,
@@ -441,6 +441,8 @@ class CircuitTermination(
         # Called by CustomCollector ahead of the DELETE, for explicit and cascaded deletions alike
         # A circuit deleted along with its terminations is cleared too: restoring it (when the deletion is
         # replayed in reverse) precedes restoring them, so it can't be restored still pointing at them
+        if not model_is_managed(Circuit, collector.using):
+            return
         pks = {instance.pk for instance in instances}
         circuit_ids = {instance.circuit_id for instance in instances}
 
