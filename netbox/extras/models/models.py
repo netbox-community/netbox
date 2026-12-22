@@ -202,7 +202,7 @@ class EventRule(CustomFieldsMixin, ExportTemplatesMixin, OwnerMixin, TagsMixin, 
             result = ConditionSet(self.conditions).eval(data)
             logger.debug(f'{self.name}: Evaluated as {result}')
             return result
-        except InvalidCondition as e:
+        except (InvalidCondition, ValueError) as e:
             logger.error(f"{self.name}: Evaluation failed. {e}")
             return False
 
