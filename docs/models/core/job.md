@@ -34,7 +34,7 @@ The amount of time the job spent executing, calculated as the difference between
 
 ### User
 
-The user who created the job.
+The user who created the job. If this user is deleted before execution, the job fails without running. Jobs already in progress retain their outcome. In either case, recurring jobs are not rescheduled.
 
 ### Status
 
