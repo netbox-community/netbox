@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 05:02+0000\n"
+"POT-Creation-Date: 2026-12-22 05:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1528,7 +1528,7 @@ msgstr ""
 #: netbox/dcim/models/cooling.py:46 netbox/dcim/models/cooling.py:130
 #: netbox/dcim/models/device_components.py:645
 #: netbox/dcim/models/device_components.py:1909
-#: netbox/dcim/models/devices.py:635 netbox/dcim/models/devices.py:1462
+#: netbox/dcim/models/devices.py:635 netbox/dcim/models/devices.py:1465
 #: netbox/dcim/models/modules.py:395 netbox/dcim/models/power.py:95
 #: netbox/dcim/models/racks.py:352 netbox/dcim/models/racks.py:736
 #: netbox/dcim/models/sites.py:188 netbox/dcim/models/sites.py:312
@@ -1668,7 +1668,7 @@ msgstr ""
 #: netbox/dcim/models/cooling.py:36 netbox/dcim/models/cooling.py:125
 #: netbox/dcim/models/device_component_templates.py:61
 #: netbox/dcim/models/device_components.py:67 netbox/dcim/models/devices.py:579
-#: netbox/dcim/models/devices.py:1329 netbox/dcim/models/devices.py:1457
+#: netbox/dcim/models/devices.py:1329 netbox/dcim/models/devices.py:1460
 #: netbox/dcim/models/modules.py:44 netbox/dcim/models/modules.py:97
 #: netbox/dcim/models/power.py:39 netbox/dcim/models/power.py:90
 #: netbox/dcim/models/racks.py:313 netbox/dcim/models/sites.py:176
@@ -3049,19 +3049,19 @@ msgstr ""
 msgid "Sync Data"
 msgstr ""
 
-#: netbox/core/signals.py:205 netbox/netbox/models/deletion.py:31
+#: netbox/core/signals.py:206 netbox/netbox/models/deletion.py:38
 #, python-brace-format
 msgid "Deletion is prevented by a protection rule: {message}"
 msgstr ""
 
-#: netbox/core/signals.py:390
+#: netbox/core/signals.py:394
 #, python-brace-format
 msgid "Automatic synchronization failed for {count} object:"
 msgid_plural "Automatic synchronization failed for {count} objects:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: netbox/core/signals.py:396
+#: netbox/core/signals.py:400
 #, python-brace-format
 msgid "{count} additional failure is not shown."
 msgid_plural "{count} additional failures are not shown."
@@ -4636,7 +4636,7 @@ msgstr ""
 #: netbox/dcim/filtersets.py:1543 netbox/dcim/forms/common.py:29
 #: netbox/dcim/forms/filtersets.py:1050 netbox/dcim/forms/filtersets.py:2087
 #: netbox/dcim/forms/filtersets.py:2462 netbox/dcim/forms/model_forms.py:2523
-#: netbox/dcim/models/devices.py:1560 netbox/dcim/models/devices.py:1584
+#: netbox/dcim/models/devices.py:1563 netbox/dcim/models/devices.py:1587
 #: netbox/dcim/ui/panels.py:477 netbox/dcim/ui/panels.py:614
 #: netbox/virtualization/filtersets.py:287
 #: netbox/virtualization/filtersets.py:375
@@ -8272,12 +8272,12 @@ msgstr ""
 msgid "rack face"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:660 netbox/dcim/models/devices.py:1478
+#: netbox/dcim/models/devices.py:660 netbox/dcim/models/devices.py:1481
 #: netbox/virtualization/models/virtualmachines.py:190
 msgid "primary IPv4"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:668 netbox/dcim/models/devices.py:1486
+#: netbox/dcim/models/devices.py:668 netbox/dcim/models/devices.py:1489
 #: netbox/virtualization/models/virtualmachines.py:198
 msgid "primary IPv6"
 msgstr ""
@@ -8463,49 +8463,49 @@ msgid ""
 "interfaces form a cross-chassis LAG."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1467 netbox/vpn/models/l2vpn.py:42
+#: netbox/dcim/models/devices.py:1470 netbox/vpn/models/l2vpn.py:42
 msgid "identifier"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1468
+#: netbox/dcim/models/devices.py:1471
 msgid "Numeric identifier unique to the parent device"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1496 netbox/extras/models/customfields.py:321
+#: netbox/dcim/models/devices.py:1499 netbox/extras/models/customfields.py:321
 #: netbox/extras/models/models.py:134 netbox/extras/models/models.py:997
 #: netbox/netbox/models/__init__.py:157 netbox/netbox/models/__init__.py:184
 #: netbox/netbox/models/__init__.py:290
 msgid "comments"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1515
+#: netbox/dcim/models/devices.py:1518
 msgid "virtual device context"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1516
+#: netbox/dcim/models/devices.py:1519
 msgid "virtual device contexts"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1544
+#: netbox/dcim/models/devices.py:1547
 #, python-brace-format
 msgid "{ip} is not an IPv{family} address."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1550
+#: netbox/dcim/models/devices.py:1553
 msgid "Primary IP address must belong to an interface on the assigned device."
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1585
+#: netbox/dcim/models/devices.py:1588
 msgid "MAC addresses"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1618
+#: netbox/dcim/models/devices.py:1621
 msgid ""
 "Cannot unassign MAC Address while it is designated as the primary MAC for an "
 "object"
 msgstr ""
 
-#: netbox/dcim/models/devices.py:1622
+#: netbox/dcim/models/devices.py:1625
 msgid ""
 "Cannot reassign MAC Address while it is designated as the primary MAC for an "
 "object"
@@ -15242,7 +15242,7 @@ msgstr ""
 msgid "Cannot assign self or a descendant as parent."
 msgstr ""
 
-#: netbox/netbox/models/deletion.py:233
+#: netbox/netbox/models/deletion.py:268
 #, python-brace-format
 msgid ""
 "{object_name} object can't be deleted because its {pk_attname} attribute is "
@@ -15264,35 +15264,35 @@ msgstr ""
 msgid "Missing required custom field '{name}'."
 msgstr ""
 
-#: netbox/netbox/models/features.py:599
+#: netbox/netbox/models/features.py:603
 msgid "Remote data source"
 msgstr ""
 
-#: netbox/netbox/models/features.py:609
+#: netbox/netbox/models/features.py:613
 msgid "data path"
 msgstr ""
 
-#: netbox/netbox/models/features.py:613
+#: netbox/netbox/models/features.py:617
 msgid "Path to remote file (relative to data source root)"
 msgstr ""
 
-#: netbox/netbox/models/features.py:616
+#: netbox/netbox/models/features.py:620
 msgid "auto sync enabled"
 msgstr ""
 
-#: netbox/netbox/models/features.py:618
+#: netbox/netbox/models/features.py:622
 msgid "Enable automatic synchronization of data when the data file is updated"
 msgstr ""
 
-#: netbox/netbox/models/features.py:621
+#: netbox/netbox/models/features.py:625
 msgid "date synced"
 msgstr ""
 
-#: netbox/netbox/models/features.py:704
+#: netbox/netbox/models/features.py:708
 msgid "The selected data file is empty or its content could not be read."
 msgstr ""
 
-#: netbox/netbox/models/features.py:739
+#: netbox/netbox/models/features.py:743
 #, python-brace-format
 msgid "{class_name} must implement a sync_data() method."
 msgstr ""
