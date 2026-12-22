@@ -62,7 +62,7 @@ class FilterModifierWidget(forms.Widget):
         # If not found, check all modifier variants
         # Note: SelectMultiple returns [] (empty list) when not found, not None
         if value is None or (isinstance(value, list) and len(value) == 0):
-            for lookup, _ in self.lookups:
+            for lookup, _label in self.lookups:
                 if lookup == 'exact':
                     continue  # Already checked above
                 # Skip empty_true/false variants - they're handled above
