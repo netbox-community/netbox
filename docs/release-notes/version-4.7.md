@@ -1,5 +1,33 @@
 # NetBox v4.7
 
+## v4.7.8 (2026-12-22)
+
+### Enhancements
+
+* [#23959](https://github.com/netbox-community/netbox/issues/23959) - Restyle the browsable REST API to match the NetBox UI and remove its dependency on the outdated Bootstrap and jQuery libraries bundled with Django REST Framework
+
+### Performance Improvements
+
+* [#23788](https://github.com/netbox-community/netbox/issues/23788) - Avoid lock contention among concurrent REST API writes and bulk imports by updating cached counters (e.g. a device's interface count) once at the end of each transaction
+
+### Bug Fixes
+
+* [#23406](https://github.com/netbox-community/netbox/issues/23406) - Restrict the counts displayed on the Images, Journal, Jobs, and Contacts tabs to objects the user has permission to view
+* [#23491](https://github.com/netbox-community/netbox/issues/23491) - Display the cable path of each channel subinterface in the connection panel and cable trace of a channelized parent interface
+* [#23636](https://github.com/netbox-community/netbox/issues/23636) - Restore a data source's overdue recurring synchronization when the data source is saved, if its scheduled background task has been lost (e.g. after a Redis reset)
+* [#23831](https://github.com/netbox-community/netbox/issues/23831) - Enforce object permissions consistently for related objects in the GraphQL API, including generic relations, link peers, and connected endpoints
+* [#23896](https://github.com/netbox-community/netbox/issues/23896) - Reject an inventory item template whose parent belongs to another device type
+* [#23897](https://github.com/netbox-community/netbox/issues/23897) - Fix cursor-based pagination of ASN ranges in the REST API, where the `start` parameter was also applied as a filter
+* [#23947](https://github.com/netbox-community/netbox/issues/23947) - Enable translation of the placeholder and accessible label of the search field in the top navigation bar
+* [#23981](https://github.com/netbox-community/netbox/issues/23981) - Prevent background jobs from remaining in the running status indefinitely when their associated user has been deleted
+* [#23997](https://github.com/netbox-community/netbox/issues/23997) - Preserve an existing background job when `enqueue_once()` fails to replace it (e.g. due to an invalid interval)
+* [#24022](https://github.com/netbox-community/netbox/issues/24022) - Fix GraphQL query failure when requesting the manufacturer of an inventory item template which has none assigned
+* [#24025](https://github.com/netbox-community/netbox/issues/24025) - Reject a new inventory item whose parent belongs to another device
+* [#24037](https://github.com/netbox-community/netbox/issues/24037) - Replace a pending system job whose background task has failed or was dequeued without ever being started
+* [#24043](https://github.com/netbox-community/netbox/issues/24043) - Prevent the deletion of an object within a branch from deleting its bookmarks and subscriptions in the main database
+
+---
+
 ## v4.7.7 (2026-12-08)
 
 !!! warning "Resolving Related Objects by Attribute Outside a Request"
