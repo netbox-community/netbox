@@ -225,23 +225,34 @@ class Job(models.Model):
                 return False
         return status not in (JobStatus.FINISHED, JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
 
-    def delete(self, *args, **kwargs):
+    def delete(self, using=None, *args, **kwargs):
+        using = using or router.db_for_write(self.__class__, instance=self)
         # Use the stored queue name, or fall back to get_queue_for_model for legacy jobs
         rq_queue_name = self.queue_name or get_queue_for_model(self.object_type.model if self.object_type else None)
         rq_job_id = str(self.job_id)
 
-        super().delete(*args, **kwargs)
+        super().delete(using, *args, **kwargs)
 
-        # Cancel the RQ job using the stored queue name
-        queue = django_rq.get_queue(rq_queue_name)
-        job = queue.fetch_job(rq_job_id)
+        # Defer cancellation until commit so a rollback preserves the task.
+        # Log cancellation failures so the replacement can still be enqueued.
+        transaction.on_commit(partial(self._cancel_rq_job, rq_queue_name, rq_job_id), using=using)
 
-        if job:
-            try:
+    @staticmethod
+    def _cancel_rq_job(rq_queue_name, rq_job_id):
+        """
+        Cancel an RQ task if it still exists.
+        """
+        try:
+            queue = django_rq.get_queue(rq_queue_name)
+            if job := queue.fetch_job(rq_job_id):
                 job.cancel()
-            except InvalidJobOperation:
-                # Job may raise this exception from get_status() if missing from Redis
-                pass
+        except InvalidJobOperation:
+            # The task may have already been canceled or removed from Redis.
+            pass
+        except Exception:
+            logging.getLogger('netbox.jobs').exception(
+                "Failed to cancel RQ job %s on queue %s after deletion", rq_job_id, rq_queue_name
+            )
 
     def start(self):
         """
@@ -336,6 +347,8 @@ class Job(models.Model):
             immediate=False,
             queue_name=None,
             notifications=None,
+            *,
+            _immediate_runs=None,
             **kwargs
     ):
         """
@@ -378,19 +391,23 @@ class Job(models.Model):
         job.full_clean()
         job.save()
 
-        # Run the job immediately, rather than enqueuing it as a background task. Note that this is a synchronous
-        # (blocking) operation, and execution will pause until the job completes.
+        # Run synchronously, allowing enqueue_once() to finish its replacement transaction first.
         if immediate:
-            func(job_id=str(job.job_id), job=job, **kwargs)
+            run = partial(func, job_id=str(job.job_id), job=job, **kwargs)
+            if _immediate_runs is None:
+                run()
+            else:
+                _immediate_runs.append(run)
 
         # Schedule the job to run at a specific date & time.
         elif schedule_at:
             callback = partial(queue.enqueue_at, schedule_at, func, job_id=str(job.job_id), job=job, **kwargs)
-            transaction.on_commit(callback)
+            # Publish once the Job's write commits, which may be routed, and then the caller's default transaction
+            transaction.on_commit(partial(transaction.on_commit, callback), using=job._state.db)
 
         # Schedule the job to run asynchronously at this first available opportunity.
         else:
             callback = partial(queue.enqueue, func, job_id=str(job.job_id), job=job, **kwargs)
-            transaction.on_commit(callback)
+            transaction.on_commit(partial(transaction.on_commit, callback), using=job._state.db)
 
         return job
