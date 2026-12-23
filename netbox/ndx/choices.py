@@ -39,6 +39,7 @@ class ImportRecordMatchChoices(ChoiceSet):
     MATCH_EXACT = 'exact'
     MATCH_NAME = 'name'
     MATCH_PART_NUMBER = 'part_number'
+    # Assigned only by the netbox_ndx plugin, whose records may be copied
     MATCH_MODEL_IS_PART_NUMBER = 'model_is_part_number'
     MATCH_SLUG = 'slug'
     MATCH_MANUAL = 'manual'

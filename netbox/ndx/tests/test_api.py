@@ -269,6 +269,16 @@ class ApplyCatalogValuesTestCase(APITestCase):
         self.device_type.refresh_from_db()
         self.assertEqual(self.device_type.u_height, 1)
 
+    def test_unknown_parameter(self):
+        # A misspelled parameter isn't mistaken for a request to apply all fields
+        response = self.post({'field': ['comments']})
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['field'], ['Unknown parameter.'])
+        self.device_type.refresh_from_db()
+        self.assertEqual(self.device_type.u_height, 1)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.pinned_fields, ['u_height'])
+
     def test_requires_change_permission_on_record(self):
         self.remove_permissions('ndx.change_importrecord')
         with disable_warnings('django.request'):
@@ -543,6 +553,9 @@ class CatalogTestCase(APITestCase):
         url = reverse('ndx-api:catalog-run-import')
         response = self.client.post(url, {'ndx_ids': []}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        response = self.client.post(url, {'ndx_ids': ['cisco/a'], 'target': 1}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['target'], ['Unknown parameter.'])
 
     @patch('ndx.api.views.ImportJob.enqueue')
     @patch('ndx.importers.workflow.get_client')

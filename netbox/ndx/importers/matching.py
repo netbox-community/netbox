@@ -1,64 +1,33 @@
 """
-Resolve NDX catalog entries to existing objects, and determine which fields of a matched object the catalog may update.
+Resolve NDX catalog entries to existing DCIM objects.
 
 An entry is matched to the object its import record tracks or, failing that, to an existing object of its
 manufacturer with the same model name (exactly, then ignoring case and whitespace), one of the entry's former model
-names, the same part number, a model name equal to the part number, or the same slug. The first rule to match exactly
-one object wins; a rule which matches several objects ends the search. An object tracked by another entry is never
-matched.
-
-The model name and slug of an object are set only when it is created. Any other field follows the catalog for as long
-as its local value equals the value last imported; a field which has been changed locally is left unchanged, and is
-reported for review. A pinned field is never updated, and a field the catalog hasn't populated before is updated only
-if empty.
+names, the same part number, or the same slug. The first rule to match exactly one object wins; a rule which matches
+several objects ends the search. An object tracked by another entry is never matched.
 """
-import hashlib
-import json
 from dataclasses import dataclass, field
 
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import FieldDoesNotExist, ValidationError
-from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import F, Func, Q, Value
 from django.db.models.functions import Lower, Upper
 from django.utils.translation import gettext as _
 
-from .choices import FieldChoices, ImportRecordMatchChoices
+from ndx.choices import ImportRecordMatchChoices
+from ndx.utils import can_view, normalize
 
 __all__ = (
-    'IDENTITY_FIELDS',
-    'KEEP_NAME_PIN',
-    'FieldState',
     'Match',
     'get_aliases',
-    'get_catalog_name',
-    'get_field_states',
     'get_former_name',
-    'get_managed_values',
-    'get_pinned_fields',
-    'get_review_hash',
-    'has_model_name',
-    'normalize',
+    'get_ndx_id',
     'redact_match',
     'resolve_entries',
     'resolve_entry',
-    'to_json',
 )
-
-# Fields which are set only when an object is created
-IDENTITY_FIELDS = ('model', 'slug')
-
-# Pinning the model name keeps an object's local name when the catalog renames it
-KEEP_NAME_PIN = 'model'
 
 # The maximum number of candidates reported for an ambiguous match
 MAX_CANDIDATES = 10
-
-# Units and the measurements expressed in them, which are updated together
-UNIT_GROUPS = (
-    ('weight_unit', ('weight', 'max_weight')),
-    ('outer_unit', ('outer_width', 'outer_height', 'outer_depth')),
-)
 
 # Whitespace as matched by str.split(), which includes the no-break space (unlike PostgreSQL's \s and trim())
 SQL_WHITESPACE = '[[:space:] ]'
@@ -119,38 +88,6 @@ class Match:
         if self.obj is None:
             return True
         return self.linked and self.record.is_owned
-
-
-@dataclass
-class FieldState:
-    """
-    The local and catalog values of a field of a matched object.
-    """
-    MANAGED = 'managed'     # Follows the catalog
-    SAME = 'same'           # Equals the catalog value
-    CHANGED = 'changed'     # Changed locally; awaiting review
-    PINNED = 'pinned'       # Changed locally; kept
-    EMPTY = 'empty'         # Empty locally; populated from the catalog
-
-    name: str
-    current: object
-    catalog: object
-    status: str
-    # Whether the catalog value is to be written
-    write: bool = False
-    # Whether the local value equals the catalog value
-    equal: bool = False
-
-    @property
-    def differs(self):
-        return self.status == self.CHANGED or (self.status == self.PINNED and not self.equal)
-
-
-def normalize(value):
-    """
-    Return a string lowercased, with whitespace trimmed and collapsed.
-    """
-    return ' '.join(str(value or '').split()).lower()
 
 
 def _sql_trim(expression):
@@ -218,10 +155,6 @@ def _get_rules(model, entry):
         yield ImportRecordMatchChoices.MATCH_PART_NUMBER, (
             lambda obj: (obj.part_number or '').strip().lower() == part_number.lower()
         ), ''
-    if part_number:
-        yield ImportRecordMatchChoices.MATCH_MODEL_IS_PART_NUMBER, (
-            lambda obj: obj.model.strip().lower() == part_number.lower()
-        ), ''
     if slug and _has_field(model, 'slug'):
         yield ImportRecordMatchChoices.MATCH_SLUG, (lambda obj: obj.slug == slug), ''
 
@@ -230,27 +163,23 @@ def _get_candidates(model, manufacturer, entries):
     """
     Return the objects of a manufacturer which any matching rule may select for the given entries.
     """
-    names, uppers, slugs = set(), set(), set()
+    names, part_numbers, slugs = set(), set(), set()
     for entry in entries:
         name, part_number, slug = _get_keys(entry)
         if name:
             names.add(normalize(name))
         names.update(normalize(alias) for alias in get_aliases(entry))
         if part_number:
-            uppers.add(part_number.upper())
-            names.add(normalize(part_number))
+            part_numbers.add(part_number.upper())
         if slug:
             slugs.add(slug)
 
     # Each annotation must normalize values as its rule's predicate does
-    queryset = model.objects.filter(manufacturer=manufacturer).annotate(
-        _ndx_name=_sql_normalize(F('model')),
-        _ndx_model_upper=Upper(_sql_trim(F('model'))),
-    )
-    query = Q(_ndx_name__in=names) | Q(_ndx_model_upper__in=uppers)
+    queryset = model.objects.filter(manufacturer=manufacturer).annotate(_ndx_name=_sql_normalize(F('model')))
+    query = Q(_ndx_name__in=names)
     if _has_field(model, 'part_number'):
         queryset = queryset.annotate(_ndx_part_number_upper=Upper(_sql_trim(F('part_number'))))
-        query |= Q(_ndx_part_number_upper__in=uppers)
+        query |= Q(_ndx_part_number_upper__in=part_numbers)
     if _has_field(model, 'slug'):
         query |= Q(slug__in=slugs)
     return list(queryset.filter(query).order_by('pk'))
@@ -261,8 +190,9 @@ def resolve_entries(model, entries, target=None):
     Resolve each catalog entry to a Match, using a fixed number of queries per manufacturer. A `target` is an object
     chosen by the user, which is matched unless it is tracked by a different entry.
     """
-    from .importers.utils import find_manufacturer
-    from .models import ImportRecord
+    from ndx.models import ImportRecord
+
+    from .utils import find_manufacturer
 
     object_type = ContentType.objects.get_for_model(model)
     ndx_ids = [get_ndx_id(entry) for entry in entries]
@@ -348,8 +278,6 @@ def redact_match(match, user):
     Remove any object which the user may not view from the reason a Match is blocked, and from its candidates. Returns
     the candidates which the user may view.
     """
-    from .utils import can_view
-
     if match.blocked_object is not None and not can_view(user, match.blocked_object):
         match.blocked = _("The entry conflicts with an existing object which you do not have permission to view.")
         match.blocked_object = None
@@ -361,155 +289,3 @@ def resolve_entry(model, entry, target=None):
     Resolve a single catalog entry to a Match.
     """
     return resolve_entries(model, [entry], target=target)[0]
-
-
-#
-# Field ownership
-#
-
-def to_json(values):
-    """
-    Return the given values as they are stored in an import record's catalog values.
-    """
-    return json.loads(json.dumps(values, cls=DjangoJSONEncoder))
-
-
-def get_managed_values(values):
-    """
-    Return the values of the fields which the catalog may update after an object is created.
-    """
-    return {name: value for name, value in (values or {}).items() if name not in IDENTITY_FIELDS}
-
-
-def _comparable(model_field, value):
-    if value is None or value == '':
-        return None
-    try:
-        return model_field.to_python(value)
-    except (ValidationError, TypeError, ValueError):
-        return value
-
-
-def same_value(model_field, a, b):
-    return _comparable(model_field, a) == _comparable(model_field, b)
-
-
-def get_field_states(obj, record, values=None, choices=None):
-    """
-    Compare an object's fields with the catalog, returning a list of FieldStates. `values` are the catalog values to
-    import (by default, those last imported per the import record), and `choices` maps field names to FieldChoices.
-    """
-    choices = choices or {}
-    tracked = get_managed_values(record.catalog_values) if record is not None else {}
-    pinned = set(record.pinned_fields) if record is not None else set()
-    if values is None:
-        values = tracked
-
-    states = {}
-    for name, catalog in get_managed_values(values).items():
-        try:
-            model_field = obj._meta.get_field(name)
-        except FieldDoesNotExist:
-            continue
-        current = getattr(obj, model_field.attname)
-        state = FieldState(name=name, current=current, catalog=catalog, status=FieldState.MANAGED)
-        state.equal = same_value(model_field, current, catalog)
-        choice = choices.get(name)
-        if choice == FieldChoices.CHOICE_CATALOG:
-            state.write = not state.equal
-        elif choice == FieldChoices.CHOICE_LOCAL or name in pinned:
-            state.status = FieldState.PINNED
-        elif state.equal:
-            state.status = FieldState.SAME
-        elif name in tracked:
-            # A field which still holds the value last imported follows the catalog
-            if same_value(model_field, current, tracked[name]):
-                state.write = True
-            else:
-                state.status = FieldState.CHANGED
-        elif current is None or current == '':
-            state.status, state.write = FieldState.EMPTY, True
-        else:
-            state.status = FieldState.CHANGED
-        states[name] = state
-
-    _hold_unit_groups(states, choices)
-    return list(states.values())
-
-
-def _is_kept(state):
-    return state.status in (FieldState.CHANGED, FieldState.PINNED) and not state.equal
-
-
-def _hold(state):
-    state.write = False
-    if state.status != FieldState.PINNED:
-        state.status = FieldState.CHANGED
-
-
-def _hold_unit_groups(states, choices):
-    """
-    Avoid changing a unit while a measurement expressed in it is kept, or writing a measurement in the catalog's
-    unit while the local unit is kept. Explicit choices are not overridden.
-    """
-    for unit_name, measurement_names in UNIT_GROUPS:
-        unit = states.get(unit_name)
-        measurements = [states[name] for name in measurement_names if name in states]
-        if unit is None or not measurements:
-            continue
-        if unit.write and unit_name not in choices and any(_is_kept(m) for m in measurements):
-            _hold(unit)
-        if unit.write or unit.equal:
-            continue
-        for measurement in measurements:
-            if measurement.write and measurement.name not in choices and measurement.catalog not in (None, ''):
-                _hold(measurement)
-
-
-def get_pinned_fields(record, choices):
-    """
-    Return the pinned fields of an import record, updated per the given choices.
-    """
-    pinned = set(record.pinned_fields) if record is not None else set()
-    for name, choice in (choices or {}).items():
-        if choice == FieldChoices.CHOICE_LOCAL:
-            pinned.add(name)
-        elif choice == FieldChoices.CHOICE_CATALOG:
-            pinned.discard(name)
-    return sorted(pinned)
-
-
-def has_model_name(obj):
-    """
-    Return True if the object is named by a model field (as are device, module, and rack types), such that it can be
-    renamed to the catalog's model name.
-    """
-    try:
-        type(obj)._meta.get_field(KEEP_NAME_PIN)
-    except FieldDoesNotExist:
-        return False
-    return True
-
-
-def get_catalog_name(record, obj):
-    """
-    Return the catalog's current model name for an object tracked by an import record, if it differs from the object's
-    name (and the local name has not been pinned).
-    """
-    if record is None or obj is None or KEEP_NAME_PIN in record.pinned_fields or not has_model_name(obj):
-        return ''
-    name = str(record.catalog_values.get('model') or '').strip()
-    if not name or normalize(obj.model) == normalize(name):
-        return ''
-    return name
-
-
-def get_review_hash(match, states):
-    """
-    Return a fingerprint of a reviewed import, with which to detect changes made before it is submitted.
-    """
-    payload = {
-        'object': getattr(match.obj, 'pk', None),
-        'fields': [(state.name, to_json(state.current), to_json(state.catalog)) for state in states],
-    }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]

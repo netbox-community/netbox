@@ -20,11 +20,11 @@ from dcim.models import (
 )
 from ndx.catalog import annotate_matches, get_rename
 from ndx.choices import FieldChoices, ImportRecordMatchChoices
+from ndx.field_tracking import KEEP_NAME_PIN, FieldState, get_catalog_name, get_field_states
 from ndx.importers import get_importer, import_entries
 from ndx.importers.dcim import DeviceTypeImporter
-from ndx.importers.metadata import apply_catalog_values
+from ndx.importers.metadata import apply_catalog_values, set_pinned_fields, update_pinned_fields
 from ndx.importers.utils import form_changes
-from ndx.matching import KEEP_NAME_PIN, FieldState, get_catalog_name, get_field_states
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
 from utilities.exceptions import AbortRequest
 from utilities.testing import TestCase
@@ -132,8 +132,12 @@ class MatchingTestCase(ImportTestCase):
         self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_PART_NUMBER)
 
     def test_model_is_part_number(self):
-        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='C9300-24T', slug='switch')
-        self.assertMatched(device_type_entry(), device_type, ImportRecordMatchChoices.MATCH_MODEL_IS_PART_NUMBER)
+        # An object isn't matched by comparing its model name with the entry's part number
+        DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='C9300-24T', slug='switch', part_number='C9300-48T'
+        )
+        result = self.run_import(device_type_entry())
+        self.assertTrue(result.created)
 
     def test_slug(self):
         device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Switch', slug='catalyst-9300')
@@ -518,6 +522,48 @@ class FieldOwnershipTestCase(ImportTestCase):
         self.assertEqual(DeviceType.objects.get().u_height, 1)
         self.assertNotIn('u_height', ImportRecord.objects.get().catalog_values)
 
+    def test_pin_with_stale_record(self):
+        self.run_import(device_type_entry())
+        stale = ImportRecord.objects.get()
+        entry = device_type_entry()
+        entry['dtl']['comments'] = 'Updated'
+        self.run_import(entry)
+
+        # Changes made since the record was loaded are retained
+        record = update_pinned_fields(stale, pin=['airflow'])
+        self.assertEqual(record.pinned_fields, ['airflow'])
+        record = set_pinned_fields(stale, ['comments'])
+        self.assertEqual(record.pinned_fields, ['comments'])
+        record = ImportRecord.objects.get()
+        self.assertEqual(record.catalog_values['comments'], 'Updated')
+        self.assertGreater(record.last_updated, stale.last_updated)
+
+    def test_pin_after_target_changed(self):
+        self.run_import(device_type_entry())
+        stale = ImportRecord.objects.get()
+        other = DeviceType.objects.create(manufacturer=self.manufacturer, model='Other', slug='other', u_height=2)
+        self.run_import(device_type_entry(), target=other)
+
+        for func, args in (
+            (update_pinned_fields, (['u_height'],)),
+            (set_pinned_fields, (['u_height'],)),
+            (apply_catalog_values, (['u_height'], self.user)),
+        ):
+            with self.subTest(func=func.__name__), self.assertRaises(AbortRequest):
+                func(stale, *args)
+        record = ImportRecord.objects.get()
+        self.assertEqual((record.object, record.pinned_fields), (other, []))
+        other.refresh_from_db()
+        self.assertEqual(other.u_height, 2)
+
+    def test_pin_deleted_record(self):
+        self.run_import(device_type_entry())
+        stale = ImportRecord.objects.get()
+        ImportRecord.objects.all().delete()
+        with self.assertRaises(AbortRequest):
+            update_pinned_fields(stale, pin=['u_height'])
+        self.assertFalse(ImportRecord.objects.exists())
+
     def test_decimal_value_rounded(self):
         entry = device_type_entry()
         entry['dtl']['weight'] = 7.4
@@ -709,6 +755,38 @@ class ComponentTemplateTestCase(ImportTestCase):
         self.assertEqual(interfaces['update'], 1)
         self.assertEqual(interfaces['rename'], 1)
         self.assertEqual(interfaces['remove'], 0)
+
+    def test_preview_matches_import(self):
+        # New templates whose names resolve to the same name are previewed as they are imported
+        self.run_import(self.get_entry('Gi1'))
+        entry = self.get_entry('Gi1', 'Gi1/0/1', 'Gi{vc_position:1}/0/1')
+        interfaces = get_importer('device-type').preview(entry, client=get_client()).components[0]
+        self.assertEqual((interfaces['add'], interfaces['kept']), (1, 1))
+        result = self.run_import(entry)
+        self.assertEqual(result.templates_added, ['interfaces Gi1/0/1'])
+        self.assertEqual(len(result.notes), 1)
+
+    def test_preview_hash(self):
+        def get_hash(entry):
+            return get_importer('device-type').preview(entry, client=get_client()).hash
+
+        # A new object
+        entry = self.get_entry('Gi1')
+        self.assertEqual(get_hash(entry), get_hash(self.get_entry('Gi1')))
+        taller = self.get_entry('Gi1')
+        taller['dtl']['u_height'] = 2
+        self.assertNotEqual(get_hash(entry), get_hash(taller))
+        self.assertNotEqual(get_hash(entry), get_hash(self.get_entry('Gi1', 'Gi2')))
+
+        # An existing object
+        self.run_import(entry)
+        original = get_hash(entry)
+        self.assertNotEqual(original, get_hash(self.get_entry('Gi1', 'Gi2')))
+        retyped = self.get_entry('Gi1')
+        retyped['dtl']['interfaces'][0]['type'] = '10gbase-t'
+        self.assertNotEqual(original, get_hash(retyped))
+        ImportRecord.objects.update(match_method=ImportRecordMatchChoices.MATCH_EXACT)
+        self.assertNotEqual(original, get_hash(entry))
 
     def test_preview_unchanged_templates(self):
         # Templates which hold the catalog's values (including references by name) are compared without validating

@@ -6,6 +6,7 @@ __all__ = (
     'can_view',
     'get_web_url',
     'is_enabled',
+    'normalize',
 )
 
 
@@ -50,3 +51,10 @@ def can_change(user, obj):
     Return True if the user's object-level permissions permit changing the given object.
     """
     return type(obj).objects.restrict(user, 'change').filter(pk=obj.pk).exists()
+
+
+def normalize(value):
+    """
+    Return a string lowercased, with whitespace trimmed and collapsed.
+    """
+    return ' '.join(str(value or '').split()).lower()

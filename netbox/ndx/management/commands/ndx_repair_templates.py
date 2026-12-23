@@ -15,6 +15,9 @@ from ndx.utils import is_enabled
 from netbox.registry import registry
 from utilities.request import NetBoxFakeRequest, apply_request_processors
 
+# Match methods of objects whose component templates are owned by the catalog
+OWNED_METHODS = (ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
+
 
 class Command(BaseCommand):
     help = (
@@ -80,7 +83,7 @@ class Command(BaseCommand):
                         ))
                         continue
                     self.stdout.write(f"{record.ndx_id}: {key} {template.name} conflicts with {listed[0].name}")
-                    conflicts.append((obj, importer, template))
+                    conflicts.append((record, obj, importer, template, listed[0], names))
 
         if not conflicts:
             self.stdout.write(self.style.SUCCESS("No conflicting templates to remove."))
@@ -106,18 +109,26 @@ class Command(BaseCommand):
         failed = []
         try:
             with apply_request_processors(request):
-                for obj, importer, template in conflicts:
+                for record, obj, importer, template, listed, names in conflicts:
+                    name, model = template.name, type(template)
                     # A failure to remove one template doesn't prevent the removal of others
                     try:
-                        with transaction.atomic(using=router.db_for_write(type(template))):
-                            template.snapshot()
-                            template.delete()
+                        with transaction.atomic(using=router.db_for_write(model)):
+                            template = self.lock_conflict(record, obj, importer, template, listed, names)
+                            if template is not None:
+                                template.snapshot()
+                                template.delete()
                     except Exception as e:
-                        self.stdout.write(self.style.ERROR(f"{obj}: failed to remove {template.name} ({e})"))
-                        failed.append(f"{obj}: {template.name}")
+                        self.stdout.write(self.style.ERROR(f"{obj}: failed to remove {name} ({e})"))
+                        failed.append(f"{obj}: {name}")
+                        continue
+                    if template is None:
+                        self.stdout.write(self.style.WARNING(
+                            f"{record.ndx_id}: kept {name} (it has changed since it was checked)"
+                        ))
                         continue
                     removed += 1
-                    repaired[obj].add((importer, type(template)))
+                    repaired[obj].add((importer, model))
         finally:
             # Recalculate the cached template counts of each object
             for obj, models in repaired.items():
@@ -130,15 +141,39 @@ class Command(BaseCommand):
         if failed:
             raise CommandError(f"Failed to remove {len(failed)} template(s): {'; '.join(failed)}")
 
+    def lock_conflict(self, record, obj, importer, template, listed, names):
+        """
+        Lock and reload a template to be removed, along with the template listed by the catalog with which it conflicts.
+        Returns the template, or None if it should no longer be removed.
+        """
+        # Lock the object before its templates, as when importing an entry
+        type(obj).objects.select_for_update(of=('self',)).filter(pk=obj.pk).first()
+        record = ImportRecord.objects.filter(
+            pk=record.pk, object_type=record.object_type, object_id=obj.pk, match_method__in=OWNED_METHODS
+        )
+        if not record.exists():
+            return None
+        locked = type(template).objects.select_for_update(of=('self',)).filter(
+            pk__in=(template.pk, listed.pk), **{importer.parent_field: obj}
+        ).in_bulk()
+        if len(locked) != 2:
+            return None
+        template, listed = locked[template.pk], locked[listed.pk]
+        if (
+            listed.name not in names or template.name in names or
+            resolve_template_name(template.name) != resolve_template_name(listed.name) or
+            get_template_dependents(template)
+        ):
+            return None
+        return template
+
     def find_conflicts(self):
         """
         Yield each object created from the catalog which has conflicting component templates, as a tuple of its import
         record, the object, its importer, and a list of the conflicting templates (as tuples of the catalog key,
         template model, and templates).
         """
-        records = ImportRecord.objects.filter(
-            match_method__in=(ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
-        ).order_by('ndx_id')
+        records = ImportRecord.objects.filter(match_method__in=OWNED_METHODS).order_by('ndx_id')
         for record in records.prefetch_related('object').iterator(chunk_size=500):
             importer = get_importer(record.entry_type)
             if (obj := record.object) is None or not isinstance(importer, ComponentTemplatesMixin):

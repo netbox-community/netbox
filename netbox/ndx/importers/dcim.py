@@ -1,6 +1,8 @@
 import copy
 import json
 import logging
+from collections import Counter
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,22 +25,19 @@ from dcim.models import (
 from dcim.models.device_component_templates import ModularComponentTemplateModel
 from ndx.catalog import COMPONENT_TABLES
 from ndx.client import error_of, get_client
-from ndx.matching import (
+from ndx.field_tracking import (
     FieldState,
-    Match,
     get_field_states,
-    get_former_name,
     get_managed_values,
     get_pinned_fields,
-    get_review_hash,
-    normalize,
-    resolve_entry,
     same_value,
     to_json,
 )
+from ndx.utils import normalize
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import Importer, ImportPreview, register_importer
+from .matching import Match, get_former_name, resolve_entry
 from .utils import (
     enforce_object_permission,
     event_scope,
@@ -54,6 +53,7 @@ __all__ = (
     'DeviceTypeImporter',
     'ModuleTypeImporter',
     'RackTypeImporter',
+    'TemplateAction',
 )
 
 logger = logging.getLogger('netbox.ndx.importers')
@@ -87,6 +87,28 @@ EXCLUDED_PARENT_FIELDS = (
     'id', 'manufacturer', 'model', 'slug', 'part_number', 'default_platform', 'owner', 'tags', 'profile',
     'attribute_data', 'end_of_life',
 )
+
+
+@dataclass
+class TemplateAction:
+    """
+    The effect of importing a catalog entry on a single component template.
+    """
+    ADD = 'add'
+    UPDATE = 'update'
+    RENAME = 'rename'
+    REMOVE = 'remove'
+    KEEP = 'keep'               # An existing template is kept in place of the catalog's
+    UNCHANGED = 'unchanged'
+
+    key: str
+    action: str
+    name: str
+    # The catalog's data for the template
+    item: dict = None
+    template: object = None
+    # The name of the existing template which is renamed, or kept in place of the catalog's
+    existing: str = ''
 
 
 class ComponentTemplatesMixin:
@@ -135,65 +157,91 @@ class ComponentTemplatesMixin:
 
         self.link_bridges(parent, dtl, user, result, created, owned)
 
+    def get_existing_templates(self, parent, form_class, lock=False):
+        """
+        Return the parent's existing templates of a component type, by name.
+        """
+        if parent is None:
+            return {}
+        # Load the objects which templates reference by name, for comparison with the catalog
+        templates = form_class._meta.model.objects.filter(**{self.parent_field: parent}).select_related(
+            *get_name_references(form_class)
+        )
+        if lock:
+            templates = templates.select_for_update(of=('self',))
+        return {template.name: template for template in templates}
+
+    def plan_templates(self, key, items, existing, owned):
+        """
+        Return the TemplateActions which bring an object's existing templates (by name) in line with the catalog. Used
+        both to preview an import and to perform it.
+        """
+        items = {item['name']: item for item in items}
+        catalog_names = {resolve_template_name(name) for name in items}
+        resolved = {resolve_template_name(name): name for name in existing}
+        remaining = dict(existing)
+        actions = []
+
+        for name, item in items.items():
+            resolved_name = resolve_template_name(name)
+            if name in existing:
+                action = TemplateAction.UPDATE if owned else TemplateAction.UNCHANGED
+                actions.append(TemplateAction(key, action, name, item, existing[name]))
+            elif (clash := resolved.get(resolved_name)) is None:
+                actions.append(TemplateAction(key, TemplateAction.ADD, name, item))
+            elif not owned or clash in items:
+                actions.append(TemplateAction(key, TemplateAction.KEEP, name, item, existing=clash))
+                continue
+            else:
+                # The catalog has renamed the template (to a name which resolves to the same name)
+                actions.append(TemplateAction(key, TemplateAction.RENAME, name, item, remaining.pop(clash), clash))
+            resolved[resolved_name] = name
+
+        # Remove any template which the catalog has renamed, but which could not be renamed (e.g. because a template
+        # with the new name was created by an earlier import)
+        if owned:
+            actions.extend(
+                TemplateAction(key, TemplateAction.REMOVE, name, template=template)
+                for name, template in remaining.items()
+                if name not in items and resolve_template_name(name) in catalog_names
+            )
+        return actions
+
     def import_templates(self, parent, key, form_class, items, user, result, created, owned):
         model = form_class._meta.model
-        existing = {template.name: template for template in model.objects.filter(**{self.parent_field: parent})}
-        resolved = {resolve_template_name(name): name for name in existing}
-        names = {item['name'] for item in items}
-        # Existing templates which correspond to an item in the catalog
-        kept = set()
+        existing = self.get_existing_templates(parent, form_class, lock=owned)
 
-        for item in items:
-            name = item['name']
-            instance = existing.get(name)
-            renamed = None
-            if instance is not None:
-                kept.add(name)
-                if not owned:
-                    continue
-            elif (clash := resolved.get(resolve_template_name(name))) is not None:
-                # An existing template has a name which resolves to the same name. If the catalog has renamed it, rename
-                # the template; otherwise, keep it in place of the item.
-                if not owned or clash in names:
-                    kept.add(clash)
-                    result.notes.append(_("{key} {name}: kept existing {existing}").format(
-                        key=key, name=name, existing=clash
-                    ))
-                    continue
-                instance, renamed = existing[clash], clash
+        for action in self.plan_templates(key, items, existing, owned):
+            name, template = action.name, action.template
+            if action.action == TemplateAction.UNCHANGED:
+                continue
+            if action.action == TemplateAction.KEEP:
+                result.notes.append(_("{key} {name}: kept existing {existing}").format(
+                    key=key, name=name, existing=action.existing
+                ))
+                continue
+            if action.action == TemplateAction.REMOVE:
+                self.remove_template(template, key, user, result)
+                continue
 
             label = f'{key} {name}'
-            original = get_field_values(instance) if instance is not None else None
+            original = get_field_values(template) if template is not None else None
             try:
-                component = self.save_template(parent, form_class, item, instance, user, result, label)
+                component = self.save_template(parent, form_class, action.item, template, user, result, label)
             except (AbortRequest, ValidationError) as e:
                 # Invalid catalog data fails only the component. Any other error fails the entire entry.
-                if renamed:
-                    kept.add(renamed)
                 result.component_errors.append(f'{label}: {get_error_message(e)}')
                 logger.warning(f"Failed to import {label}: {e}")
                 continue
 
-            if renamed:
-                del existing[renamed]
-                result.templates_renamed.append(f'{key} {renamed} \u2192 {name}')
-            elif instance is None:
+            if action.action == TemplateAction.RENAME:
+                result.templates_renamed.append(f'{key} {action.existing} \u2192 {name}')
+            elif action.action == TemplateAction.ADD:
                 created.add((model, name))
                 if not result.created:
                     result.templates_added.append(label)
             elif get_field_values(component) != original:
                 result.templates_updated.append(label)
-            existing[name] = component
-            resolved[resolve_template_name(name)] = name
-            kept.add(name)
-
-        # Remove any template which the catalog has renamed, but which could not be renamed (e.g. because a template
-        # with the new name was created by an earlier import)
-        if owned:
-            catalog_names = {resolve_template_name(name) for name in names}
-            for name, template in existing.items():
-                if name not in kept and resolve_template_name(name) in catalog_names:
-                    self.remove_template(template, key, user, result)
 
     def save_template(self, parent, form_class, item, instance, user, result, label):
         model = form_class._meta.model
@@ -292,52 +340,46 @@ class ComponentTemplatesMixin:
                 result.component_errors.append(f"interfaces {item['name']}: {get_error_message(e)}")
                 logger.warning(f"Failed to assign bridge for interfaces {item['name']}: {e}")
 
-    def get_component_changes(self, parent, dtl, owned, user=None):
+    def get_template_actions(self, parent, dtl, owned, user=None):
         """
-        Return the changes an import would make to the component templates of an existing object, by component type.
-        Mirrors import_templates() without writing to the database.
+        Return the TemplateActions of an import to an existing object (or to a new object, if `parent` is None).
         """
-        changes = []
+        actions = []
         for key, form_class in self.component_forms.items():
             if key == 'port-mappings':
                 continue
-            items = {item['name']: item for item in dtl.get(key) or [] if isinstance(item, dict) and item.get('name')}
-            if not items:
-                continue
-            model = form_class._meta.model
-            # Load the objects which templates reference by name, for comparison with the catalog
-            templates = model.objects.filter(**{self.parent_field: parent}).select_related(
-                *get_name_references(form_class)
-            )
-            existing = {template.name: template for template in templates}
-            resolved = {resolve_template_name(name): name for name in existing}
-            same = [name for name in items if name in existing]
-            clashes = {
-                name: resolved[resolve_template_name(name)] for name in items
-                if name not in existing and resolve_template_name(name) in resolved
-            }
-            renamed = [name for name, clash in clashes.items() if owned and clash not in items]
-            renamed_from = {clashes[name] for name in renamed}
-            catalog_names = {resolve_template_name(name) for name in items}
-            changes.append({
-                'key': key,
-                'title': COMPONENT_TABLES[key][0] if key in COMPONENT_TABLES else key,
-                'catalog': len(items),
-                'existing': len(same),
-                'add': len(items) - len(same) - len(clashes),
-                'update': sum(
-                    1 for name in same
-                    if owned and would_change(self, form_class, items[name], existing[name], parent, user)
-                ),
-                'rename': len(renamed),
-                'remove': sum(
-                    1 for name in existing
-                    if owned and name not in items and name not in renamed_from and
-                    resolve_template_name(name) in catalog_names
-                ),
-                'kept': len(clashes) - len(renamed),
-            })
-        return changes
+            items = [item for item in dtl.get(key) or [] if isinstance(item, dict) and item.get('name')]
+            existing = self.get_existing_templates(parent, form_class) if items else {}
+            for action in self.plan_templates(key, items, existing, owned):
+                if action.action == TemplateAction.UPDATE and not would_change(
+                    self, form_class, action.item, action.template, parent, user
+                ):
+                    action.action = TemplateAction.UNCHANGED
+                actions.append(action)
+        return actions
+
+
+def summarize_actions(actions):
+    """
+    Count the given TemplateActions by component type.
+    """
+    counts = {}
+    for action in actions:
+        counts.setdefault(action.key, Counter())[action.action] += 1
+    return [
+        {
+            'key': key,
+            'title': COMPONENT_TABLES[key][0] if key in COMPONENT_TABLES else key,
+            'catalog': count.total() - count[TemplateAction.REMOVE],
+            'existing': count[TemplateAction.UPDATE] + count[TemplateAction.UNCHANGED],
+            'add': count[TemplateAction.ADD],
+            'update': count[TemplateAction.UPDATE],
+            'rename': count[TemplateAction.RENAME],
+            'remove': count[TemplateAction.REMOVE],
+            'kept': count[TemplateAction.KEEP],
+        }
+        for key, count in counts.items()
+    ]
 
 
 def normalize_dtl(dtl):
@@ -383,6 +425,7 @@ class DCIMTypeImporter(Importer):
     Common functionality for importing device, module, and rack types.
     """
     form_class = None
+    component_forms = {}
     # The counter of objects which use a type
     usage_field = None
     # Fields which keep their value when the catalog no longer supplies one
@@ -545,16 +588,19 @@ class DCIMTypeImporter(Importer):
             match=match,
             manufacturer_exists=find_manufacturer(entry.get('manufacturer')) is not None,
         )
-        if match.obj is not None:
-            dtl = normalize_dtl(entry.get('dtl'))[0]
+        dtl = normalize_dtl(entry.get('dtl'))[0]
+        preview.templates = self.get_template_actions(match.obj, dtl, match.owned)
+        if match.obj is None:
+            preview.values = to_python_values(self.model, self.get_values(entry, dtl))
+        else:
             preview.states = self.get_field_states(entry, dtl, match, choices)[0]
-            preview.components = self.get_component_changes(match.obj, dtl, match.owned)
+            preview.components = summarize_actions(preview.templates)
             preview.former_name = get_former_name(match.obj, entry)
             preview.usage = getattr(match.obj, self.usage_field, 0) or 0
-        preview.hash = get_review_hash(match, preview.states)
+        preview.hash = preview.get_hash({key: dtl.get(key) for key in self.component_forms})
         return preview
 
-    def get_component_changes(self, parent, dtl, owned, user=None):
+    def get_template_actions(self, parent, dtl, owned, user=None):
         return []
 
 

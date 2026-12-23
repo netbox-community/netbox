@@ -1,10 +1,13 @@
+from collections.abc import Mapping
+
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from core.api.serializers import JobSerializer
 from dcim.api.serializers import ManufacturerSerializer
 from ndx.choices import FieldChoices, ImportRecordMatchChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
-from ndx.matching import KEEP_NAME_PIN, get_managed_values
+from ndx.field_tracking import KEEP_NAME_PIN, get_managed_values
+from ndx.importers.metadata import set_pinned_fields
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping, Provenance
 from netbox.api.fields import ChoiceField, ContentTypeField
 from netbox.api.gfk_fields import GFKSerializerField
@@ -112,11 +115,10 @@ class ImportRecordSerializer(BaseModelSerializer):
         return sorted(set(value))
 
     def update(self, instance, validated_data):
-        # Update the conflicts which the pinned fields affect
+        # Only the pinned fields (and the conflicts they affect) may be modified
         if 'pinned_fields' in validated_data:
-            instance.pinned_fields = validated_data['pinned_fields']
-            instance.refresh_conflicts()
-        return super().update(instance, validated_data)
+            return set_pinned_fields(instance, validated_data['pinned_fields'])
+        return instance
 
 
 class ManufacturerMappingSerializer(ChangeLogMessageSerializer, ValidatedModelSerializer):
@@ -132,7 +134,17 @@ class ManufacturerMappingSerializer(ChangeLogMessageSerializer, ValidatedModelSe
         brief_fields = ('id', 'url', 'display', 'name')
 
 
-class ApplyCatalogValuesSerializer(serializers.Serializer):
+class StrictSerializer(serializers.Serializer):
+    """
+    A serializer which rejects unknown keys, for requests whose omitted parameters have significant defaults.
+    """
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and (unknown := set(data) - set(self.fields)):
+            raise serializers.ValidationError({key: [_("Unknown parameter.")] for key in sorted(unknown, key=str)})
+        return super().to_internal_value(data)
+
+
+class ApplyCatalogValuesSerializer(StrictSerializer):
     fields = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -144,7 +156,7 @@ class ApplyCatalogValuesSerializer(serializers.Serializer):
 # Catalog operations
 #
 
-class CatalogImportRequestSerializer(serializers.Serializer):
+class CatalogImportRequestSerializer(StrictSerializer):
     ndx_ids = serializers.ListField(
         child=serializers.CharField(),
         allow_empty=False,

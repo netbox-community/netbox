@@ -8,12 +8,12 @@ from rq.timeouts import JobTimeoutException
 
 from ndx.choices import ImportRecordMatchChoices
 from ndx.client import RATE_LIMITED, error_of, get_client, renew_rate_limit_budget
-from ndx.matching import redact_match
 from ndx.models import ImportRecord
 from ndx.signals import importing
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import ImportResult, ImportSkipped, get_importer
+from .matching import redact_match
 from .metadata import update_enrichment, update_import_record
 from .utils import UNEXPECTED_ERROR, enforce_object_permission, event_scope
 

@@ -19,11 +19,11 @@ from ndx.catalog import annotate_entries, redact_preview
 from ndx.choices import ImportRecordStatusChoices
 from ndx.client import DISABLED, NOT_FOUND, RATE_LIMITED, NDXError, error_of, get_client
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, IMPORT_BACKGROUND_THRESHOLD
+from ndx.field_tracking import get_field_states
 from ndx.importers import get_importer, get_vendor_checksums, import_entries
 from ndx.importers.metadata import apply_catalog_values
 from ndx.importers.utils import event_scope
 from ndx.jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
-from ndx.matching import get_field_states
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
 from ndx.utils import can_import, can_view, is_enabled
 from netbox.api.authentication import TokenPermissions

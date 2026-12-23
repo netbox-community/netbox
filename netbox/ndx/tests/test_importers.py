@@ -31,8 +31,8 @@ from ndx.choices import ImportRecordMatchChoices
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
 from ndx.importers.dcim import get_transceiver_attributes, get_transceiver_profile
+from ndx.importers.matching import Match
 from ndx.importers.utils import event_scope, save_form
-from ndx.matching import Match
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.context import events_queue
 from netbox.registry import registry

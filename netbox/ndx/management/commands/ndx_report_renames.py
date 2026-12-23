@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from ndx.choices import ImportRecordMatchChoices
-from ndx.matching import get_catalog_name
+from ndx.field_tracking import get_catalog_name
 from ndx.models import ImportRecord
 
 

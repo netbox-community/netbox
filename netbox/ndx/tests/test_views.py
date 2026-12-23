@@ -7,13 +7,14 @@ from django.test import override_settings
 from django.urls import reverse
 
 from core.models import Job, ObjectChange, ObjectType
-from dcim.models import DeviceType, Manufacturer, ModuleType, RackType
+from dcim.models import DeviceType, InterfaceTemplate, Manufacturer, ModuleType, RackType
 from ndx.choices import ImportRecordMatchChoices
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, UPGRADE_URL
-from ndx.matching import KEEP_NAME_PIN
+from ndx.field_tracking import KEEP_NAME_PIN
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping, Provenance
 from netbox.config import get_config
 from users.models import ObjectPermission
+from utilities.exceptions import AbortRequest
 from utilities.testing import TestCase, ViewTestCases, disable_warnings
 
 from .utils import (
@@ -786,6 +787,37 @@ class CatalogEntryReviewViewTestCase(NDXViewTestCase):
         response = self.client.post(self.url, {'action': 'import'})
         self.assertHttpStatus(response, 200)
 
+    def test_import_stale_new_entry(self):
+        self.user.is_superuser = True
+        self.user.save()
+        preview = self.client.get(self.url).context['preview']
+
+        # The catalog entry changes after the review page was loaded
+        entry = mock_entry()
+        entry['dtl']['u_height'] = 2
+        self.mock_client.get_entry.return_value = entry
+        response = self.client.post(self.url, {'action': 'import', 'hash': preview.hash})
+        self.assertHttpStatus(response, 200)
+        self.assertIn('has changed since this page was loaded', ' '.join(get_message_texts(response)))
+        self.assertFalse(DeviceType.objects.exists())
+
+    def test_import_stale_template_removal(self):
+        self.user.is_superuser = True
+        self.user.save()
+        entry = mock_entry(dtl={'interfaces': [{'name': 'Gi{vc_position:1}/0/1', 'type': '1000base-t'}]})
+        self.mock_client.get_entry.return_value = entry
+        preview = self.client.get(self.url).context['preview']
+        self.client.post(self.url, {'action': 'import', 'hash': preview.hash})
+        device_type = DeviceType.objects.get()
+        preview = self.client.get(self.url).context['preview']
+
+        # A template which importing the entry would remove is added after the review page was loaded
+        InterfaceTemplate.objects.create(device_type=device_type, name='Gi1/0/1', type='1000base-t')
+        response = self.client.post(self.url, {'action': 'import', 'hash': preview.hash})
+        self.assertHttpStatus(response, 200)
+        self.assertEqual(response.context['preview'].components[0]['remove'], 1)
+        self.assertEqual(device_type.interfacetemplates.count(), 2)
+
     def test_import_missing_hash(self):
         self.user.is_superuser = True
         self.user.save()
@@ -1016,6 +1048,12 @@ class ImportRecordRenameViewTestCase(TestCase):
         response = self.client.post(self.url, {'action': 'keep'})
         self.assertHttpStatus(response, 403)
         self.assertNotContains(response, 'Old Name', status_code=403)
+
+    def test_keep_name_aborted(self):
+        with patch('ndx.views.update_pinned_fields', side_effect=AbortRequest('Reload it')):
+            response = self.client.post(self.url, {'action': 'keep'})
+        self.assertRedirects(response, self.record.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(get_message_texts(response), ['Reload it'])
 
     def test_rename(self):
         response = self.client.post(self.url, {'action': 'rename'})

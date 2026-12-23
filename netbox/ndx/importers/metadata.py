@@ -6,7 +6,8 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
-from utilities.exceptions import PermissionsViolation
+from ndx.field_tracking import get_field_states
+from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import ImportSkipped, get_importer
 from .utils import enforce_object_permission, save_form, upsert
@@ -19,6 +20,7 @@ __all__ = (
     'set_pinned_fields',
     'update_enrichment',
     'update_import_record',
+    'update_pinned_fields',
 )
 
 logger = logging.getLogger('netbox.ndx.importers')
@@ -197,35 +199,70 @@ def update_provenance(enrichment, provenance, result):
     Provenance.objects.filter(enrichment=enrichment).exclude(field__in=fields).delete()
 
 
-def set_pinned_fields(record, pin=(), unpin=()):
+def lock_import_record(record):
     """
-    Pin and/or unpin fields of an import record, and update its conflicts.
+    Return the current copy of an import record, locked for update. Raises AbortRequest if the record has since been
+    deleted or linked to a different object. Must be called within a transaction.
     """
-    record.snapshot()
-    record.pinned_fields = sorted((set(record.pinned_fields) | set(pin)) - set(unpin))
-    record.refresh_conflicts()
-    record.full_clean()
-    record.save()
+    current = type(record).objects.select_for_update().filter(pk=record.pk).first()
+    if current is None or (current.object_type_id, current.object_id) != (record.object_type_id, record.object_id):
+        raise AbortRequest(_(
+            "Import record {ndx_id} has been deleted or linked to a different object since it was loaded. Reload it "
+            "and try again."
+        ).format(ndx_id=record.ndx_id))
+    return current
+
+
+def set_pinned_fields(record, fields):
+    """
+    Replace the pinned fields of an import record, and update its conflicts. Returns the current copy of the record.
+    """
+    return _save_pinned_fields(record, lambda pinned: set(fields))
+
+
+def update_pinned_fields(record, pin=(), unpin=()):
+    """
+    Pin and/or unpin fields of an import record, and update its conflicts. Returns the current copy of the record.
+    """
+    return _save_pinned_fields(record, lambda pinned: (pinned | set(pin)) - set(unpin))
+
+
+def _save_pinned_fields(record, get_fields):
+    with transaction.atomic(using=router.db_for_write(type(record))):
+        record = lock_import_record(record)
+        record.snapshot()
+        record.pinned_fields = sorted(get_fields(set(record.pinned_fields)))
+        record.refresh_conflicts()
+        record.full_clean()
+        record.save(update_fields=['pinned_fields', 'conflicts', 'last_updated'])
+    return record
 
 
 def apply_catalog_values(record, names, user):
     """
     Replace the local values of the given fields of an import record's object with the catalog's values (as of the last
-    import), and unpin the fields. Raises ValueError for a field whose catalog value is unknown, PermissionsViolation if
-    the user may not modify the object, or ValidationError if a value is invalid.
+    import), and unpin the fields. Raises AbortRequest if the record's object or the catalog's values have since
+    changed such that the fields can't be applied, PermissionsViolation if the user may not modify the object, or
+    ValidationError if a value is invalid.
     """
-    from ndx.matching import get_field_states
     from ndx.signals import importing
 
     from .dcim import to_python_values
 
-    obj = record.object
-    states = {state.name: state for state in get_field_states(obj, record)}
-    if unknown := sorted(set(names) - set(states)):
-        raise ValueError(_("Unknown fields: {fields}").format(fields=', '.join(unknown)))
+    model = record.object_type.model_class()
+    with (
+        transaction.atomic(using=router.db_for_write(model)),
+        transaction.atomic(using=router.db_for_write(type(record))),
+    ):
+        # Lock the object before its record, as when importing an entry
+        obj = model.objects.select_for_update(of=('self',)).filter(pk=record.object_id).first()
+        record = lock_import_record(record)
+        if obj is None:
+            raise AbortRequest(_("The object tracked by this import record no longer exists."))
+        states = {state.name: state for state in get_field_states(obj, record)}
+        if unknown := sorted(set(names) - set(states)):
+            raise AbortRequest(_("Unknown fields: {fields}").format(fields=', '.join(unknown)))
 
-    model = type(obj)
-    with transaction.atomic(using=router.db_for_write(model)):
         if fields := [name for name in names if not states[name].equal]:
             if not user.has_perm(f'{model._meta.app_label}.change_{model._meta.model_name}'):
                 raise PermissionsViolation()
@@ -243,4 +280,4 @@ def apply_catalog_values(record, names, user):
                     label=model._meta.verbose_name,
                 )
             enforce_object_permission(obj, user, 'change')
-        set_pinned_fields(record, unpin=names)
+        update_pinned_fields(record, unpin=names)

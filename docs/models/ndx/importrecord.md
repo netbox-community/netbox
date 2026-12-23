@@ -54,7 +54,7 @@ How the object came to be tracked by the catalog entry.
 | Model                | An existing object with the entry's model name (or a former model name)             |
 | Model (normalized)   | An existing object with the entry's model name, ignoring case and whitespace         |
 | Part number          | An existing object with the entry's part number                                      |
-| Model is part number | An existing object whose model name is the entry's part number                      |
+| Model is part number | An existing object whose model name is the entry's part number (matched by the NDX plugin only) |
 | Slug                 | An existing object with the entry's slug                                             |
 | Manual               | An existing object selected by a user                                                |
 | Legacy               | Imported before catalog values were recorded                                         |

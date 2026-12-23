@@ -1,7 +1,10 @@
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
 from django.core.exceptions import ImproperlyConfigured
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models.signals import post_save, pre_delete
 from django.utils.translation import gettext as _
 
@@ -116,7 +119,10 @@ class ImportPreview:
     match: object
     # FieldStates comparing the matched object with the catalog
     states: list = field(default_factory=list)
-    # Changes to the matched object's component templates, by component type
+    # The catalog's values for the fields of a new object
+    values: dict = field(default_factory=dict)
+    # TemplateActions for the object's component templates, and a summary for a matched object by component type
+    templates: list = field(default_factory=list)
     components: list = field(default_factory=list)
     # The matched object's model name, if it is one of the entry's former names
     former_name: str = ''
@@ -141,6 +147,26 @@ class ImportPreview:
 
     def count_templates(self, action):
         return sum(component[action] for component in self.components)
+
+    def get_hash(self, component_data=None):
+        """
+        Return a fingerprint of the object, field values, and template actions which were reviewed, along with the
+        catalog's component data.
+        """
+        match = self.match
+        payload = {
+            'object': getattr(match.obj, 'pk', None),
+            'owned': match.owned,
+            'tracked_object': getattr(match.record, 'object_id', None),
+            'manufacturer': getattr(match.manufacturer, 'pk', None),
+            'values': self.values,
+            'fields': [(state.name, state.current, state.catalog, state.status) for state in self.states],
+            'templates': [(action.key, action.action, action.name, action.existing) for action in self.templates],
+            'component_data': component_data or {},
+        }
+        return hashlib.sha256(
+            json.dumps(payload, sort_keys=True, cls=DjangoJSONEncoder).encode()
+        ).hexdigest()[:16]
 
 
 class Importer:
@@ -170,8 +196,7 @@ class Importer:
         object chosen by the user), the object tracked by the entry's import record, or else the object returned by
         find_existing(). Must not write to the database.
         """
-        from ndx.matching import Match, get_ndx_id
-
+        from .matching import Match, get_ndx_id
         from .metadata import get_import_record, get_other_record, get_tracked_object
 
         ndx_id = get_ndx_id(entry)

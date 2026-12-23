@@ -106,7 +106,7 @@ def annotate_matches(entries, user):
     """
     from .importers import get_importer
     from .importers.dcim import DCIMTypeImporter
-    from .matching import redact_match, resolve_entries
+    from .importers.matching import redact_match, resolve_entries
 
     groups = {}
     for entry in entries:
@@ -134,7 +134,7 @@ def redact_preview(preview, user):
     object named by the reason the match is blocked). Returns True if the matched object is hidden (in which case the
     caller must not display it).
     """
-    from .matching import redact_match
+    from .importers.matching import redact_match
     from .utils import can_view
 
     redact_match(preview.match, user)
@@ -142,6 +142,8 @@ def redact_preview(preview, user):
     if obj is None or can_view(user, obj):
         return False
     preview.states = []
+    preview.values = {}
+    preview.templates = []
     preview.components = []
     preview.former_name = ''
     preview.usage = 0
@@ -154,7 +156,8 @@ def get_rename(preview, entry):
     Return the catalog's model name for the object matched by an ImportPreview, if the object has a different name.
     The name is omitted if the object's local name has been pinned.
     """
-    from .matching import KEEP_NAME_PIN, has_model_name, normalize
+    from .field_tracking import KEEP_NAME_PIN, has_model_name
+    from .utils import normalize
 
     if (obj := preview.match.obj) is None or not has_model_name(obj):
         return ''

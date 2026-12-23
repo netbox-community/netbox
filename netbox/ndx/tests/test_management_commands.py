@@ -19,6 +19,7 @@ from ndx.choices import ImportRecordMatchChoices
 from ndx.jobs import SyncJob
 from ndx.models import ImportRecord
 from users.models import User
+from utilities.request import apply_request_processors
 
 from .utils import (
     create_import_record,
@@ -267,6 +268,62 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         self.assertEqual(self.get_names(other), ['Gi{vc_position}/0/1'])
         other.refresh_from_db()
         self.assertEqual(other.interface_template_count, 1)
+
+    def call_with_change(self, change):
+        """
+        Apply repairs, making a change after conflicts have been identified but before any template is removed.
+        """
+        def apply_change(request):
+            change()
+            return apply_request_processors(request)
+
+        with patch('ndx.management.commands.ndx_repair_templates.apply_request_processors', side_effect=apply_change):
+            return self.call('--apply', '--user', 'admin')
+
+    def test_apply_rechecks_dependents(self):
+        device_type = self.create_device_type(names=())
+        parent = InventoryItemTemplate.objects.create(device_type=device_type, name='Card0')
+        InventoryItemTemplate.objects.create(device_type=device_type, name='Card{vc_position}')
+        self.client.get_entry.side_effect = None
+        self.client.get_entry.return_value = mock_entry(
+            slug='model', dtl={'inventory-items': [{'name': 'Card{vc_position}'}]}
+        )
+        output = self.call_with_change(
+            lambda: InventoryItemTemplate.objects.create(device_type=device_type, name='Child', parent=parent)
+        )
+        self.assertIn('kept Card0 (it has changed since it was checked)', output)
+        self.assertEqual(device_type.inventoryitemtemplates.count(), 3)
+
+    def test_apply_rechecks_conflict(self):
+        def rename_template(device_type):
+            device_type.interfacetemplates.filter(name='Gi0/0/1').update(name='Gi0/0/9')
+
+        def rename_listed_template(device_type):
+            device_type.interfacetemplates.filter(name='Gi{vc_position}/0/1').update(name='Gi0/0/9')
+
+        def delete_listed_template(device_type):
+            device_type.interfacetemplates.filter(name='Gi{vc_position}/0/1').delete()
+
+        def disown(device_type):
+            ImportRecord.objects.filter(object_id=device_type.pk).update(
+                match_method=ImportRecordMatchChoices.MATCH_MANUAL
+            )
+
+        def unlink(device_type):
+            ImportRecord.objects.filter(object_id=device_type.pk).delete()
+
+        changes = (rename_template, rename_listed_template, delete_listed_template, disown, unlink)
+        for i, change in enumerate(changes):
+            with self.subTest(change=change.__name__):
+                device_type = self.create_device_type(f'model-{i}')
+                template = device_type.interfacetemplates.get(name='Gi0/0/1')
+
+                output = self.call_with_change(lambda: change(device_type))
+                self.assertIn(f'cisco/model-{i}: kept Gi0/0/1 (it has changed since it was checked)', output)
+                self.assertIn('Removed 0 template(s) from 0 object(s).', output)
+                self.assertTrue(InterfaceTemplate.objects.filter(pk=template.pk).exists())
+                DeviceType.objects.filter(pk=device_type.pk).delete()
+                ImportRecord.objects.all().delete()
 
     @override_settings(NDX_API_TOKEN=None)
     def test_disabled(self):

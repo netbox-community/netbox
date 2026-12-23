@@ -41,7 +41,7 @@ class ImportRecordFieldsPanel(panels.ObjectPanel):
     title = _('Catalog Values')
 
     def get_context(self, context):
-        from ndx.matching import get_field_states
+        from ndx.field_tracking import get_field_states
         from ndx.ui.fields import get_field_rows
         from ndx.utils import can_change, can_view
 

@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from ndx.choices import ImportRecordMatchChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
+from ndx.field_tracking import get_field_states, get_managed_values
 from ndx.querysets import EnrichmentQuerySet, ProvenanceQuerySet
 from netbox.models import ChangeLoggedModel
 
@@ -146,16 +147,12 @@ class ImportRecord(ChangeLoggedModel):
         Return True if the catalog values of the object's fields are known (i.e. it has been imported since they were
         first recorded), such that its conflicts can be determined.
         """
-        from ndx.matching import get_managed_values
-
         return bool(get_managed_values(self.catalog_values))
 
     def get_conflicts(self, obj=None):
         """
         Return the fields whose local values differ from the catalog and await review.
         """
-        from ndx.matching import get_field_states
-
         obj = obj if obj is not None else self.object
         if obj is None:
             return []

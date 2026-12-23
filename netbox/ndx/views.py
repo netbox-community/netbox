@@ -42,11 +42,12 @@ from .catalog import (
 from .choices import FieldChoices, ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
 from .constants import CATALOG_MAX_PAGE_SIZE
+from .field_tracking import KEEP_NAME_PIN, get_catalog_name, get_field_states
 from .importers import ImportAborted, get_importer, import_entries
-from .importers.metadata import apply_catalog_values, set_pinned_fields
+from .importers.matching import redact_match
+from .importers.metadata import apply_catalog_values, update_pinned_fields
 from .importers.utils import enforce_object_permission, event_scope
 from .jobs import ImportJob, PeriodicSyncJob, SyncJob, get_active_sync_job, get_last_sync_job
-from .matching import KEEP_NAME_PIN, get_catalog_name, get_field_states, redact_match
 from .models import ImportRecord, ManufacturerMapping
 from .ui import panels
 from .ui.fields import get_field_label, get_field_rows
@@ -570,7 +571,7 @@ class ImportRecordFieldsView(GetReturnURLMixin, BaseObjectView):
                 if action == FieldChoices.CHOICE_CATALOG:
                     apply_catalog_values(record, names, request.user)
                 else:
-                    set_pinned_fields(record, pin=names)
+                    update_pinned_fields(record, pin=names)
         except PermissionsViolation:
             messages.error(request, _("You do not have permission to modify {object}.").format(object=obj))
             return redirect(return_url)
@@ -610,8 +611,12 @@ class ImportRecordRenameView(GetReturnURLMixin, BaseObjectView):
             raise PermissionDenied(_("You do not have permission to view the object tracked by this import record."))
 
         if request.POST.get('action') == 'keep':
-            with event_scope():
-                set_pinned_fields(record, pin=[KEEP_NAME_PIN])
+            try:
+                with event_scope():
+                    update_pinned_fields(record, pin=[KEEP_NAME_PIN])
+            except AbortRequest as e:
+                messages.error(request, e.message)
+                return redirect(return_url)
             messages.success(request, _("Kept the name {name}.").format(name=obj.model))
             return redirect(return_url)
 
@@ -637,7 +642,7 @@ class ImportRecordRenameView(GetReturnURLMixin, BaseObjectView):
                 enforce_object_permission(obj, request.user, 'change')
                 # Later catalog renames are offered again
                 if KEEP_NAME_PIN in record.pinned_fields:
-                    set_pinned_fields(record, unpin=[KEEP_NAME_PIN])
+                    update_pinned_fields(record, unpin=[KEEP_NAME_PIN])
         except PermissionsViolation:
             messages.error(request, _("You do not have permission to modify {object}.").format(object=old_name))
             return redirect(return_url)
