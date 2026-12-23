@@ -132,3 +132,5 @@ For string-based custom fields only. A regular expression used to validate the f
 ### Validation Schema
 
 For JSON custom fields, users have the option of defining a [validation schema](https://json-schema.org). Any value applied to this custom field on a model will be validated against the provided schema, if any.
+
+Remote references (such as `"$ref": "https://example.com/schema.json"`) are not supported. Include any shared definitions within the schema itself under `$defs`, and reference them locally (e.g. `"$ref": "#/$defs/address"`).

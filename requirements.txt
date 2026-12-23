@@ -20,6 +20,7 @@ drf-spectacular-sidecar==2026.10.1
 feedparser==6.0.14
 Jinja2==3.1.6
 jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
 Markdown==3.11.4
 mkdocs==1.6.1
 mkdocstrings==1.0.8
@@ -32,6 +33,7 @@ pymdown-extensions==12.1
 pyuwsgi==2.0.31
 PyYAML==6.0.5
 redis==8.2.1
+referencing==0.37.0
 requests==2.34.2
 rq==3.0.1
 social-auth-app-django==8.3.0

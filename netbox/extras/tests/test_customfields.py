@@ -1112,6 +1112,21 @@ class CustomFieldTestCase(TestCase):
                 validation_schema=schema, default={'age': 25}
             ).full_clean()
 
+    def test_json_schema_remote_reference(self):
+        schema = {'$ref': 'https://example.com/schema.json'}
+        cf = CustomField(name='test', type=CustomFieldTypeChoices.TYPE_JSON, validation_schema=schema)
+
+        with patch('urllib.request.urlopen') as urlopen:
+            # The schema itself is rejected
+            with self.assertRaises(ValidationError) as cm:
+                cf.full_clean()
+            self.assertIn('validation_schema', cm.exception.message_dict)
+
+            # A value cannot be validated against an existing schema
+            with self.assertRaises(ValidationError):
+                cf.validate({'name': 'test'})
+        urlopen.assert_not_called()
+
     def test_related_object_filter_validation(self):
         object_type = ObjectType.objects.get_for_model(Site)
 

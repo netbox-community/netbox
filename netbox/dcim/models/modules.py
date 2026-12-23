@@ -1,7 +1,6 @@
 from collections.abc import Iterable, Mapping
 from functools import partial
 
-import jsonschema
 import yaml
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -20,7 +19,7 @@ from netbox.models.mixins import WeightMixin
 from utilities.data import normalize_update_fields
 from utilities.exceptions import AbortRequest
 from utilities.fields import ColorField, CounterCacheField
-from utilities.jsonschema import validate_schema
+from utilities.jsonschema import validate_json, validate_schema
 from utilities.string import title
 from utilities.tracking import TrackingModelMixin
 
@@ -322,7 +321,7 @@ class ModuleType(ImageAttachmentsMixin, PrimaryModel, WeightMixin):
         # Validate any attributes against the assigned profile's schema
         if self.profile and self.profile.schema:
             try:
-                jsonschema.validate(self.attribute_data, schema=self.profile.schema)
+                validate_json(self.attribute_data, self.profile.schema)
             except JSONValidationError as e:
                 raise ValidationError(_("Invalid schema: {error}").format(error=e))
         else:

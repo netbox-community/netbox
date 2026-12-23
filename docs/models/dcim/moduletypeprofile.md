@@ -45,6 +45,8 @@ An optional description of the profile.
 
 An optional [JSON schema](https://json-schema.org/) defining the attributes that may (or must) be set on each assigned module type. The schema must be valid JSON Schema, or else null.
 
+Remote references (such as `"$ref": "https://example.com/schema.json"`) are not supported. Each attribute under `properties` must be defined inline, without using `$ref`.
+
 ### Comments
 
 Free-form Markdown-supported notes about the profile.

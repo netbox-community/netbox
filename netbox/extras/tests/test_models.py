@@ -659,6 +659,23 @@ class ConfigContextTestCase(TestCase):
             ConfigContext(name="CC1", profile=profile, data={"foo": 123}).clean()
         ConfigContext(name="CC1", profile=profile, data={"foo": "bar"}).clean()
 
+    def test_schema_remote_reference(self):
+        """
+        A remote reference in a profile's schema must be rejected, and never retrieved.
+        """
+        profile = ConfigContextProfile.objects.create(
+            name="Config context profile 1",
+            schema={"$ref": "https://example.com/schema.json"}
+        )
+
+        with patch('urllib.request.urlopen') as urlopen:
+            with self.assertRaises(ValidationError) as cm:
+                profile.full_clean()
+            self.assertIn('schema', cm.exception.message_dict)
+            with self.assertRaises(ValidationError):
+                ConfigContext(name="CC1", profile=profile, data={"foo": "bar"}).clean()
+        urlopen.assert_not_called()
+
     def test_annotation_same_as_get_for_object(self):
         """
         This test incorporates features from all of the above tests cases to ensure
