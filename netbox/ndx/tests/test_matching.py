@@ -11,11 +11,14 @@ from django.test.utils import CaptureQueriesContext
 
 from dcim.models import (
     DeviceType,
+    FrontPortTemplate,
     InterfaceTemplate,
     Manufacturer,
     ModuleType,
     ModuleTypeProfile,
+    PortTemplateMapping,
     RackType,
+    RearPortTemplate,
     Site,
 )
 from ndx.catalog import annotate_matches, get_rename
@@ -709,6 +712,47 @@ class ComponentTemplateTestCase(ImportTestCase):
         self.assertEqual(
             list(device_type.interfacetemplates.values_list('name', flat=True)), ['GigabitEthernet{vc_position:1}/0/1']
         )
+
+    def test_duplicate_port_templates_removed(self):
+        # Leftover front and rear ports are removed along with the port mapping between them
+        entry = self.get_entry()
+        entry['dtl'].update({
+            'front-ports': [{'name': 'Front{vc_position:1}', 'type': '8p8c'}],
+            'rear-ports': [{'name': 'Rear{vc_position:1}', 'type': '8p8c'}],
+            'port-mappings': [{'front_port': 'Front{vc_position:1}', 'rear_port': 'Rear{vc_position:1}'}],
+        })
+        self.run_import(entry)
+        device_type = DeviceType.objects.get()
+        front_port = FrontPortTemplate.objects.create(device_type=device_type, name='Front1', type='8p8c')
+        rear_port = RearPortTemplate.objects.create(device_type=device_type, name='Rear1', type='8p8c')
+        PortTemplateMapping.objects.create(device_type=device_type, front_port=front_port, rear_port=rear_port)
+
+        result = self.run_import(entry)
+
+        self.assertCountEqual(result.templates_removed, ['front-ports Front1', 'rear-ports Rear1'])
+        self.assertEqual(result.component_errors, [])
+        self.assertEqual(len(result.notes), 1)
+        mapping = device_type.port_mappings.get()
+        self.assertEqual(mapping.front_port.name, 'Front{vc_position:1}')
+        self.assertEqual(mapping.rear_port.name, 'Rear{vc_position:1}')
+
+    def test_duplicate_rear_port_mapping_restored(self):
+        # The mapping of a port which is still in use is recreated for the catalog's rear port
+        entry = self.get_entry()
+        entry['dtl'].update({
+            'front-ports': [{'name': 'Front', 'type': '8p8c'}],
+            'rear-ports': [{'name': 'Rear{vc_position:1}', 'type': '8p8c'}],
+            'port-mappings': [{'front_port': 'Front', 'rear_port': 'Rear{vc_position:1}'}],
+        })
+        self.run_import(entry)
+        device_type = DeviceType.objects.get()
+        rear_port = RearPortTemplate.objects.create(device_type=device_type, name='Rear1', type='8p8c')
+        device_type.port_mappings.update(rear_port=rear_port)
+
+        result = self.run_import(entry)
+
+        self.assertEqual(result.templates_removed, ['rear-ports Rear1'])
+        self.assertEqual(device_type.port_mappings.get().rear_port.name, 'Rear{vc_position:1}')
 
     def test_unrelated_template_kept(self):
         self.run_import(self.get_entry('Gi1'))

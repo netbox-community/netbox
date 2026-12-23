@@ -27,6 +27,9 @@ IMPORT_BACKGROUND_THRESHOLD = 5
 # Additional time (in seconds) allowed for each entry imported by a background job
 IMPORT_JOB_TIMEOUT_PER_ENTRY = 120
 
+# The NDX web portal
+WEB_URL = 'https://netboxlabs.com/ndx'
+
 # Where users of the free tier can upgrade to obtain enrichment data
 UPGRADE_URL = 'https://netboxlabs.com/contact-us/'
 

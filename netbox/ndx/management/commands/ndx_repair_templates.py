@@ -8,7 +8,12 @@ from django.db import router, transaction
 from ndx.choices import ImportRecordMatchChoices
 from ndx.client import error_of, get_client, retry_on_rate_limit
 from ndx.importers import get_importer
-from ndx.importers.dcim import ComponentTemplatesMixin, get_template_dependents, resolve_template_name
+from ndx.importers.dcim import (
+    ComponentTemplatesMixin,
+    count_port_mappings,
+    get_template_dependents,
+    resolve_template_name,
+)
 from ndx.importers.workflow import parse_ndx_id
 from ndx.models import ImportRecord
 from ndx.utils import is_enabled
@@ -82,7 +87,10 @@ class Command(BaseCommand):
                             f"{', '.join(dependents)})"
                         ))
                         continue
-                    self.stdout.write(f"{record.ndx_id}: {key} {template.name} conflicts with {listed[0].name}")
+                    message = f"{record.ndx_id}: {key} {template.name} conflicts with {listed[0].name}"
+                    if count := count_port_mappings(template):
+                        message += f" (and has {count} port mapping(s), which are restored by re-importing the entry)"
+                    self.stdout.write(message)
                     conflicts.append((record, obj, importer, template, listed[0], names))
 
         if not conflicts:

@@ -170,10 +170,10 @@ class ImportRecordPanel(panels.ObjectPanel):
     title = _('NetBox Data Exchange')
 
     def get_context(self, context):
-        from ndx.constants import UPGRADE_URL
+        from ndx.constants import UPGRADE_URL, WEB_URL
         from ndx.jobs import get_last_sync_job
         from ndx.models import ImportRecord
-        from ndx.utils import get_web_url, is_enabled
+        from ndx.utils import is_enabled
 
         ctx = super().get_context(context)
         obj = ctx['object']
@@ -196,7 +196,7 @@ class ImportRecordPanel(panels.ObjectPanel):
             'record': record,
             'enrichment': enrichment,
             'datasheet_url': get_datasheet_url(enrichment) if enrichment else None,
-            'ndx_web_url': get_web_url(),
+            'ndx_web_url': WEB_URL,
             'free_tier': tier == 'free',
             'upgrade_url': UPGRADE_URL,
             'catalog_search': catalog_search,

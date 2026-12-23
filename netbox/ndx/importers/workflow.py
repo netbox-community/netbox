@@ -141,8 +141,10 @@ def import_fetched_entry(result, entry, ndx_id, user, client, checksums, target=
         return result
 
     instance = match.obj
-    if not user.has_perms(importer.get_required_permissions(entry, instance)):
-        result.errors.append(_("Permission denied"))
+    if missing := [
+        perm for perm in sorted(importer.get_required_permissions(entry, instance)) if not user.has_perm(perm)
+    ]:
+        result.errors.append(_("Permission denied (requires {permissions})").format(permissions=', '.join(missing)))
         return result
 
     model = importer.model

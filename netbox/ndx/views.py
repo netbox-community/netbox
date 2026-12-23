@@ -41,7 +41,7 @@ from .catalog import (
 )
 from .choices import FieldChoices, ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
-from .constants import CATALOG_MAX_PAGE_SIZE
+from .constants import CATALOG_MAX_PAGE_SIZE, WEB_URL
 from .field_tracking import KEEP_NAME_PIN, get_catalog_name, get_field_states
 from .importers import ImportAborted, get_importer, import_entries
 from .importers.matching import redact_match
@@ -51,7 +51,7 @@ from .jobs import ImportJob, PeriodicSyncJob, SyncJob, get_active_sync_job, get_
 from .models import ImportRecord, ManufacturerMapping
 from .ui import panels
 from .ui.fields import get_field_label, get_field_rows
-from .utils import can_change, can_import, can_view, get_web_url, is_enabled
+from .utils import can_change, can_import, can_view, is_enabled
 
 
 class NDXView(ContentTypePermissionRequiredMixin, View):
@@ -163,7 +163,7 @@ class CatalogEntryView(NDXView):
             'components': get_component_tables(importer, dtl),
             'coverage': get_coverage(entry),
             'can_import': importer is not None and can_import(request.user),
-            'ndx_web_url': get_web_url(),
+            'ndx_web_url': WEB_URL,
         })
 
 
@@ -485,7 +485,7 @@ class ImportRecordView(generic.ObjectView):
             'catalog_url': reverse('ndx:catalog_entry', kwargs={
                 'vendor_slug': instance.vendor_slug, 'slug': instance.slug
             }) if is_enabled() else None,
-            'ndx_web_url': get_web_url(),
+            'ndx_web_url': WEB_URL,
             # Re-importing an entry updates its object
             'can_import': is_enabled() and can_import(request.user) and (
                 instance.object is None or can_change(request.user, instance.object)

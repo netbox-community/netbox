@@ -371,7 +371,7 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         self.call('--apply', '--user', 'admin')
         self.assertEqual(self.get_names(device_type), ['Gi{vc_position}/0/1'])
 
-    def test_template_with_port_mappings_kept(self):
+    def test_template_with_port_mappings_removed(self):
         device_type = self.create_device_type(names=())
         front_port = FrontPortTemplate.objects.create(device_type=device_type, name='Front1', type='8p8c')
         rear_port = RearPortTemplate.objects.create(device_type=device_type, name='Rear0', type='8p8c')
@@ -387,10 +387,10 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
 
         output = self.call('--apply', '--user', 'admin')
 
-        # Removing the rear port would delete its mapping to the front port
-        self.assertIn('kept rear-ports Rear0 (removing it would also delete', output)
-        self.assertEqual(device_type.rearporttemplates.count(), 2)
-        self.assertTrue(PortTemplateMapping.objects.filter(rear_port=rear_port).exists())
+        self.assertIn('rear-ports Rear0 conflicts with Rear{vc_position} (and has 1 port mapping(s)', output)
+        self.assertEqual(list(device_type.rearporttemplates.values_list('name', flat=True)), ['Rear{vc_position}'])
+        self.assertFalse(PortTemplateMapping.objects.exists())
+        self.assertTrue(device_type.frontporttemplates.filter(name='Front1').exists())
 
     def test_template_with_dependents_kept(self):
         device_type = self.create_device_type(names=())

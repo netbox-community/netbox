@@ -675,14 +675,19 @@ class ImporterTestCase(TestCase):
         user = User.objects.create_user(username='unprivileged')
         result, _ = self.run_import(mock_entry(), user=user)
         self.assertFalse(result.success)
-        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn('Permission denied (requires dcim.add_', result.errors[0])
         self.assertFalse(DeviceType.objects.exists())
 
     def test_component_permissions_required(self):
         user = User.objects.create_user(username='limited')
         self.assign_permissions(user, ('dcim.add_devicetype', 'dcim.view_devicetype', 'dcim.add_manufacturer'))
         result, _ = self.run_import(mock_entry(), user=User.objects.get(pk=user.pk))
-        self.assertEqual(result.errors, ['Permission denied'])
+        # Only the missing permissions are reported
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn('dcim.add_interfacetemplate', result.errors[0])
+        self.assertIn('dcim.view_manufacturer', result.errors[0])
+        self.assertNotIn('dcim.add_devicetype', result.errors[0])
 
     def test_object_permission_constraints(self):
         user = User.objects.create_user(username='constrained')
@@ -788,7 +793,7 @@ class ImporterTestCase(TestCase):
         user = User.objects.create_user(username='limited')
         self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.change_interfacetemplate'])
         result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
-        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertEqual(result.errors, ['Permission denied (requires dcim.change_interfacetemplate)'])
 
         self.assign_permissions(user, ['dcim.change_interfacetemplate'], constraints={'name': 'Something else'})
         result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))

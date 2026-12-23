@@ -47,11 +47,11 @@ The manufacturer of a catalog entry is matched by slug or by name (ignoring case
 
 ### Re-importing
 
-Importing an entry which has already been imported (or which matches an existing object) updates the object in place. The object's manufacturer, model name, and slug are never changed, and fields which the catalog doesn't provide (such as a device type's description) are left unchanged, as are existing front and rear images.
+Importing an entry which has already been imported (or which matches an existing object) updates the object in place. The object's manufacturer, model name, and slug are never changed, and fields which the catalog doesn't provide (such as a device type's default platform) are left unchanged, as are existing front and rear images.
 
 NetBox records the catalog's values for each imported object. A field whose value is unchanged since it was imported is updated to match the catalog, whereas a field which has been changed locally keeps its local value and is reported as a **conflict** for review. On an existing object which is matched to an entry for the first time, empty fields are populated from the catalog, and fields with other values are reported as conflicts. A unit (such as a weight unit) and the measurements expressed in it are kept or updated together.
 
-The component templates of an object created by importing an entry are kept in line with the catalog: Missing templates are added and existing templates are updated. If the catalog renames a template such that its new name resolves to its old name (for example, from `GigabitEthernet1/0/1` to `GigabitEthernet{vc_position:1}/0/1`), the template is renamed in place; a leftover template with the old name is removed, unless other templates depend on it. Other templates are never removed. Existing templates of a matched object are left unchanged, and only missing templates are added (except any whose name resolves to that of an existing template). A type which already has templates whose names conflict in this way (and so can't be instantiated as a device) can be repaired using the [`ndx_repair_templates`](../administration/management-commands.md#ndx_repair_templates) management command.
+The component templates of an object created by importing an entry are kept in line with the catalog: Missing templates are added and existing templates are updated. If the catalog renames a template such that its new name resolves to its old name (for example, from `GigabitEthernet1/0/1` to `GigabitEthernet{vc_position:1}/0/1`), the template is renamed in place; a leftover template with the old name is removed (along with any port mappings), unless other templates depend on it. Other templates are never removed. Existing templates of a matched object are left unchanged, and only missing templates are added (except any whose name resolves to that of an existing template). A type which already has templates whose names conflict in this way (and so can't be instantiated as a device) can be repaired using the [`ndx_repair_templates`](../administration/management-commands.md#ndx_repair_templates) management command.
 
 If the catalog retires an entry in favor of another, importing (or updating) the entry imports its replacement, and the import record moves to the replacement. An entry which is retired without a single replacement is skipped.
 
@@ -92,11 +92,18 @@ The NDX plugin (`netbox_ndx`) is superseded by this integration. When upgrading,
     * Remove `netbox_ndx` from [`PLUGINS`](../configuration/plugins.md#plugins) and its settings from `PLUGINS_CONFIG`. (NetBox ignores the plugin if it remains listed.)
     * Remove `netbox-ndx-plugin` from `local_requirements.txt` (if listed), so that it isn't reinstalled.
     * Set [`NDX_API_TOKEN`](../configuration/ndx.md#ndx_api_token) to the token previously configured as the plugin's `api_token`. See [Configuration](#configuration) below for the plugin's other settings.
+    * If netbox-branching's `exempt_models` setting lists the plugin's models, replace each with its equivalent. Otherwise, NDX data is no longer exempt from branches. (Avoid exempting `ndx.*`: Manufacturer mappings reference manufacturers, which are branched.)
+
+        | Plugin model                  | Replacement        |
+        |-------------------------------|--------------------|
+        | `netbox_ndx.ndximportrecord`  | `ndx.importrecord` |
+        | `netbox_ndx.ndxenrichment`    | `ndx.enrichment`   |
+        | `netbox_ndx.ndxprovenance`    | `ndx.provenance`   |
 4. **Apply database migrations and restart.** Complete the upgrade, which applies the database migrations, then restart the NetBox web and worker processes. The migrations:
-    * Copy the plugin's import records (including their match methods, catalog values, pinned fields, and conflicts), enrichment data, provenance, and manufacturer mappings. (Tags, custom field data, and records whose objects no longer exist are not copied. Where several records track the same object, only the most recently synchronized is copied, and each other record is reported in the migration output. A record imported before plugin v0.12.0 is compared with the catalog when it is next imported.)
-    * Extend permissions which apply to the plugin's import record and manufacturer mapping models to import records and manufacturer mappings. Permissions with constraints are skipped (each is reported in the migration output) and must be updated manually. Enrichment data is now subject to the permissions of its import record, so permissions for the plugin's enrichment model are not extended. Synchronizing with the catalog now requires the `sync` action on import records.
+    * Copy the plugin's import records (including their match methods, catalog values, pinned fields, and conflicts), enrichment data, provenance, and manufacturer mappings. (Tags, custom field data, journal entries, bookmarks, and records whose objects no longer exist are not copied. Where several records track the same object, only the most recently synchronized is copied, and each other record is reported in the migration output. A record imported before plugin v0.12.0 is compared with the catalog when it is next imported.)
+    * Extend permissions which apply to the plugin's import record and manufacturer mapping models to import records and manufacturer mappings. Permissions with constraints are skipped (each is reported in the migration output) and must be updated manually. Enrichment data is now subject to the permissions of its import record, so permissions for the plugin's enrichment model are not extended. Synchronizing with the catalog now requires the `sync` action on import records. Users who import entries may need further permissions: See [Permissions](#permissions) below.
     * Delete the plugin's pending and scheduled background jobs.
-5. **Verify the integration.** Under **Data Exchange**, confirm that previously imported types are listed under **Imported Types**. The worker runs a catalog sync when it starts: The **Sync Status** view shows its result, which confirms that the API token is valid. Update any saved filters, export templates, event rules, and other objects which reference the plugin's models.
+5. **Verify the integration.** Under **Data Exchange**, confirm that previously imported types are listed under **Imported Types**. The worker runs a catalog sync when it starts: The **Sync Status** view shows its result, which confirms that the API token is valid. Update any saved filters, export templates, event rules, and other objects which reference the plugin's models. When an imported type is next re-imported, fields which the plugin didn't manage (its description and, for a rack type, its outer height) are populated if empty, or else reported as conflicts if they differ from the catalog.
 6. **Remove the plugin.** Once satisfied with the upgrade, uninstall the plugin's Python package (which may be done at any time after step 1):
 
     ```no-highlight
@@ -117,7 +124,7 @@ The upgrade copies the plugin's data rather than moving it. Until the plugin's t
 
 ### Configuration
 
-The plugin's settings (under `PLUGINS_CONFIG['netbox_ndx']`) are not used, with one exception: If `NDX_API_TOKEN` is not set, NetBox uses the plugin's `api_token` (if configured) and warns at startup. Settings map to configuration parameters as follows:
+For as long as `netbox_ndx` remains listed in `PLUGINS`, NetBox uses the plugin's settings (under `PLUGINS_CONFIG['netbox_ndx']`) in place of any of the parameters below which are not set, and warns at startup. Set these parameters before removing the plugin from `PLUGINS`. Settings map to configuration parameters as follows:
 
 | Plugin setting          | Replacement                                                                  |
 |-------------------------|------------------------------------------------------------------------------|
@@ -126,31 +133,50 @@ The plugin's settings (under `PLUGINS_CONFIG['netbox_ndx']`) are not used, with 
 | `import_images`         | [`NDX_IMPORT_IMAGES`](../configuration/ndx.md#ndx_import_images)             |
 | `sync_interval_minutes` | [`NDX_SYNC_INTERVAL`](../configuration/ndx.md#ndx_sync_interval)             |
 | `auto_sync_enabled`     | Periodic checks are enabled by default; set `NDX_SYNC_INTERVAL` to `0` to disable them |
-| `web_url`               | Removed (derived from `NDX_API_URL`)                                         |
+| `web_url`               | Removed (always `https://netboxlabs.com/ndx`)                                |
 | `data_url`              | Removed (images are retrieved from the NDX API)                              |
 | `cache_timeout`, `error_cache_timeout` | Removed                                                       |
 | `populate_core_end_of_life` | Removed (an end of life date set locally is never overwritten)           |
 
-### Permissions and Management Commands
+### Permissions
+
+The plugin required only permission to add a type in order to import it. NetBox additionally requires permission to:
+
+* View manufacturers, and add a manufacturer if the entry's doesn't exist yet
+* Add each type of component template which the entry includes (e.g. `dcim.add_interfacetemplate`), and change them when updating an existing type
+* Delete component templates, if any are to be removed because the catalog has renamed them
+* For a pluggable transceiver, view module type profiles (and add one, if the Transceiver profile doesn't exist yet)
+* View import records, when importing via the UI or REST API (e.g. for a user account dedicated to automation)
+
+If an import is denied because the user lacks a permission, its result names each permission which is missing.
+
+Other changes to permissions are as follows:
 
 * Importing an entry which matches an existing type requires permission to change that type. (The plugin also required permission to add a type.)
 * The NDX panel of an imported type is shown only to users with permission to view import records.
+
+### Management Commands and Branching
+
 * `ndx_sync --apply` requires `--user`, and the command exits with an error if the check fails or any update can't be applied.
 * The `--include-adopted` option of `ndx_report_renames` is now `--include-matched`.
+* The `ndx_prune_orphans` command has been removed, as records whose objects no longer exist are not migrated and an import record is always deleted along with its object. The `ndx_remediate_duplicates` command has also been removed: Run it before upgrading, if needed.
+* `ndx_repair_templates` no longer accepts `--branch`.
 * If [netbox-branching](https://github.com/netboxlabs/netbox-branching) is configured to exempt import records from branches, changes made to an imported type within a branch update its import record when the branch is merged.
+* Importing an entry into a branch is no longer skipped if the entry was imported in main since the branch was last synchronized. Synchronize a branch before importing entries into it, as both sets of objects would otherwise conflict when the branch is merged.
 
 ### REST API
 
 The plugin's REST API endpoints have moved from `/api/plugins/ndx/` to `/api/ndx/`, and have changed as follows:
 
-* Catalog entries are imported via `POST /api/ndx/catalog/import/` (formerly `/api/plugins/ndx/import/`). Each entry's result is reported with a `status` of `created`, `updated`, `skipped`, or `failed`, along with any errors and warnings. The `choices` for conflicting fields are `local` or `catalog` (formerly `mine` or `ndx`).
-* The effect of importing an entry is described by `GET /api/ndx/catalog/<vendor_slug>/<slug>/match/` (formerly `/api/plugins/ndx/catalog/<vendor_slug>/<slug>/match/`). Its `fields` report each field's `local_value` and `catalog_value` (formerly `current` and `ndx`) and whether it will be written (`write`, formerly `will_write`).
+* Catalog entries are imported via `POST /api/ndx/catalog/import/` (formerly `/api/plugins/ndx/import/`). Each entry's result is reported with a `status` of `created`, `updated`, `skipped`, or `failed`, along with any errors and warnings. The response is a list of results (formerly an object with a `results` key) or, if the import has been queued, the background job. The `choices` for conflicting fields are `local` or `catalog` (formerly `mine` or `ndx`).
+* The effect of importing an entry is described by `GET /api/ndx/catalog/<vendor_slug>/<slug>/match/` (formerly `/api/plugins/ndx/catalog/<vendor_slug>/<slug>/match/`). Its `fields` report each field's `local_value` and `catalog_value` (formerly `current` and `ndx`) and whether it will be written (`write`, formerly `will_write`). `owned` indicates whether the object was created from the catalog (the inverse of the former `adopted`), and `match_method_label` has been removed. The `match_method` of an object which is already tracked is the method by which it was first matched (formerly `record`).
 * Catalog values are applied to an imported object via `POST /api/ndx/import-records/<id>/apply-catalog-values/` (formerly `apply-ndx-values/`).
 * Manufacturer mappings are managed at `/api/ndx/manufacturer-mappings/` (formerly `/api/plugins/ndx/manufacturer-maps/`), and their `ndx_manufacturer` field is now `name`.
 * The `/api/plugins/ndx/linkable/` endpoints have been removed.
-* `GET /api/ndx/sync/` reports the status of catalog synchronization.
+* `GET /api/ndx/sync/` reports the status of catalog synchronization, and `POST /api/ndx/sync/` now returns the background job.
+* `netbox_ndx` is no longer listed among the installed plugins by `/api/status/`.
 * Import records and enrichment can no longer be created via the REST API, and only the pinned fields of an import record can be modified. Import records may be deleted.
-* Import records, enrichment, and manufacturer mappings no longer support tags or custom fields.
+* Import records, enrichment, and manufacturer mappings no longer support tags, custom fields, journal entries, or bookmarks.
 
 Import record fields have changed as follows:
 
@@ -162,6 +188,7 @@ Import record fields have changed as follows:
 | `ndx_source`                    | `source` (represented as a value and label)                                   |
 | `first_imported`, `last_synced` | `last_imported` (the time of the first import is recorded as `created`)       |
 | `ndx_values`                    | `catalog_values` (also includes the model name)                               |
+| `update_available`              | `status` (`check-required` where an update may be available)                  |
 | —                               | `entry_type` (new)                                                            |
 | `enrichment`                    | Now a brief representation; complete data is available at `/api/ndx/enrichments/` |
 
@@ -173,4 +200,4 @@ Enrichment fields have changed as follows:
 | `provenance_entries` | `provenance` (with `provenance_type` renamed to `type`) |
 | —                    | `import_record` (new)                          |
 
-Import records are filtered by `vendor_slug`, `source`, and `has_conflicts` (formerly `ndx_vendor_slug`, `ndx_source`, and `needs_review`), and the `q` filter searches NDX IDs and vendor slugs (but not manufacturer or model names).
+Import records are filtered by `vendor_slug`, `source`, `status`, and `has_conflicts` (formerly `ndx_vendor_slug`, `ndx_source`, `update_available`, and `needs_review`), and the `q` filter searches NDX IDs and vendor slugs (but not manufacturer or model names).

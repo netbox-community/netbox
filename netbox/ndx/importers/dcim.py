@@ -20,7 +20,9 @@ from dcim.models import (
     InventoryItemTemplate,
     ModuleType,
     ModuleTypeProfile,
+    PortTemplateMapping,
     RackType,
+    RearPortTemplate,
 )
 from dcim.models.device_component_templates import ModularComponentTemplateModel
 from ndx.catalog import COMPONENT_TABLES
@@ -274,6 +276,7 @@ class ComponentTemplatesMixin:
                 label=label, dependents=', '.join(dependents)
             ))
             return
+        port_mappings = count_port_mappings(template)
         try:
             with event_scope(), transaction.atomic(using=router.db_for_write(model)):
                 if not user.has_perm(f'{model._meta.app_label}.delete_{model._meta.model_name}'):
@@ -288,6 +291,10 @@ class ComponentTemplatesMixin:
             result.component_errors.append(f'{label}: {get_error_message(e)}')
             return
         result.templates_removed.append(label)
+        if port_mappings:
+            result.notes.append(_("{label}: removed along with {count} port mapping(s)").format(
+                label=label, count=port_mappings
+            ))
 
     def import_port_mappings(self, parent, key, form_class, items, user, result, created, owned):
         model = form_class._meta.model
@@ -824,19 +831,26 @@ def get_field_values(instance):
 
 def get_template_dependents(template):
     """
-    Return descriptions of the other objects (such as child templates or port mappings) which would be deleted along
-    with the given template.
+    Return descriptions of the other templates (such as child inventory items) which would be deleted along with the
+    given template. Port mappings are disregarded, as they are recreated from the catalog.
     """
     dependents = []
     for relation in template._meta.related_objects:
         model = relation.related_model
-        if relation.on_delete is not models.CASCADE:
+        if relation.on_delete is not models.CASCADE or model is PortTemplateMapping:
             continue
         dependents.extend(
             f'{model._meta.verbose_name} {obj}'
             for obj in model._base_manager.filter(**{relation.field.name: template})
         )
     return dependents
+
+
+def count_port_mappings(template):
+    """
+    Return the number of port mappings which would be deleted along with the given template.
+    """
+    return template.mappings.count() if isinstance(template, (FrontPortTemplate, RearPortTemplate)) else 0
 
 
 def would_change(importer, form_class, item, instance, parent, user=None):
