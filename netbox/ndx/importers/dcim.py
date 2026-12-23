@@ -1,22 +1,52 @@
+import copy
 import json
 import logging
+from collections import Counter
+from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
-from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ValidationError
+from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.files.base import ContentFile
-from django.db import router, transaction
+from django.db import models, router, transaction
+from django.db.models import ProtectedError, RestrictedError
+from django.forms import ModelChoiceField, ModelMultipleChoiceField
 from django.utils.translation import gettext_lazy as _
 
 from dcim import forms
-from dcim.models import DeviceType, InterfaceTemplate, ModuleType, ModuleTypeProfile, RackType
+from dcim.models import (
+    DeviceType,
+    FrontPortTemplate,
+    InterfaceTemplate,
+    InventoryItemTemplate,
+    ModuleType,
+    ModuleTypeProfile,
+    PortTemplateMapping,
+    RackType,
+    RearPortTemplate,
+)
+from dcim.models.device_component_templates import ModularComponentTemplateModel
+from ndx.catalog import COMPONENT_TABLES
+from ndx.constants import TRANSCEIVER_PROFILE_NAME
+from ndx.field_tracking import (
+    FieldState,
+    get_field_states,
+    get_managed_values,
+    get_pinned_fields,
+    resolve_unit_choices,
+    same_value,
+    to_json,
+    value_is_empty,
+)
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
-from .base import Importer, ImportSkipped, register_importer
+from .base import Importer, ImportPreview, register_importer
+from .matching import get_former_name, resolve_entry
 from .utils import (
     enforce_object_permission,
     event_scope,
     find_manufacturer,
+    form_changes,
     get_error_message,
     get_or_create_manufacturer,
     parse_strict_date,
@@ -27,11 +57,11 @@ __all__ = (
     'DeviceTypeImporter',
     'ModuleTypeImporter',
     'RackTypeImporter',
+    'TemplateAction',
 )
 
 logger = logging.getLogger('netbox.ndx.importers')
 
-TRANSCEIVER_PROFILE_NAME = 'Transceiver'
 TRANSCEIVER_PROFILE_FILE = (
     Path(__file__).resolve().parents[2] / 'dcim' / 'migrations' / 'initial_data' / 'module_type_profiles' /
     'transceiver.json'
@@ -45,6 +75,7 @@ FIBER_MEDIA = {
     'MMF-OM4': 'MMF',
     'MMF-OM5': 'MMF',
     'copper': 'DAC',
+    'active-copper': 'DAC',
     'integrated': 'integrated',
     'n/a': None,
 }
@@ -55,11 +86,36 @@ INTERNAL_REFERENCE_FIELDS = (
     'device_type', 'module_type', 'parent', 'power_port', 'cooling_intake', 'front_port', 'rear_port',
 )
 
+# Component fields which hold the component's name, or reference another component of the same type by name
+COMPONENT_NAME_FIELDS = ('name', 'parent', 'bridge', 'power_port', 'cooling_intake', 'front_port', 'rear_port')
+
 # Parent form fields which are populated from the top level of the catalog entry, or never from the catalog
 EXCLUDED_PARENT_FIELDS = (
     'id', 'manufacturer', 'model', 'slug', 'part_number', 'default_platform', 'owner', 'tags', 'profile',
     'attribute_data', 'end_of_life',
 )
+
+
+@dataclass
+class TemplateAction:
+    """
+    The effect of importing a catalog entry on a single component template.
+    """
+    ADD = 'add'
+    UPDATE = 'update'
+    RENAME = 'rename'
+    REMOVE = 'remove'
+    KEEP = 'keep'               # An existing template is kept in place of the catalog's
+    UNCHANGED = 'unchanged'
+
+    key: str
+    action: str
+    name: str
+    # The catalog's data for the template
+    item: dict = None
+    template: object = None
+    # The name of the existing template which is renamed, or kept in place of the catalog's
+    existing: str = ''
 
 
 class ComponentTemplatesMixin:
@@ -83,62 +139,198 @@ class ComponentTemplatesMixin:
             perms.add('dcim.change_interfacetemplate')
         return perms
 
-    def import_components(self, parent, dtl, user, result):
+    def import_components(self, parent, dtl, user, result, owned=True):
         """
-        Create or update the component templates defined in the catalog entry. Existing templates are matched by
-        name and are never deleted. A component which fails validation is recorded without failing the entry.
+        Create or update the component templates defined in the catalog entry. If the parent is owned by the catalog,
+        existing templates are updated, and a template whose name the catalog has changed (to one which resolves to the
+        same name) is renamed. Otherwise, only missing templates are added. A component which fails validation is
+        recorded without failing the entry.
         """
+        # Templates created by this import, as (model, name)
+        created = set()
         for key, form_class in self.component_forms.items():
-            model = form_class._meta.model
+            items = []
             for item in dtl.get(key) or []:
                 if not isinstance(item, dict):
                     result.component_errors.append(_("{key}: invalid entry").format(key=key))
-                    continue
-                if key == 'port-mappings':
-                    label = f"{key} {item.get('front_port')}:{item.get('front_port_position', 1)}"
-                    instance = model.objects.filter(**{
-                        self.parent_field: parent,
-                        'front_port__name': item.get('front_port'),
-                        'front_port_position': item.get('front_port_position', 1),
-                    }).first()
+                elif key != 'port-mappings' and not item.get('name'):
+                    result.component_errors.append(_("{key}: missing name").format(key=key))
                 else:
-                    if not item.get('name'):
-                        result.component_errors.append(_("{key}: missing name").format(key=key))
-                        continue
-                    label = f"{key} {item['name']}"
-                    instance = model.objects.filter(**{self.parent_field: parent, 'name': item['name']}).first()
-                try:
-                    with event_scope(), transaction.atomic(using=router.db_for_write(model)):
-                        if key == 'inventory-items' and item.get('manufacturer'):
-                            manufacturer = get_or_create_manufacturer(item['manufacturer'], user)
-                            item = {**item, 'manufacturer': manufacturer.name}
-                        # An existing component must be permitted to change both before and after it is updated
-                        if instance is not None:
-                            enforce_object_permission(instance, user, 'change')
-                        component = save_form(
-                            form_class,
-                            {**item, self.parent_field: parent},
-                            instance or model(),
-                            user=user,
-                            trusted=INTERNAL_REFERENCE_FIELDS,
-                            protected=('name', 'front_port', 'front_port_position', self.parent_field),
-                            warnings=result.warnings,
-                            label=label,
-                        )
-                        enforce_object_permission(component, user, 'change' if instance else 'add')
-                except (AbortRequest, ValidationError) as e:
-                    # Invalid catalog data fails only the component. Any other error fails the entire entry.
-                    result.component_errors.append(f'{label}: {get_error_message(e)}')
-                    logger.warning(f"Failed to import {label}: {e}")
+                    items.append(item)
+            if key == 'port-mappings':
+                self.import_port_mappings(parent, key, form_class, items, user, result, created, owned)
+            else:
+                self.import_templates(parent, key, form_class, items, user, result, created, owned)
 
-        self.link_bridges(parent, dtl, user, result)
+        self.link_bridges(parent, dtl, user, result, created, owned)
 
-    def link_bridges(self, parent, dtl, user, result):
+    def get_existing_templates(self, parent, form_class, lock=False):
+        """
+        Return the parent's existing templates of a component type, by name.
+        """
+        if parent is None:
+            return {}
+        # Load the objects which templates reference by name, for comparison with the catalog
+        templates = form_class._meta.model.objects.filter(**{self.parent_field: parent}).select_related(
+            *get_name_references(form_class)
+        )
+        if lock:
+            templates = templates.select_for_update(of=('self',))
+        return {template.name: template for template in templates}
+
+    def plan_templates(self, key, items, existing, owned):
+        """
+        Return the TemplateActions which bring an object's existing templates (by name) in line with the catalog. Used
+        both to preview an import and to perform it.
+        """
+        items = {item['name']: item for item in items}
+        catalog_names = {resolve_template_name(name) for name in items}
+        resolved = {resolve_template_name(name): name for name in existing}
+        remaining = dict(existing)
+        actions = []
+
+        for name, item in items.items():
+            resolved_name = resolve_template_name(name)
+            if name in existing:
+                action = TemplateAction.UPDATE if owned else TemplateAction.UNCHANGED
+                actions.append(TemplateAction(key, action, name, item, existing[name]))
+            elif (clash := resolved.get(resolved_name)) is None:
+                actions.append(TemplateAction(key, TemplateAction.ADD, name, item))
+            elif not owned or clash in items:
+                actions.append(TemplateAction(key, TemplateAction.KEEP, name, item, existing=clash))
+                continue
+            else:
+                # The catalog has renamed the template (to a name which resolves to the same name)
+                actions.append(TemplateAction(key, TemplateAction.RENAME, name, item, remaining.pop(clash), clash))
+            resolved[resolved_name] = name
+
+        # Remove any template which the catalog has renamed, but which could not be renamed (e.g. because a template
+        # with the new name was created by an earlier import)
+        if owned:
+            actions.extend(
+                TemplateAction(key, TemplateAction.REMOVE, name, template=template)
+                for name, template in order_for_removal({
+                    name: template for name, template in remaining.items()
+                    if name not in items and resolve_template_name(name) in catalog_names
+                })
+            )
+        return actions
+
+    def import_templates(self, parent, key, form_class, items, user, result, created, owned):
+        model = form_class._meta.model
+        existing = self.get_existing_templates(parent, form_class, lock=owned)
+
+        for action in self.plan_templates(key, items, existing, owned):
+            name, template = action.name, action.template
+            if action.action == TemplateAction.UNCHANGED:
+                continue
+            if action.action == TemplateAction.KEEP:
+                result.notes.append(_("{key} {name}: kept existing {existing}").format(
+                    key=key, name=name, existing=action.existing
+                ))
+                continue
+            if action.action == TemplateAction.REMOVE:
+                self.remove_template(template, key, user, result)
+                continue
+
+            label = f'{key} {name}'
+            original = get_field_values(template) if template is not None else None
+            try:
+                component = self.save_template(parent, form_class, action.item, template, user, result, label)
+            except (AbortRequest, ValidationError) as e:
+                # Invalid catalog data fails only the component. Any other error fails the entire entry.
+                result.component_errors.append(f'{label}: {get_error_message(e)}')
+                logger.warning(f"Failed to import {label}: {e}")
+                continue
+
+            if action.action == TemplateAction.RENAME:
+                result.templates_renamed.append(f'{key} {action.existing} \u2192 {name}')
+            elif action.action == TemplateAction.ADD:
+                created.add((model, name))
+                if not result.created:
+                    result.templates_added.append(label)
+            elif get_field_values(component) != original:
+                result.templates_updated.append(label)
+
+    def save_template(self, parent, form_class, item, instance, user, result, label):
+        model = form_class._meta.model
+        with event_scope(), transaction.atomic(using=router.db_for_write(model)):
+            if model is InventoryItemTemplate and item.get('manufacturer'):
+                manufacturer = get_or_create_manufacturer(item['manufacturer'], user)
+                item = {**item, 'manufacturer': manufacturer.name}
+            # An existing component must be permitted to change both before and after it is updated
+            if instance is not None:
+                enforce_object_permission(instance, user, 'change')
+            component = save_form(
+                form_class,
+                {**item, self.parent_field: parent},
+                instance or model(),
+                user=user,
+                trusted=INTERNAL_REFERENCE_FIELDS,
+                protected=('name', 'front_port', 'front_port_position', self.parent_field),
+                warnings=result.warnings,
+                label=label,
+            )
+            enforce_object_permission(component, user, 'change' if instance else 'add')
+        return component
+
+    def remove_template(self, template, key, user, result):
+        """
+        Delete a component template which the catalog has replaced, unless other templates depend on it.
+        """
+        model = type(template)
+        label = f'{key} {template.name}'
+        if dependents := get_template_dependents(template):
+            result.notes.append(_("{label}: kept, as other templates depend on it ({dependents})").format(
+                label=label, dependents=', '.join(dependents)
+            ))
+            return
+        port_mappings = count_port_mappings(template)
+        try:
+            with event_scope(), transaction.atomic(using=router.db_for_write(model)):
+                if not user.has_perm(f'{model._meta.app_label}.delete_{model._meta.model_name}'):
+                    raise PermissionsViolation()
+                enforce_object_permission(template, user, 'delete')
+                template.snapshot()
+                template.delete()
+        except PermissionsViolation:
+            result.component_errors.append(_("{label}: permission denied to remove it").format(label=label))
+            return
+        except (AbortRequest, ProtectedError, RestrictedError) as e:
+            result.component_errors.append(f'{label}: {get_error_message(e)}')
+            return
+        result.templates_removed.append(label)
+        if port_mappings:
+            result.notes.append(_("{label}: removed along with {count} port mapping(s)").format(
+                label=label, count=port_mappings
+            ))
+
+    def import_port_mappings(self, parent, key, form_class, items, user, result, created, owned):
+        model = form_class._meta.model
+        for item in items:
+            # Templates which existed before an object was matched to the catalog are left unchanged
+            if not owned and (FrontPortTemplate, item.get('front_port')) not in created:
+                continue
+            label = f"{key} {item.get('front_port')}:{item.get('front_port_position', 1)}"
+            instance = model.objects.filter(**{
+                self.parent_field: parent,
+                'front_port__name': item.get('front_port'),
+                'front_port_position': item.get('front_port_position', 1),
+            }).first()
+            try:
+                self.save_template(parent, form_class, item, instance, user, result, label)
+            except (AbortRequest, ValidationError) as e:
+                result.component_errors.append(f'{label}: {get_error_message(e)}')
+                logger.warning(f"Failed to import {label}: {e}")
+
+    def link_bridges(self, parent, dtl, user, result, created, owned):
         """
         Assign interface bridges, which reference other interfaces by name.
         """
         for item in dtl.get('interfaces') or []:
             if not isinstance(item, dict) or not item.get('name') or not item.get('bridge'):
+                continue
+            if not owned and (InterfaceTemplate, item['name']) not in created:
                 continue
             interfaces = InterfaceTemplate.objects.filter(**{self.parent_field: parent})
             interface = interfaces.filter(name=item['name']).first()
@@ -162,13 +354,70 @@ class ComponentTemplatesMixin:
                 result.component_errors.append(f"interfaces {item['name']}: {get_error_message(e)}")
                 logger.warning(f"Failed to assign bridge for interfaces {item['name']}: {e}")
 
+    def get_template_actions(self, parent, dtl, owned, user=None):
+        """
+        Return the TemplateActions of an import to an existing object (or to a new object, if `parent` is None).
+        """
+        actions = []
+        for key, form_class in self.component_forms.items():
+            if key == 'port-mappings':
+                continue
+            items = [item for item in dtl.get(key) or [] if isinstance(item, dict) and item.get('name')]
+            existing = self.get_existing_templates(parent, form_class) if items else {}
+            for action in self.plan_templates(key, items, existing, owned):
+                if action.action == TemplateAction.UPDATE and not would_change(
+                    self, form_class, action.item, action.template, parent, user
+                ):
+                    action.action = TemplateAction.UNCHANGED
+                actions.append(action)
+        return actions
+
+
+def summarize_actions(actions):
+    """
+    Count the given TemplateActions by component type.
+    """
+    counts = {}
+    for action in actions:
+        counts.setdefault(action.key, Counter())[action.action] += 1
+    return [
+        {
+            'key': key,
+            'title': COMPONENT_TABLES[key][0] if key in COMPONENT_TABLES else key,
+            'catalog': count.total() - count[TemplateAction.REMOVE],
+            'existing': count[TemplateAction.UPDATE] + count[TemplateAction.UNCHANGED],
+            'add': count[TemplateAction.ADD],
+            'update': count[TemplateAction.UPDATE],
+            'rename': count[TemplateAction.RENAME],
+            'remove': count[TemplateAction.REMOVE],
+            'kept': count[TemplateAction.KEEP],
+        }
+        for key, count in counts.items()
+    ]
+
+
+def stringify_names(item):
+    """
+    Return a copy of the catalog's data for a component with its name, and the names of any components it references,
+    converted to strings (as YAML definitions may include numeric names).
+    """
+    if not isinstance(item, dict):
+        return item
+    return {
+        key: str(value) if key in COMPONENT_NAME_FIELDS and type(value) in (int, float) else value
+        for key, value in item.items()
+    }
+
 
 def normalize_dtl(dtl):
     """
     Return a copy of the catalog's device type definition prepared for import, along with the rated capacity (in
     watts) of a power distribution unit (or None).
     """
-    dtl = {key: (list(value) if isinstance(value, list) else value) for key, value in (dtl or {}).items()}
+    dtl = {
+        key: [stringify_names(item) for item in value] if isinstance(value, list) else value
+        for key, value in (dtl or {}).items()
+    }
 
     # Convert legacy front port mappings (embedded on each front port) to port-mappings
     if 'port-mappings' not in dtl:
@@ -206,12 +455,14 @@ class DCIMTypeImporter(Importer):
     Common functionality for importing device, module, and rack types.
     """
     form_class = None
-    check_slug_conflict = True
+    component_forms = {}
+    # The counter of objects which use a type
+    usage_field = None
+    # Fields which keep their value when the catalog no longer supplies one
+    retained_fields = ('end_of_life', 'attribute_data')
 
-    def find_existing(self, entry):
-        if manufacturer := find_manufacturer(entry.get('manufacturer')):
-            return self.model.objects.filter(manufacturer=manufacturer, model=entry.get('model')).first()
-        return None
+    def resolve(self, entry, target=None):
+        return resolve_entry(self.model, entry, target=target)
 
     def get_required_permissions(self, entry, instance):
         perms = super().get_required_permissions(entry, instance)
@@ -225,47 +476,100 @@ class DCIMTypeImporter(Importer):
             perms.add('dcim.add_manufacturer')
         return perms
 
-    def get_record(self, entry, dtl, manufacturer, instance, user):
+    def get_values(self, entry, dtl):
         """
-        Return the data for the import form from the catalog entry. An existing object keeps its manufacturer, model,
-        and slug, which may have been changed locally.
+        Return the catalog's values for the object's fields (other than its manufacturer), as supplied to its import
+        form.
         """
-        record = {
+        # An empty value is treated as one which the catalog doesn't supply
+        values = {
             name: dtl[name] for name in self.form_class.base_fields
-            if name in dtl and name not in EXCLUDED_PARENT_FIELDS and not isinstance(dtl[name], (list, dict))
+            if name not in EXCLUDED_PARENT_FIELDS and not value_is_empty(dtl.get(name)) and
+            not isinstance(dtl[name], (list, dict))
         }
-        if instance is None:
-            record.update({
-                'manufacturer': manufacturer.name,
-                'model': entry.get('model'),
-            })
-            if 'slug' in self.form_class.base_fields:
-                record['slug'] = entry.get('slug')
-        if 'part_number' in self.form_class.base_fields and entry.get('part_number') is not None:
-            # A whitespace-only part number would be mistaken for a real one
-            record['part_number'] = str(entry['part_number']).strip()
-        return record
+        values['model'] = entry.get('model')
+        if 'slug' in self.form_class.base_fields:
+            values['slug'] = entry.get('slug')
+        # A whitespace-only part number would be mistaken for a real one
+        part_number = str(entry.get('part_number') or '').strip()
+        if part_number and 'part_number' in self.form_class.base_fields:
+            values['part_number'] = part_number
+        return values
 
-    def save_object(self, entry, dtl, instance, user, result):
+    def field_is_clearable(self, name):
+        """
+        Return True if the catalog may clear the given field, by no longer supplying a value for it.
+        """
+        if name in self.retained_fields:
+            return False
+        try:
+            field = self.model._meta.get_field(name)
+        except FieldDoesNotExist:
+            return False
+        return not isinstance(field, models.BooleanField) and (field.null or field.blank)
+
+    def get_catalog_values(self, entry, dtl, match):
+        """
+        Return the catalog's values for the matched object's fields (as supplied to its import form), and the import
+        record whose catalog values apply to the object.
+        """
+        values = self.get_values(entry, dtl)
+        record = self.get_tracking_record(match, to_python_values(self.model, values))
+        # A field for which the catalog no longer supplies a value is treated as if its value were null. (One for which
+        # it has never supplied a value isn't compared.)
+        if record is not None:
+            for name, previous in get_managed_values(record.catalog_values).items():
+                if name not in values and not value_is_empty(previous) and self.field_is_clearable(name):
+                    values[name] = None
+        return values, record
+
+    def get_extra_values(self, entry, match, user):
+        """
+        Return any additional values to supply to the import form, which are not subject to review.
+        """
+        return {}
+
+    def get_managed_fields(self, entry):
+        return set(get_managed_values(self.get_values(entry, normalize_dtl(entry.get('dtl'))[0])))
+
+    def get_field_states(self, entry, dtl, match, choices=None):
+        """
+        Return the FieldStates of the matched object, and the catalog's values (converted to Python types).
+        """
+        raw_values, record = self.get_catalog_values(entry, dtl, match)
+        values = to_python_values(self.model, raw_values)
+        return get_field_states(match.obj, record, values, choices), values
+
+    def get_tracking_record(self, match, values):
+        """
+        Return the import record whose catalog values apply to the matched object.
+        """
+        return match.tracking
+
+    def save_object(self, entry, dtl, match, user, result, choices=None):
         if not entry.get('manufacturer') or not entry.get('model'):
             raise ValidationError(_("The catalog entry does not specify a manufacturer and model."))
-        manufacturer = get_or_create_manufacturer(entry['manufacturer'], user) if instance is None else None
 
-        # Skip an entry whose slug is held by a different type from the same manufacturer
-        if self.check_slug_conflict and instance is None:
-            conflict = self.model.objects.filter(manufacturer=manufacturer, slug=entry.get('slug')).first()
-            if conflict is not None:
-                raise ImportSkipped(_(
-                    "A {object_type} with slug {slug} already exists for {manufacturer} ({model})."
-                ).format(
-                    object_type=self.model._meta.verbose_name,
-                    slug=entry.get('slug'),
-                    manufacturer=manufacturer,
-                    model=conflict.model,
-                ))
+        instance = match.obj
+        if instance is None:
+            values = self.get_values(entry, dtl)
+            states = []
+            manufacturer = get_or_create_manufacturer(entry['manufacturer'], user)
+            record = {**values, 'manufacturer': manufacturer.name}
+            values = to_python_values(self.model, values)
+        else:
+            # An existing object keeps its manufacturer, model, and slug, as well as any field changed locally
+            states, values = self.get_field_states(entry, dtl, match, choices)
+            raw_values, tracking = self.get_catalog_values(entry, dtl, match)
+            choices, _blocked = resolve_unit_choices(instance, tracking, values, choices)
+            # A null value clears the field (the form ignores a null value)
+            record = {
+                state.name: '' if raw_values.get(state.name) is None else raw_values[state.name]
+                for state in states if state.write
+            }
+        record.update(self.get_extra_values(entry, match, user))
 
-        record = self.get_record(entry, dtl, manufacturer, instance, user)
-        return save_form(
+        obj = save_form(
             self.form_class,
             record,
             instance or self.model(),
@@ -275,31 +579,69 @@ class DCIMTypeImporter(Importer):
             label=self.model._meta.verbose_name,
         )
 
+        # Record the value saved in place of any catalog value which the form rejected
+        for name in record:
+            if name in values and not same_value(self.model._meta.get_field(name), getattr(obj, name), values[name]):
+                values[name] = getattr(obj, name)
+
+        result.conflicts = [state.name for state in states if state.status == FieldState.CHANGED]
+        result.record_fields = {
+            'catalog_values': to_json(values),
+            'pinned_fields': get_pinned_fields(match.tracking, choices),
+            'conflicts': result.conflicts,
+        }
+        return obj
+
+    def preview(self, entry, target=None, choices=None):
+        match = self.resolve(entry, target=target)
+        preview = ImportPreview(
+            match=match,
+            manufacturer_exists=find_manufacturer(entry.get('manufacturer')) is not None,
+        )
+        dtl = normalize_dtl(entry.get('dtl'))[0]
+        preview.templates = self.get_template_actions(match.obj, dtl, match.owned)
+        if match.obj is None:
+            preview.values = to_python_values(self.model, self.get_values(entry, dtl))
+        else:
+            preview.states = self.get_field_states(entry, dtl, match, choices)[0]
+            preview.components = summarize_actions(preview.templates)
+            preview.former_name = get_former_name(match.obj, entry)
+            preview.usage = getattr(match.obj, self.usage_field, 0) or 0
+        preview.hash = preview.get_hash({key: dtl.get(key) for key in self.component_forms})
+        return preview
+
+    def get_template_actions(self, parent, dtl, owned, user=None):
+        return []
+
 
 class EndOfLifeMixin:
     """
     Populate a type's end_of_life date from the catalog's last support date.
     """
-    def get_end_of_life(self, entry, instance):
-        """
-        Return the end of life date to set, or None to leave the field unchanged. A value which no longer matches
-        the date previously imported from the catalog is assumed to have been set locally and is preserved.
-        """
+    def get_values(self, entry, dtl):
+        values = super().get_values(entry, dtl)
         lifecycle = (entry.get('enrichment') or {}).get('lifecycle') or {}
-        end_of_life = parse_strict_date(lifecycle.get('last_support_date'))
-        if end_of_life is None:
-            return None
-        if instance is None or instance.end_of_life is None:
-            return end_of_life
+        # A partial date is not imported
+        if end_of_life := parse_strict_date(lifecycle.get('last_support_date')):
+            values['end_of_life'] = end_of_life
+        return values
 
+    def get_tracking_record(self, match, values):
+        """
+        An import record which predates tracking of catalog values is assumed to have last imported the end of life
+        date recorded by its enrichment.
+        """
+        record = super().get_tracking_record(match, values)
+        if record is None or 'end_of_life' not in values or 'end_of_life' in record.catalog_values:
+            return record
         from ndx.models import Enrichment
-        previous = Enrichment.objects.filter(
-            import_record__object_type=ContentType.objects.get_for_model(instance),
-            import_record__object_id=instance.pk,
-        ).values_list('last_support_date', flat=True).first()
-        if instance.end_of_life == parse_strict_date(previous):
-            return end_of_life
-        return None
+
+        previous = Enrichment.objects.filter(import_record=record).values_list('last_support_date', flat=True).first()
+        if (previous := parse_strict_date(previous)) is None:
+            return record
+        record = copy.copy(record)
+        record.catalog_values = {**record.catalog_values, 'end_of_life': previous.isoformat()}
+        return record
 
 
 @register_importer
@@ -310,20 +652,19 @@ class DeviceTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
     form_class = forms.DeviceTypeImportForm
     parent_field = 'device_type'
     component_forms = forms.DEVICE_TYPE_COMPONENT_IMPORT_FORMS
+    usage_field = 'device_count'
 
-    def get_record(self, entry, dtl, manufacturer, instance, user):
-        record = super().get_record(entry, dtl, manufacturer, instance, user)
+    def get_values(self, entry, dtl):
+        values = super().get_values(entry, dtl)
         # Device bays require a parent device type
-        if not record.get('subdevice_role') and dtl.get('device-bays'):
-            record['subdevice_role'] = 'parent'
-        if end_of_life := self.get_end_of_life(entry, instance):
-            record['end_of_life'] = end_of_life
-        return record
+        if not values.get('subdevice_role') and dtl.get('device-bays'):
+            values['subdevice_role'] = 'parent'
+        return values
 
-    def import_entry(self, entry, instance, user, result):
+    def import_entry(self, entry, match, user, result, choices=None):
         dtl, capacity = normalize_dtl(entry.get('dtl'))
-        device_type = self.save_object(entry, dtl, instance, user, result)
-        self.import_components(device_type, dtl, user, result)
+        device_type = self.save_object(entry, dtl, match, user, result, choices)
+        self.import_components(device_type, dtl, user, result, owned=match.owned)
         if capacity is not None:
             result.enrichment_fields['power_capacity_watts'] = capacity
         return device_type
@@ -343,7 +684,7 @@ class ModuleTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
     form_class = forms.ModuleTypeImportForm
     parent_field = 'module_type'
     component_forms = forms.MODULE_TYPE_COMPONENT_IMPORT_FORMS
-    check_slug_conflict = False
+    usage_field = 'module_count'
 
     def get_required_permissions(self, entry, instance):
         perms = super().get_required_permissions(entry, instance)
@@ -353,20 +694,38 @@ class ModuleTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
                 perms.add('dcim.add_moduletypeprofile')
         return perms
 
-    def get_record(self, entry, dtl, manufacturer, instance, user):
-        record = super().get_record(entry, dtl, manufacturer, instance, user)
-        if end_of_life := self.get_end_of_life(entry, instance):
-            record['end_of_life'] = end_of_life
-        # Map pluggable optic attributes to the core Transceiver profile
+    def get_values(self, entry, dtl):
+        values = super().get_values(entry, dtl)
+        # Map pluggable optic attributes to those of the core Transceiver profile
         if pluggable := get_pluggable(entry):
-            record['profile'] = get_transceiver_profile(user).name
-            record['attribute_data'] = get_transceiver_attributes(pluggable)
-        return record
+            values['attribute_data'] = get_transceiver_attributes(pluggable)
+        return values
 
-    def import_entry(self, entry, instance, user, result):
+    def get_field_states(self, entry, dtl, match, choices=None):
+        states, values = super().get_field_states(entry, dtl, match, choices)
+        if 'attribute_data' not in values:
+            return states, values
+        if match.obj.profile_id is None:
+            # The attributes are assigned along with the profile
+            for state in states:
+                if state.name == 'attribute_data' and not state.equal and state.status != FieldState.PINNED:
+                    state.status, state.write = FieldState.EMPTY, True
+        elif match.obj.profile.name != TRANSCEIVER_PROFILE_NAME:
+            # The catalog's attributes don't apply to another profile
+            del values['attribute_data']
+        return states, values
+
+    def get_extra_values(self, entry, match, user):
+        values = super().get_extra_values(entry, match, user)
+        # Assign the core Transceiver profile to a pluggable optic which has no profile
+        if get_pluggable(entry) and (match.obj is None or match.obj.profile_id is None):
+            values['profile'] = get_transceiver_profile(user).name
+        return values
+
+    def import_entry(self, entry, match, user, result, choices=None):
         dtl = normalize_dtl(entry.get('dtl'))[0]
-        module_type = self.save_object(entry, dtl, instance, user, result)
-        self.import_components(module_type, dtl, user, result)
+        module_type = self.save_object(entry, dtl, match, user, result, choices)
+        self.import_components(module_type, dtl, user, result, owned=match.owned)
         return module_type
 
 
@@ -376,9 +735,10 @@ class RackTypeImporter(DCIMTypeImporter):
     model = RackType
     label = _('Rack type')
     form_class = forms.RackTypeImportForm
+    usage_field = 'rack_count'
 
-    def import_entry(self, entry, instance, user, result):
-        return self.save_object(entry, entry.get('dtl') or {}, instance, user, result)
+    def import_entry(self, entry, match, user, result, choices=None):
+        return self.save_object(entry, entry.get('dtl') or {}, match, user, result, choices)
 
 
 #
@@ -480,3 +840,139 @@ def get_transceiver_attributes(pluggable):
         else:
             attrs['phy'] = pmd
     return attrs
+
+
+def resolve_template_name(name):
+    """
+    Return a component template name as it resolves for a device which is not a member of a virtual chassis.
+    """
+    return ModularComponentTemplateModel._resolve_vc_position(name, None) if isinstance(name, str) else name
+
+
+def get_field_values(instance):
+    return {
+        field.attname: getattr(instance, field.attname)
+        for field in instance._meta.concrete_fields if field.name != 'last_updated'
+    }
+
+
+def order_for_removal(templates):
+    """
+    Return the items of a mapping of names to component templates, ordered such that children precede their parents.
+    """
+    by_pk = {template.pk: template for template in templates.values()}
+
+    def get_depth(template):
+        depth = 0
+        while (template := by_pk.get(getattr(template, 'parent_id', None))) is not None:
+            depth += 1
+        return depth
+
+    return sorted(templates.items(), key=lambda item: get_depth(item[1]), reverse=True)
+
+
+def get_template_dependents(template, ignore=()):
+    """
+    Return descriptions of the other templates (such as child interfaces or inventory items) which prevent the given
+    template from being deleted, or which would be deleted along with it. Children whose primary keys are listed in
+    `ignore` are disregarded, as are port mappings (which are recreated from the catalog).
+    """
+    dependents = []
+    for relation in template._meta.related_objects:
+        model = relation.related_model
+        if (
+            relation.on_delete not in (models.CASCADE, models.PROTECT, models.RESTRICT) or
+            model is PortTemplateMapping
+        ):
+            continue
+        dependents.extend(
+            f'{model._meta.verbose_name} {obj}'
+            for obj in model._base_manager.filter(**{relation.field.name: template})
+            if model is not type(template) or obj.pk not in ignore
+        )
+    return dependents
+
+
+def count_port_mappings(template):
+    """
+    Return the number of port mappings which would be deleted along with the given template.
+    """
+    return template.mappings.count() if isinstance(template, (FrontPortTemplate, RearPortTemplate)) else 0
+
+
+def would_change(importer, form_class, item, instance, parent, user=None):
+    """
+    Return True if importing the catalog's data for a component template would change the existing template.
+    """
+    if item.get('manufacturer') and form_class._meta.model is InventoryItemTemplate:
+        if (manufacturer := find_manufacturer(item['manufacturer'])) is None:
+            return True
+        item = {**item, 'manufacturer': manufacturer.name}
+    # Avoid validating the import form for a template which already holds the catalog's values
+    if matches_template(form_class, item, instance):
+        return False
+    return form_changes(
+        form_class,
+        {**item, importer.parent_field: parent},
+        instance,
+        user=user,
+        trusted=INTERNAL_REFERENCE_FIELDS,
+    )
+
+
+def get_name_references(form_class):
+    """
+    Return the import form's fields which reference a single object by a field other than its primary key, mapped to
+    that field.
+    """
+    return {
+        name: field.to_field_name for name, field in form_class.base_fields.items()
+        if isinstance(field, ModelChoiceField) and not isinstance(field, ModelMultipleChoiceField) and
+        field.to_field_name
+    }
+
+
+def matches_template(form_class, item, instance):
+    """
+    Return True if each of the catalog's values for a component template equals the template's current value. Returns
+    False if any value differs or cannot be compared directly.
+    """
+    references = get_name_references(form_class)
+    for name, value in item.items():
+        # The import form ignores fields it does not define, and leaves fields with a null value unchanged
+        if value is None or name not in form_class.base_fields:
+            continue
+        try:
+            model_field = instance._meta.get_field(name)
+        except FieldDoesNotExist:
+            return False
+        if name in references:
+            if not model_field.many_to_one:
+                return False
+            related = getattr(instance, name)
+            current = getattr(related, references[name]) if related is not None else None
+            if current != value:
+                return False
+        elif model_field.is_relation or not model_field.concrete:
+            return False
+        elif not same_value(model_field, getattr(instance, model_field.attname), value):
+            return False
+    return True
+
+
+def to_python_values(model, values):
+    """
+    Convert catalog values to the Python types of the model's fields. A decimal value is rounded to the field's
+    precision, as it would be saved. A value which cannot be converted is retained.
+    """
+    converted = {}
+    for name, value in values.items():
+        try:
+            field = model._meta.get_field(name)
+            converted[name] = field.to_python(value)
+        except (FieldDoesNotExist, ValidationError, TypeError, ValueError):
+            converted[name] = value
+            continue
+        if isinstance(field, models.DecimalField) and isinstance(converted[name], Decimal):
+            converted[name] = converted[name].quantize(Decimal(1).scaleb(-field.decimal_places))
+    return converted

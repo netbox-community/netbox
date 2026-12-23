@@ -3,6 +3,14 @@
 {% load i18n %}
 
 {% block panel_content %}
+  {% if not record %}
+    <div class="card-body">
+      <span class="text-secondary">{% trans "Not imported from the NDX catalog." %}</span>
+      <a href="{% url 'ndx:catalog' %}?q={{ catalog_search|urlencode }}">
+        <i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Find in catalog" %}
+      </a>
+    </div>
+  {% else %}
   <table class="table table-hover attr-table">
     <tr>
       <th scope="row">{% trans "NDX ID" %}</th>
@@ -16,6 +24,22 @@
     <tr>
       <th scope="row">{% trans "Source" %}</th>
       <td>{% badge record.get_source_display bg_color=record.get_source_color %}</td>
+    </tr>
+    <tr>
+      <th scope="row">{% trans "Match method" %}</th>
+      <td>{% badge record.get_match_method_display bg_color=record.get_match_method_color %}</td>
+    </tr>
+    <tr>
+      <th scope="row">{% trans "Conflicts" %}</th>
+      <td>
+        {% if record.conflicts %}
+          <a href="{% url object|viewname:'ndx' pk=object.pk %}">
+            {% badge record.conflicts|length bg_color='orange' %}
+          </a>
+        {% else %}
+          {{ ''|placeholder }}
+        {% endif %}
+      </td>
     </tr>
     <tr>
       <th scope="row">{% trans "Last imported" %}</th>
@@ -72,6 +96,7 @@
       </tr>
     {% endif %}
   </table>
+  {% endif %}
   {% if free_tier %}
     <div class="card-body text-secondary">
       {% trans "Enrichment data (such as lifecycle, power, thermal, and environmental specifications) is not included with the free NDX tier." %}

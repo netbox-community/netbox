@@ -1,0 +1,6 @@
+{% load i18n %}
+<div class="text-secondary small">
+  {% blocktrans trimmed with fields=row.blocked_by %}
+    Can't be applied: the catalog doesn't supply a value for {{ fields }}, which uses the same unit.
+  {% endblocktrans %}
+</div>

@@ -27,5 +27,24 @@ IMPORT_BACKGROUND_THRESHOLD = 5
 # Additional time (in seconds) allowed for each entry imported by a background job
 IMPORT_JOB_TIMEOUT_PER_ENTRY = 120
 
+# The NDX web portal
+WEB_URL = 'https://netboxlabs.com/ndx'
+
+# The core module type profile assigned to pluggable transceivers
+TRANSCEIVER_PROFILE_NAME = 'Transceiver'
+
+# The maximum number of retired entries to follow when resolving the replacement of a catalog entry
+REPLACEMENT_MAX_DEPTH = 10
+
 # Where users of the free tier can upgrade to obtain enrichment data
 UPGRADE_URL = 'https://netboxlabs.com/contact-us/'
+
+# The total time (in seconds) for which background work may wait for NDX API rate limits to reset, per catalog entry
+# imported (or per catalog sync)
+RATE_LIMIT_BUDGET = 120
+
+# The delay (in seconds) before retrying a rate-limited request which specifies no Retry-After delay
+RATE_LIMIT_DEFAULT_WAIT = 5
+
+# The maximum Retry-After delay (in seconds) which a rate-limited request waits out before retrying
+RATE_LIMIT_MAX_WAIT = 60

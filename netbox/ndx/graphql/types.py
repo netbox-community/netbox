@@ -8,11 +8,13 @@ from netbox.graphql.types import ObjectType, register_type
 from .filters import *
 
 if TYPE_CHECKING:
+    from dcim.graphql.types import ManufacturerType
     from netbox.graphql.types import ContentTypeType
 
 __all__ = (
     'EnrichmentType',
     'ImportRecordType',
+    'ManufacturerMappingType',
     'ProvenanceType',
 )
 
@@ -45,3 +47,13 @@ class EnrichmentType(ObjectType):
 )
 class ProvenanceType(ObjectType):
     enrichment: Annotated["EnrichmentType", strawberry.lazy('ndx.graphql.types')]
+
+
+@register_type(
+    models.ManufacturerMapping,
+    fields='__all__',
+    filters=ManufacturerMappingFilter,
+    pagination=True
+)
+class ManufacturerMappingType(ObjectType):
+    manufacturer: Annotated["ManufacturerType", strawberry.lazy('dcim.graphql.types')]

@@ -1,0 +1,49 @@
+{% extends base_template %}
+{% load helpers %}
+{% load i18n %}
+
+{% block extra_controls %}
+  {{ block.super }}
+  {% if review_url %}
+    <a href="{{ review_url }}" class="btn btn-primary">
+      <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i> {% trans "Review" %}
+    </a>
+  {% endif %}
+{% endblock extra_controls %}
+
+{% block content %}
+  {% if catalog_name %}
+    <div class="alert alert-info d-flex justify-content-between align-items-center" role="alert">
+      <div>
+        {% blocktrans trimmed with name=catalog_name object_type=object|meta:"verbose_name" %}
+          This {{ object_type }} is named <strong>{{ name }}</strong> in the catalog.
+        {% endblocktrans %}
+        {% if not record.is_owned %}
+          {% trans "Its local name is retained, as it was not created by importing the catalog entry." %}
+        {% endif %}
+      </div>
+      {% if can_keep_name %}
+        <form action="{% url 'ndx:importrecord_rename' pk=record.pk %}" method="post" class="ms-3 text-nowrap">
+          {% csrf_token %}
+          <input type="hidden" name="return_url" value="{{ request.get_full_path }}" />
+          {% if can_rename %}
+            <button type="submit" name="action" value="rename" class="btn btn-sm btn-primary">
+              <i class="mdi mdi-rename" aria-hidden="true"></i> {% trans "Rename" %}
+            </button>
+          {% endif %}
+          <button type="submit" name="action" value="keep" class="btn btn-sm btn-outline-secondary">
+            {% trans "Keep Local Name" %}
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+  <div class="row">
+    <div class="col col-12 col-xl-5">
+      {% render attributes_panel %}
+    </div>
+    <div class="col col-12 col-xl-7">
+      {% render fields_panel %}
+    </div>
+  </div>
+{% endblock content %}
