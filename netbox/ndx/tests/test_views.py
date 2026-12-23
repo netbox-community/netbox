@@ -767,6 +767,25 @@ class CatalogEntryReviewViewTestCase(NDXViewTestCase):
         self.assertEqual(record.conflicts, [])
         self.assertTrue(any('Matched to' in text for text in get_message_texts(response)))
 
+    def test_import_without_choices(self):
+        # A conflicting field for which no value is selected keeps its local value, but isn't pinned
+        self.user.is_superuser = True
+        self.user.save()
+        device_type = create_local_device_type(model='Catalyst 9300', slug='local', u_height=2)
+        response = self.client.get(self.url)
+        self.assertEqual([row['choice'] for row in response.context['decisions']], [''])
+
+        self.client.post(self.url, {'action': 'import', 'hash': response.context['preview'].hash})
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.u_height, 2)
+        record = ImportRecord.objects.get(ndx_id='cisco/catalyst-9300')
+        self.assertEqual((record.pinned_fields, record.conflicts), ([], ['u_height']))
+
+        # The local value of a pinned field is selected by default
+        ImportRecord.objects.update(pinned_fields=['u_height'])
+        response = self.client.get(self.url)
+        self.assertEqual([row['choice'] for row in response.context['decisions']], ['local'])
+
     def test_import_to_target(self):
         self.user.is_superuser = True
         self.user.save()

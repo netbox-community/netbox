@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import models
 
 from .choices import FieldChoices
 from .constants import TRANSCEIVER_PROFILE_NAME
@@ -93,9 +94,13 @@ def _comparable(model_field, value):
     if value_is_empty(value):
         return None
     try:
-        return model_field.to_python(value)
+        value = model_field.to_python(value)
     except (ValidationError, TypeError, ValueError):
         return value
+    # Import forms strip surrounding whitespace from text
+    if isinstance(model_field, (models.CharField, models.TextField)):
+        return value.strip() or None
+    return value
 
 
 def same_value(model_field, a, b):

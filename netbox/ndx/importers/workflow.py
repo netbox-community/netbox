@@ -7,7 +7,7 @@ from django.utils.translation import ngettext
 from rq.timeouts import JobTimeoutException
 
 from ndx.choices import ImportRecordMatchChoices
-from ndx.client import RATE_LIMITED, error_of, get_client, renew_rate_limit_budget
+from ndx.client import NOT_FOUND, RATE_LIMITED, error_of, get_client, renew_rate_limit_budget
 from ndx.constants import REPLACEMENT_MAX_DEPTH
 from ndx.models import ImportRecord
 from ndx.signals import importing
@@ -292,7 +292,8 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
     """
     Import the entry which has replaced a retired catalog entry, moving the retired entry's import record (if any) to
     the replacement. A retired entry without a single replacement is skipped, as is one imported with a target or field
-    choices (which apply to the retired entry rather than its replacement).
+    choices (which apply to the retired entry rather than its replacement). Failure to retrieve the replacement is an
+    error, unless the catalog doesn't have it.
     """
     ndx_id = result.ndx_id
     result.entry_type = entry.get('type') or 'device-type'
@@ -329,7 +330,13 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
         ).format(ndx_id=ndx_id, successor=successor_id)
         acknowledge_retired_entry(ndx_id, checksums, user)
         return result
-    if error_of(successor) or not successor:
+    if (error := error_of(successor)) and error.kind != NOT_FOUND:
+        result.skipped = False
+        result.errors.append(_(
+            "{ndx_id} has been replaced in the catalog by {successor}, which could not be retrieved: {error}"
+        ).format(ndx_id=ndx_id, successor=successor_id, error=error.message))
+        return result
+    if not successor:
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which could not be retrieved."
         ).format(ndx_id=ndx_id, successor=successor_id)

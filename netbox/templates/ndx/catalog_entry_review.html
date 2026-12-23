@@ -139,11 +139,12 @@
           {% if decisions %}
             <div class="card">
               <h2 class="card-header">{% trans "Conflicting Fields" %}</h2>
-              {% if unit_decisions %}
-                <div class="card-body text-secondary">
+              <div class="card-body text-secondary">
+                {% trans "Selecting the local value pins it, so that the catalog never replaces it. If neither value is selected, the local value is kept for now and the field remains in conflict." %}
+                {% if unit_decisions %}
                   {% trans "A measurement and its unit are updated together: Using the catalog's value for either applies both." %}
-                </div>
-              {% endif %}
+                {% endif %}
+              </div>
               <div class="table-responsive">
                 <table class="table table-hover">
                   <thead>

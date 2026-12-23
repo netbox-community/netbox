@@ -13,6 +13,7 @@ from dcim.models import (
     DeviceType,
     FrontPortTemplate,
     InterfaceTemplate,
+    InventoryItemTemplate,
     Manufacturer,
     ModuleType,
     ModuleTypeProfile,
@@ -37,6 +38,7 @@ from .utils import (
     create_import_record,
     mock_enrichment,
     mock_entry,
+    mock_error_response,
     mock_manifest_response,
     mock_pdu_entry,
 )
@@ -355,6 +357,26 @@ class FieldOwnershipTestCase(ImportTestCase):
         device_type.comments = 'From NDX'
         device_type.save()
         self.assertEqual(ImportRecord.objects.get().conflicts, [])
+
+    def test_surrounding_whitespace_ignored(self):
+        # Import forms strip text, so whitespace surrounding a catalog value isn't a conflict
+        DeviceType.objects.create(
+            manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300', comments='From NDX'
+        )
+        entry = device_type_entry()
+        entry['dtl']['comments'] = 'From NDX\n'
+        self.assertNotIn('comments', self.run_import(entry).conflicts)
+
+        # Applying the catalog's value resolves a conflict
+        device_type = DeviceType.objects.get()
+        device_type.comments = 'Local'
+        device_type.save()
+        self.assertIn('comments', ImportRecord.objects.get().conflicts)
+        self.run_import(entry, choices={'comments': FieldChoices.CHOICE_CATALOG})
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'From NDX')
+        device_type.save()
+        self.assertNotIn('comments', ImportRecord.objects.get().conflicts)
 
     def test_choices(self):
         self.run_import(device_type_entry())
@@ -883,6 +905,19 @@ class ComponentTemplateTestCase(ImportTestCase):
         self.assertIn('X1.200', result.notes[0])
         self.assertTrue(device_type.interfacetemplates.filter(name='X1').exists())
 
+    def test_duplicate_template_with_inventory_item_kept(self):
+        # A leftover template to which an inventory item template is assigned is kept
+        entry = self.get_entry('X{vc_position:1}')
+        self.run_import(entry)
+        device_type = DeviceType.objects.get()
+        interface = InterfaceTemplate.objects.create(device_type=device_type, name='X1', type='1000base-t')
+        item = InventoryItemTemplate.objects.create(device_type=device_type, name='Optic', component=interface)
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.templates_removed, [])
+        self.assertIn('Optic', result.notes[0])
+        self.assertEqual(InventoryItemTemplate.objects.get(pk=item.pk).component, interface)
+
     def test_numeric_names(self):
         entry = self.get_entry(1, 2)
         entry['dtl'].update({
@@ -1032,6 +1067,19 @@ class RetiredEntryTestCase(ImportTestCase):
                 self.assertTrue(result.skipped)
                 self.assertIn('has itself been retired', result.message)
                 self.assertEqual(ImportRecord.objects.get().status, 'current')
+
+    def test_replacement_not_retrieved(self):
+        self.run_import(device_type_entry())
+        retired = device_type_entry(superseded_by='v2', dtl={})
+        # Only a replacement which doesn't exist is skipped; any other error is a failure
+        for status_code, status in ((404, 'skipped'), (429, 'failed'), (503, 'failed')):
+            with self.subTest(status_code=status_code):
+                client = get_client(retired)
+                client.get_entry.side_effect = [retired, mock_error_response(status_code)]
+                result = self.run_import(retired, client=client)
+                self.assertEqual(result.status, status)
+                self.assertIn('could not be retrieved', result.message or result.errors[0])
+                self.assertEqual(ImportRecord.objects.get().ndx_id, 'cisco/catalyst-9300')
 
     def test_replacement_reported_without_record(self):
         retired = device_type_entry(superseded_by='v2', dtl={})

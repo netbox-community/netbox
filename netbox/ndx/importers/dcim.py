@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.files.base import ContentFile
 from django.db import models, router, transaction
@@ -75,6 +76,7 @@ FIBER_MEDIA = {
     'MMF-OM4': 'MMF',
     'MMF-OM5': 'MMF',
     'copper': 'DAC',
+    'active-copper': 'DAC',
     'integrated': 'integrated',
     'n/a': None,
 }
@@ -873,8 +875,8 @@ def order_for_removal(templates):
 def get_template_dependents(template, ignore=()):
     """
     Return descriptions of the other templates (such as child interfaces or inventory items) which prevent the given
-    template from being deleted, or which would be deleted along with it. Children whose primary keys are listed in
-    `ignore` are disregarded, as are port mappings (which are recreated from the catalog).
+    template from being deleted, which would be deleted along with it, or which are assigned to it. Children whose
+    primary keys are listed in `ignore` are disregarded, as are port mappings (which are recreated from the catalog).
     """
     dependents = []
     for relation in template._meta.related_objects:
@@ -889,6 +891,14 @@ def get_template_dependents(template, ignore=()):
             for obj in model._base_manager.filter(**{relation.field.name: template})
             if model is not type(template) or obj.pk not in ignore
         )
+    # Inventory items reference their assigned component by a generic foreign key, which isn't a related object
+    dependents.extend(
+        f'{InventoryItemTemplate._meta.verbose_name} {obj}'
+        for obj in InventoryItemTemplate._base_manager.filter(
+            component_type=ContentType.objects.get_for_model(template), component_id=template.pk
+        )
+        if type(template) is not InventoryItemTemplate or obj.pk not in ignore
+    )
     return dependents
 
 

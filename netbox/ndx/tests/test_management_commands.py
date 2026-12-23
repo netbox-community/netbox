@@ -404,6 +404,17 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         self.call('--apply', '--user', 'admin')
         self.assertEqual(self.get_names(device_type), sorted(names[:2]))
 
+    def test_template_with_inventory_item_kept(self):
+        device_type = self.create_device_type()
+        interface = device_type.interfacetemplates.get(name='Gi0/0/1')
+        InventoryItemTemplate.objects.create(device_type=device_type, name='Optic', component=interface)
+
+        output = self.call('--apply', '--user', 'admin')
+
+        self.assertIn('kept interfaces Gi0/0/1 (other templates depend on it: ', output)
+        self.assertIn('Optic', output)
+        self.assertEqual(self.get_names(device_type), sorted(self.CONFLICTING))
+
     def test_template_with_dependents_kept(self):
         device_type = self.create_device_type(names=())
         parent = InventoryItemTemplate.objects.create(device_type=device_type, name='Card0')

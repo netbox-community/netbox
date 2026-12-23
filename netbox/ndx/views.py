@@ -42,7 +42,7 @@ from .catalog import (
 from .choices import FieldChoices, ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
 from .constants import CATALOG_MAX_PAGE_SIZE, WEB_URL
-from .field_tracking import KEEP_NAME_PIN, UNIT_GROUPS, get_catalog_name, get_field_states
+from .field_tracking import KEEP_NAME_PIN, UNIT_GROUPS, FieldState, get_catalog_name, get_field_states
 from .importers import ImportAborted, get_importer, import_entries
 from .importers.matching import redact_match
 from .importers.metadata import apply_catalog_values, update_pinned_fields
@@ -224,7 +224,9 @@ class CatalogEntryReviewView(NDXView):
         decisions = []
         for row in rows:
             if row['state'].differs:
-                row['choice'] = data.get(f'field_{row["state"].name}') or FieldChoices.CHOICE_LOCAL
+                # Only a field which is already pinned has a default, as choosing the local value pins the field
+                default = FieldChoices.CHOICE_LOCAL if row['state'].status == FieldState.PINNED else ''
+                row['choice'] = data.get(f'field_{row["state"].name}') or default
                 decisions.append(row)
 
         unit_fields = {name for unit, measurements in UNIT_GROUPS for name in (unit, *measurements)}
