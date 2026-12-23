@@ -527,6 +527,60 @@ class FieldOwnershipTestCase(ImportTestCase):
                 self.assertEqual((device_type.weight, device_type.weight_unit), (6.5, 'kg'))
                 self.assertEqual(ImportRecord.objects.get().conflicts, [])
 
+    def test_unit_kept_with_unsupplied_measurement(self):
+        # A unit isn't changed if a local measurement which the catalog doesn't supply is expressed in it
+        def get_entry(outer_width, outer_unit):
+            return mock_entry(slug='rack', model='Rack', entry_type='rack-type', dtl={
+                'form_factor': '4-post-cabinet', 'width': 19, 'u_height': 42,
+                'outer_width': outer_width, 'outer_unit': outer_unit,
+            })
+
+        self.run_import(get_entry(600, 'mm'))
+        rack_type = RackType.objects.get()
+        rack_type.outer_height = 2000
+        rack_type.save()
+        entry = get_entry(24, 'in')
+        for kwargs in ({}, {'choices': {'outer_width': FieldChoices.CHOICE_CATALOG}}):
+            with self.subTest(**kwargs):
+                result = self.run_import(entry, **kwargs)
+                self.assertCountEqual(result.conflicts, ['outer_width', 'outer_unit'])
+                rack_type.refresh_from_db()
+                self.assertEqual(
+                    (rack_type.outer_width, rack_type.outer_height, rack_type.outer_unit), (600, 2000, 'mm')
+                )
+
+        record = ImportRecord.objects.get()
+        states = {state.name: state for state in get_field_states(rack_type, record)}
+        self.assertEqual(states['outer_width'].blocked_by, ('outer_height',))
+        with self.assertRaisesMessage(AbortRequest, 'outer height'):
+            apply_catalog_values(record, ['outer_width'], self.user)
+        self.assertEqual(apply_catalog_values(record, None, self.user), [])
+
+        # The catalog's values can be applied once the local measurement has been removed
+        rack_type.outer_height = None
+        rack_type.save()
+        self.assertCountEqual(
+            apply_catalog_values(ImportRecord.objects.get(), None, self.user), ['outer_width', 'outer_unit']
+        )
+        rack_type.refresh_from_db()
+        self.assertEqual((rack_type.outer_width, rack_type.outer_unit), (24, 'in'))
+
+    def test_empty_value_ignored(self):
+        # An empty value isn't compared with a local value unless the catalog previously supplied one
+        entry = device_type_entry()
+        entry['part_number'] = None
+        entry['dtl'].update({'comments': '', 'weight': None, 'weight_unit': None})
+        self.run_import(entry)
+        self.assertNotIn('part_number', ImportRecord.objects.get().catalog_values)
+        device_type = DeviceType.objects.get()
+        device_type.part_number, device_type.comments = 'Local', 'Local'
+        device_type.save()
+        self.assertEqual(ImportRecord.objects.get().conflicts, [])
+        result = self.run_import(entry)
+        self.assertEqual(result.conflicts, [])
+        device_type.refresh_from_db()
+        self.assertEqual((device_type.part_number, device_type.comments), ('Local', 'Local'))
+
     def test_import_measurement_with_unit(self):
         # Choosing the catalog's value for a measurement applies its unit as well, which is not pinned
         self.run_import(device_type_entry())
@@ -829,6 +883,23 @@ class ComponentTemplateTestCase(ImportTestCase):
         self.assertIn('X1.200', result.notes[0])
         self.assertTrue(device_type.interfacetemplates.filter(name='X1').exists())
 
+    def test_numeric_names(self):
+        entry = self.get_entry(1, 2)
+        entry['dtl'].update({
+            'front-ports': [{'name': 1, 'type': '8p8c'}],
+            'rear-ports': [{'name': 1, 'type': '8p8c'}],
+            'port-mappings': [{'front_port': 1, 'rear_port': 1}],
+        })
+        entry['dtl']['interfaces'][0]['bridge'] = 2
+        for __ in range(2):
+            result = self.run_import(entry)
+            self.assertTrue(result.success, result.errors)
+            self.assertEqual(result.component_errors, [])
+        self.assertEqual(result.templates_updated, [])
+        device_type = DeviceType.objects.get()
+        self.assertEqual(device_type.interfacetemplates.get(name='1').bridge.name, '2')
+        self.assertEqual(device_type.port_mappings.count(), 1)
+
     def test_unrelated_template_kept(self):
         self.run_import(self.get_entry('Gi1'))
         device_type = DeviceType.objects.get()
@@ -935,6 +1006,38 @@ class RetiredEntryTestCase(ImportTestCase):
         record = ImportRecord.objects.get(ndx_id='cisco/catalyst-9300')
         self.assertEqual((record.status, record.checksum), ('current', 'abc123'))
         self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/catalyst-9300-v2').status, 'check-required')
+
+    def test_superseded_by_retired_entry(self):
+        # A chain of replacements is followed to the entry which hasn't been retired
+        self.run_import(device_type_entry())
+        entries = [
+            device_type_entry(superseded_by='v2', dtl={}), device_type_entry(slug='v2', superseded_by='v3', dtl={}),
+        ]
+        result = self.run_import(entries[0], client=get_client(*entries, device_type_entry(slug='v3')))
+        self.assertTrue(result.success, result.errors)
+        self.assertIn('replaced by cisco/v3', result.message)
+        self.assertEqual(ImportRecord.objects.get().ndx_id, 'cisco/v3')
+
+    def test_superseded_by_dead_end(self):
+        self.run_import(device_type_entry())
+        for successor in (
+            # Replaced by each other, and retired without a replacement
+            device_type_entry(slug='v2', superseded_by='catalyst-9300', dtl={}),
+            device_type_entry(slug='v2', retired=True, dtl={}),
+        ):
+            with self.subTest(successor=successor):
+                ImportRecord.objects.update(status='check-required', checksum='old')
+                retired = device_type_entry(superseded_by='v2', dtl={})
+                result = self.run_import(retired, client=get_client(retired, successor))
+                self.assertTrue(result.skipped)
+                self.assertIn('has itself been retired', result.message)
+                self.assertEqual(ImportRecord.objects.get().status, 'current')
+
+    def test_replacement_reported_without_record(self):
+        retired = device_type_entry(superseded_by='v2', dtl={})
+        result = self.run_import(retired, client=get_client(retired, device_type_entry(slug='v2')))
+        self.assertTrue(result.created)
+        self.assertIn('Catalog entry cisco/catalyst-9300 has been replaced by cisco/v2', result.message)
 
     def test_retired_record_acknowledged(self):
         self.run_import(device_type_entry())

@@ -233,6 +233,13 @@ class ApplyCatalogValuesTestCase(APITestCase):
     def post(self, data=None):
         return self.client.post(self.url, data or {}, format='json', **self.header)
 
+    def test_invalid_id(self):
+        url = self.url.replace(f'/{self.record.pk}/', '/invalid/')
+        with disable_warnings('django.request'):
+            self.assertHttpStatus(
+                self.client.post(url, {}, format='json', **self.header), status.HTTP_404_NOT_FOUND
+            )
+
     def test_apply_fields(self):
         response = self.post({'fields': ['u_height']})
         self.assertHttpStatus(response, status.HTTP_200_OK)
@@ -745,6 +752,14 @@ class CatalogTestCase(APITestCase):
     def get_match(self, ndx_id='cisco/catalyst-9300', **params):
         url = reverse('ndx-api:catalog-match', kwargs={'ndx_id': ndx_id})
         return self.client.get(url, params, **self.header)
+
+    def test_match_retired(self):
+        self.mock_client.get_entry.return_value = mock_entry(superseded_by='v2', dtl={})
+        response = self.get_match()
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['outcome'], 'retired')
+        self.assertEqual(response.data['superseded_by'], ['cisco/v2'])
+        self.assertEqual(response.data['fields'], [])
 
     def test_match_create(self):
         self.add_permissions('dcim.view_devicetype')

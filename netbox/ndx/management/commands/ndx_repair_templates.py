@@ -12,6 +12,7 @@ from ndx.importers.dcim import (
     ComponentTemplatesMixin,
     count_port_mappings,
     get_template_dependents,
+    normalize_dtl,
     order_for_removal,
     resolve_template_name,
 )
@@ -68,7 +69,7 @@ class Command(BaseCommand):
             if error := error_of(entry):
                 self.stdout.write(self.style.WARNING(f"{record.ndx_id}: skipped ({error.title})"))
                 continue
-            dtl = entry.get('dtl') or {}
+            dtl = normalize_dtl(entry.get('dtl'))[0]
             stale = defaultdict(dict)
             for key, model, templates in groups:
                 names = {item.get('name') for item in dtl.get(key) or [] if isinstance(item, dict)}

@@ -20,14 +20,15 @@ __all__ = (
     'IDENTITY_FIELDS',
     'KEEP_NAME_PIN',
     'FieldState',
-    'expand_unit_choices',
     'get_catalog_name',
     'get_field_states',
     'get_managed_values',
     'get_pinned_fields',
     'has_model_name',
+    'resolve_unit_choices',
     'same_value',
     'to_json',
+    'value_is_empty',
 )
 
 # Fields which are set only when an object is created
@@ -62,6 +63,8 @@ class FieldState:
     write: bool = False
     # Whether the local value equals the catalog value
     equal: bool = False
+    # Local measurements which prevent the catalog value from being applied (see resolve_unit_choices())
+    blocked_by: tuple = ()
 
     @property
     def differs(self):
@@ -82,8 +85,12 @@ def get_managed_values(values):
     return {name: value for name, value in (values or {}).items() if name not in IDENTITY_FIELDS}
 
 
+def value_is_empty(value):
+    return value is None or value == ''
+
+
 def _comparable(model_field, value):
-    if value is None or value == '':
+    if value_is_empty(value):
         return None
     try:
         return model_field.to_python(value)
@@ -105,20 +112,44 @@ def attributes_apply(obj, importing):
     return importing if obj.profile is None else obj.profile.name == TRANSCEIVER_PROFILE_NAME
 
 
-def expand_unit_choices(obj, values, choices):
+def resolve_unit_choices(obj, record, values, choices):
     """
-    Extend the choice of a catalog value for a unit, or for a measurement expressed in it, to the unit and all of its
-    measurements if the object's unit differs from the catalog's. Otherwise, a value would be stored in the wrong unit.
+    Reconcile the given choices for units and the measurements expressed in them where the object's unit differs from
+    the catalog's, so that no value is stored in the wrong unit. Returns a tuple of:
+
+      * The choices, with that of a catalog value extended to the unit and all measurements supplied by the catalog
+      * A mapping of the names of any fields to which the catalog's values can't be applied to the names of the local
+        measurements which prevent it, as they use the same unit but aren't supplied by the catalog
     """
-    choices = dict(choices or {})
+    choices, blocked = dict(choices or {}), {}
+    tracked = get_managed_values(record.catalog_values) if record is not None else {}
+    pinned = set(record.pinned_fields) if record is not None else set()
+
+    def value_is_retained(name):
+        # Return True if the object has a local value which is neither replaced nor cleared by the catalog
+        if value_is_empty(getattr(obj, name, None)) or not value_is_empty(values.get(name)):
+            return False
+        if name not in values or choices.get(name) == FieldChoices.CHOICE_LOCAL:
+            return True
+        return choices.get(name) != FieldChoices.CHOICE_CATALOG and (
+            name in pinned or not same_value(obj._meta.get_field(name), getattr(obj, name), tracked.get(name))
+        )
+
     for unit_name, measurement_names in UNIT_GROUPS:
-        names = [name for name in (unit_name, *measurement_names) if name in values]
-        if unit_name not in names or not any(choices.get(name) == FieldChoices.CHOICE_CATALOG for name in names):
+        if unit_name not in values or same_value(
+            obj._meta.get_field(unit_name), getattr(obj, unit_name), values[unit_name]
+        ):
             continue
-        model_field = obj._meta.get_field(unit_name)
-        if not same_value(model_field, getattr(obj, unit_name), values[unit_name]):
+        names = [unit_name, *(name for name in measurement_names if not value_is_empty(values.get(name)))]
+        if retained := [name for name in measurement_names if value_is_retained(name)]:
+            blocked.update(dict.fromkeys(names, retained))
+            choices = {
+                name: choice for name, choice in choices.items()
+                if name not in names or choice != FieldChoices.CHOICE_CATALOG
+            }
+        elif any(choices.get(name) == FieldChoices.CHOICE_CATALOG for name in names):
             choices.update(dict.fromkeys(names, FieldChoices.CHOICE_CATALOG))
-    return choices
+    return choices, blocked
 
 
 def get_field_states(obj, record, values=None, choices=None):
@@ -131,7 +162,7 @@ def get_field_states(obj, record, values=None, choices=None):
     pinned = set(record.pinned_fields) if record is not None else set()
     if values is None:
         values = tracked
-    choices = expand_unit_choices(obj, values, choices)
+    choices, blocked = resolve_unit_choices(obj, record, values, choices)
 
     states = {}
     for name, catalog in get_managed_values(values).items():
@@ -157,17 +188,20 @@ def get_field_states(obj, record, values=None, choices=None):
                 state.write = True
             else:
                 state.status = FieldState.CHANGED
-        elif current is None or current == '':
+        elif value_is_empty(current):
             state.status, state.write = FieldState.EMPTY, True
         else:
             state.status = FieldState.CHANGED
         states[name] = state
 
-    _hold_unit_groups(states, choices)
+    _hold_unit_groups(states, choices, blocked)
+    for name, retained in blocked.items():
+        if name in states and not states[name].equal:
+            states[name].blocked_by = tuple(retained)
     return list(states.values())
 
 
-def _is_kept(state):
+def _value_is_kept(state):
     return state.status in (FieldState.CHANGED, FieldState.PINNED) and not state.equal
 
 
@@ -177,22 +211,25 @@ def _hold(state):
         state.status = FieldState.CHANGED
 
 
-def _hold_unit_groups(states, choices):
+def _hold_unit_groups(states, choices, blocked):
     """
     Avoid changing a unit while a measurement expressed in it is kept, or writing a measurement in the catalog's
-    unit while the local unit is kept. Explicit choices (see expand_unit_choices()) are not overridden.
+    unit while the local unit is kept. Explicit choices (as reconciled by resolve_unit_choices()) are not
+    overridden.
     """
     for unit_name, measurement_names in UNIT_GROUPS:
         unit = states.get(unit_name)
         measurements = [states[name] for name in measurement_names if name in states]
+        if unit is not None and unit_name in blocked:
+            _hold(unit)
         if unit is None or not measurements:
             continue
-        if unit.write and unit_name not in choices and any(_is_kept(m) for m in measurements):
+        if unit.write and unit_name not in choices and any(_value_is_kept(m) for m in measurements):
             _hold(unit)
         if unit.write or unit.equal:
             continue
         for measurement in measurements:
-            if measurement.write and measurement.name not in choices and measurement.catalog not in (None, ''):
+            if measurement.write and measurement.name not in choices and not value_is_empty(measurement.catalog):
                 _hold(measurement)
 
 

@@ -1,5 +1,4 @@
 from django.core.exceptions import ValidationError
-from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -7,6 +6,7 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
 from rest_framework.exceptions import ValidationError as APIValidationError
+from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 from rest_framework.routers import APIRootView
@@ -23,6 +23,7 @@ from ndx.field_tracking import get_field_states
 from ndx.importers import get_importer, get_vendor_checksums, import_entries
 from ndx.importers.metadata import apply_catalog_values
 from ndx.importers.utils import event_scope
+from ndx.importers.workflow import entry_is_retired, get_successor_ids
 from ndx.jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
 from ndx.utils import can_import, can_view, is_enabled
@@ -94,7 +95,8 @@ class ImportRecordViewSet(NetBoxModelViewSet):
     def apply_catalog_values(self, request, pk):
         """
         Replace the local values of the tracked object's fields with the catalog's values (as of the last import), and
-        unpin the fields. By default, values are applied to all fields which differ from the catalog.
+        unpin the fields. By default, values are applied to all fields which differ from the catalog (except any which
+        can't be applied: see `blocked_by` under a catalog entry's `match` endpoint).
         """
         record = get_object_or_404(ImportRecord.objects.restrict(request.user, 'change'), pk=pk)
         if record.object is None:
@@ -107,9 +109,8 @@ class ImportRecordViewSet(NetBoxModelViewSet):
         serializer = serializers.ApplyCatalogValuesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         states = {state.name: state for state in get_field_states(record.object, record)}
-        if (fields := serializer.validated_data.get('fields')) is None:
-            fields = [name for name, state in states.items() if state.differs]
-        elif unknown := sorted(set(fields) - set(states)):
+        fields = serializer.validated_data.get('fields')
+        if unknown := sorted(set(fields or ()) - set(states)):
             return Response(
                 {'fields': [_("Unknown fields: {fields}").format(fields=', '.join(unknown))]},
                 status=status.HTTP_400_BAD_REQUEST
@@ -361,7 +362,11 @@ class CatalogViewSet(ViewSet):
         def serialize_object(obj):
             return {'id': obj.pk, 'url': request.build_absolute_uri(obj.get_absolute_url()), 'display': str(obj)}
 
-        if match.blocked:
+        if entry_is_retired(entry):
+            # The entry's own values and components are not imported
+            outcome = 'retired'
+            preview.states, preview.components = [], []
+        elif match.blocked:
             outcome = 'blocked'
         elif match.ambiguous:
             outcome = 'ambiguous'
@@ -373,6 +378,7 @@ class CatalogViewSet(ViewSet):
             'ndx_id': ndx_id,
             'outcome': outcome,
             'detail': match.blocked,
+            'superseded_by': get_successor_ids(entry),
             'object_type': importer.model._meta.label_lower,
             'object': serialize_object(match.obj) if match.obj is not None and not hidden else None,
             'match_method': match.method or None,
@@ -387,6 +393,7 @@ class CatalogViewSet(ViewSet):
                     'status': state.status,
                     'differs': state.differs,
                     'write': state.write,
+                    'blocked_by': state.blocked_by,
                 }
                 for state in preview.states
             ],

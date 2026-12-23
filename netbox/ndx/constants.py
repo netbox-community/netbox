@@ -33,6 +33,9 @@ WEB_URL = 'https://netboxlabs.com/ndx'
 # The core module type profile assigned to pluggable transceivers
 TRANSCEIVER_PROFILE_NAME = 'Transceiver'
 
+# The maximum number of retired entries to follow when resolving the replacement of a catalog entry
+REPLACEMENT_MAX_DEPTH = 10
+
 # Where users of the free tier can upgrade to obtain enrichment data
 UPGRADE_URL = 'https://netboxlabs.com/contact-us/'
 

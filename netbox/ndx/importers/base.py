@@ -160,7 +160,9 @@ class ImportPreview:
             'tracked_object': getattr(match.record, 'object_id', None),
             'manufacturer': getattr(match.manufacturer, 'pk', None),
             'values': self.values,
-            'fields': [(state.name, state.current, state.catalog, state.status) for state in self.states],
+            'fields': [
+                (state.name, state.current, state.catalog, state.status, state.blocked_by) for state in self.states
+            ],
             'templates': [(action.key, action.action, action.name, action.existing) for action in self.templates],
             'component_data': component_data or {},
         }
@@ -285,10 +287,12 @@ def register_importer(cls):
         dispatch_uid=f'ndx_update_import_record_conflicts_{instance.model._meta.label_lower}',
     )
 
-    # Display the import record of each object in a tab
-    register_model_view(instance.model, 'ndx', path='ndx', kwargs={'model': instance.model})(
-        'ndx.views.ObjectImportRecordView'
-    )
+    # Display the import record of each object in a tab (which is shared by all importers of the model)
+    model_views = registry['views'].get(instance.model._meta.app_label, {}).get(instance.model._meta.model_name, ())
+    if not any(view['name'] == 'ndx' for view in model_views):
+        register_model_view(instance.model, 'ndx', path='ndx', kwargs={'model': instance.model})(
+            'ndx.views.ObjectImportRecordView'
+        )
 
     return cls
 

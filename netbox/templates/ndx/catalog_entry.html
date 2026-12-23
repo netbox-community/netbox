@@ -12,7 +12,7 @@
   <div class="btn-list">
     {% if can_import %}
       {% with match=preview.match %}
-        {% if not match.blocked and not match.ambiguous and not update_denied %}
+        {% if importable %}
           <form action="{% url 'ndx:catalog_import' %}" method="post">
             {% csrf_token %}
             <input type="hidden" name="pk" value="{{ entry.ndx_id }}" />
@@ -28,9 +28,11 @@
             {% endif %}
           </form>
         {% endif %}
-        <a href="{% url 'ndx:catalog_entry_review' vendor_slug=entry.vendor_slug slug=entry.slug %}" class="btn {% if match.ambiguous or preview.undecided %}btn-primary{% else %}btn-outline-primary{% endif %}">
-          <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i> {% trans "Review" %}
-        </a>
+        {% if not retired %}
+          <a href="{% url 'ndx:catalog_entry_review' vendor_slug=entry.vendor_slug slug=entry.slug %}" class="btn {% if match.ambiguous or preview.undecided %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i> {% trans "Review" %}
+          </a>
+        {% endif %}
       {% endwith %}
     {% endif %}
     {% if ndx_web_url %}
@@ -47,6 +49,20 @@
       {% blocktrans trimmed with type=entry.type %}
         Entries of type <strong>{{ type }}</strong> cannot be imported.
       {% endblocktrans %}
+    </div>
+  {% elif retired %}
+    <div class="alert alert-warning" role="alert">
+      {% if successors %}
+        {% trans "This entry has been replaced in the catalog by:" %}
+        {% for vendor_slug, slug in successors %}
+          <a href="{% url 'ndx:catalog_entry' vendor_slug=vendor_slug slug=slug %}">{{ vendor_slug }}/{{ slug }}</a>{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+        {% if importable and can_import %}
+          <div>{% trans "Importing this entry imports its replacement." %}</div>
+        {% endif %}
+      {% else %}
+        {% trans "This entry has been retired from the catalog, and can no longer be imported." %}
+      {% endif %}
     </div>
   {% else %}
     {% include 'ndx/inc/catalog_entry_match.html' %}

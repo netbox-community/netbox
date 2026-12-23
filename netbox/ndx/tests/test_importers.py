@@ -963,6 +963,18 @@ class ImporterRegistryTestCase(TestCase):
         with self.assertRaises(ImproperlyConfigured):
             register_importer(SiteImporter)
 
+    def test_register_additional_importer(self):
+        # Importers of the same model share a single tab
+        class RouterImporter(Importer):
+            entry_type = 'router'
+            model = DeviceType
+            label = 'Router'
+
+        self.addCleanup(registry['ndx_importers'].pop, 'router', None)
+        register_importer(RouterImporter)
+        views = [view['name'] for view in registry['views']['dcim']['devicetype']]
+        self.assertEqual(views.count('ndx'), 1)
+
     def test_register_invalid_importer(self):
         class InvalidImporter(Importer):
             entry_type = 'Invalid Type'

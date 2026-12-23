@@ -72,5 +72,6 @@ def get_field_rows(obj, states):
             'label': get_field_label(type(obj), state.name),
             'current': attr.render(obj, context),
             'catalog': attr.render(catalog_obj, context),
+            'blocked_by': ', '.join(str(get_field_label(type(obj), name)) for name in state.blocked_by),
         })
     return rows

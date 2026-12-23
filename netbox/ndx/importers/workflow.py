@@ -8,6 +8,7 @@ from rq.timeouts import JobTimeoutException
 
 from ndx.choices import ImportRecordMatchChoices
 from ndx.client import RATE_LIMITED, error_of, get_client, renew_rate_limit_budget
+from ndx.constants import REPLACEMENT_MAX_DEPTH
 from ndx.models import ImportRecord
 from ndx.signals import importing
 from utilities.exceptions import AbortRequest, PermissionsViolation
@@ -20,6 +21,7 @@ from .utils import UNEXPECTED_ERROR, enforce_object_permission, event_scope
 __all__ = (
     'ImportAborted',
     'entry_is_retired',
+    'get_successor_ids',
     'get_vendor_checksums',
     'import_entries',
     'parse_ndx_id',
@@ -272,6 +274,14 @@ def entry_is_retired(entry):
     return bool(entry.get('superseded_by') or entry.get('superseded_by_any') or entry.get('retired'))
 
 
+def get_successor_ids(entry):
+    """
+    Return the NDX IDs of the entries which have replaced a retired catalog entry.
+    """
+    slugs = [entry['superseded_by']] if entry.get('superseded_by') else entry.get('superseded_by_any') or []
+    return [f"{entry.get('vendor_slug') or ''}/{slug}" for slug in slugs if isinstance(slug, str) and slug]
+
+
 class RollBack(Exception):
     """
     Raised to roll back the transaction of an import which failed.
@@ -291,7 +301,7 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
 
     successor_slug = entry.get('superseded_by')
     if not successor_slug:
-        if successors := [slug for slug in entry.get('superseded_by_any') or [] if isinstance(slug, str) and slug]:
+        if successors := get_successor_ids(entry):
             result.message = _(
                 "Skipped: {ndx_id} has been replaced in the catalog by several entries ({successors}). Import the "
                 "appropriate entry instead."
@@ -304,7 +314,22 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
     vendor_slug = entry.get('vendor_slug') or ''
     successor_id = f'{vendor_slug}/{successor_slug}'
     successor = client.get_entry(vendor_slug, successor_slug)
-    if error_of(successor) or not successor or entry_is_retired(successor):
+    # The replacement may have since been replaced itself
+    followed = {ndx_id, successor_id}
+    while successor.get('superseded_by') and len(followed) <= REPLACEMENT_MAX_DEPTH:
+        next_id = next(iter(get_successor_ids(successor)), None)
+        if next_id is None or next_id in followed:
+            break
+        followed.add(next_id)
+        successor_id = next_id
+        successor = client.get_entry(vendor_slug, successor['superseded_by'])
+    if successor and entry_is_retired(successor):
+        result.message = _(
+            "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which has itself been retired."
+        ).format(ndx_id=ndx_id, successor=successor_id)
+        acknowledge_retired_entry(ndx_id, checksums, user)
+        return result
+    if error_of(successor) or not successor:
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which could not be retrieved."
         ).format(ndx_id=ndx_id, successor=successor_id)
@@ -335,7 +360,7 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
     with event_scope() as events:
         try:
             with transaction.atomic(using=router.db_for_write(ImportRecord)):
-                moved = move_import_record(ndx_id, successor_id, vendor_slug)
+                move_import_record(ndx_id, successor_id, vendor_slug)
                 import_fetched_entry(
                     result, successor, successor_id, user, client, checksums, target, choices, post_import=False
                 )
@@ -347,7 +372,7 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
             return result
     if result.success:
         run_post_import(get_importer(result.entry_type), successor, user, client, result)
-    if moved and result.message:
+    if result.message:
         result.message = _("{message} (Catalog entry {ndx_id} has been replaced by {successor}.)").format(
             message=result.message, ndx_id=ndx_id, successor=successor_id
         )
@@ -356,15 +381,14 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
 
 def move_import_record(ndx_id, successor_id, vendor_slug):
     """
-    Move the import record of a retired catalog entry to its replacement, unless the replacement has its own record.
-    Returns True if the record was moved.
+    Move the import record (if any) of a retired catalog entry to its replacement, unless the replacement has its own
+    record.
     """
     record = ImportRecord.objects.filter(ndx_id=ndx_id).first()
     if record is None or ImportRecord.objects.filter(ndx_id=successor_id).exists():
-        return False
+        return
     record.snapshot()
     record.ndx_id = successor_id
     record.vendor_slug = vendor_slug
     record.full_clean()
     record.save()
-    return True

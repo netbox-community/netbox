@@ -30,12 +30,13 @@ from ndx.catalog import COMPONENT_TABLES
 from ndx.constants import TRANSCEIVER_PROFILE_NAME
 from ndx.field_tracking import (
     FieldState,
-    expand_unit_choices,
     get_field_states,
     get_managed_values,
     get_pinned_fields,
+    resolve_unit_choices,
     same_value,
     to_json,
+    value_is_empty,
 )
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
@@ -83,6 +84,9 @@ FIBER_MEDIA = {
 INTERNAL_REFERENCE_FIELDS = (
     'device_type', 'module_type', 'parent', 'power_port', 'cooling_intake', 'front_port', 'rear_port',
 )
+
+# Component fields which hold the component's name, or reference another component of the same type by name
+COMPONENT_NAME_FIELDS = ('name', 'parent', 'bridge', 'power_port', 'cooling_intake', 'front_port', 'rear_port')
 
 # Parent form fields which are populated from the top level of the catalog entry, or never from the catalog
 EXCLUDED_PARENT_FIELDS = (
@@ -391,12 +395,28 @@ def summarize_actions(actions):
     ]
 
 
+def stringify_names(item):
+    """
+    Return a copy of the catalog's data for a component with its name, and the names of any components it references,
+    converted to strings (as YAML definitions may include numeric names).
+    """
+    if not isinstance(item, dict):
+        return item
+    return {
+        key: str(value) if key in COMPONENT_NAME_FIELDS and type(value) in (int, float) else value
+        for key, value in item.items()
+    }
+
+
 def normalize_dtl(dtl):
     """
     Return a copy of the catalog's device type definition prepared for import, along with the rated capacity (in
     watts) of a power distribution unit (or None).
     """
-    dtl = {key: (list(value) if isinstance(value, list) else value) for key, value in (dtl or {}).items()}
+    dtl = {
+        key: [stringify_names(item) for item in value] if isinstance(value, list) else value
+        for key, value in (dtl or {}).items()
+    }
 
     # Convert legacy front port mappings (embedded on each front port) to port-mappings
     if 'port-mappings' not in dtl:
@@ -460,23 +480,24 @@ class DCIMTypeImporter(Importer):
         Return the catalog's values for the object's fields (other than its manufacturer), as supplied to its import
         form.
         """
-        # A null value is imported only for a field which may be cleared
+        # An empty value is treated as one which the catalog doesn't supply
         values = {
             name: dtl[name] for name in self.form_class.base_fields
-            if name in dtl and name not in EXCLUDED_PARENT_FIELDS and not isinstance(dtl[name], (list, dict)) and
-            (dtl[name] is not None or self.field_is_clearable(name))
+            if name not in EXCLUDED_PARENT_FIELDS and not value_is_empty(dtl.get(name)) and
+            not isinstance(dtl[name], (list, dict))
         }
         values['model'] = entry.get('model')
         if 'slug' in self.form_class.base_fields:
             values['slug'] = entry.get('slug')
-        if 'part_number' in self.form_class.base_fields and 'part_number' in entry:
-            # A whitespace-only part number would be mistaken for a real one
-            values['part_number'] = str(entry['part_number'] or '').strip() or None
+        # A whitespace-only part number would be mistaken for a real one
+        part_number = str(entry.get('part_number') or '').strip()
+        if part_number and 'part_number' in self.form_class.base_fields:
+            values['part_number'] = part_number
         return values
 
     def field_is_clearable(self, name):
         """
-        Return True if the catalog may clear the given field, by supplying a null value or no longer supplying one.
+        Return True if the catalog may clear the given field, by no longer supplying a value for it.
         """
         if name in self.retained_fields:
             return False
@@ -493,10 +514,11 @@ class DCIMTypeImporter(Importer):
         """
         values = self.get_values(entry, dtl)
         record = self.get_tracking_record(match, to_python_values(self.model, values))
-        # A field whose value the catalog no longer supplies is treated as if its value were null
+        # A field for which the catalog no longer supplies a value is treated as if its value were null. (One for which
+        # it has never supplied a value isn't compared.)
         if record is not None:
-            for name in get_managed_values(record.catalog_values):
-                if name not in values and self.field_is_clearable(name):
+            for name, previous in get_managed_values(record.catalog_values).items():
+                if name not in values and not value_is_empty(previous) and self.field_is_clearable(name):
                     values[name] = None
         return values, record
 
@@ -537,8 +559,8 @@ class DCIMTypeImporter(Importer):
         else:
             # An existing object keeps its manufacturer, model, and slug, as well as any field changed locally
             states, values = self.get_field_states(entry, dtl, match, choices)
-            raw_values = self.get_catalog_values(entry, dtl, match)[0]
-            choices = expand_unit_choices(instance, values, choices)
+            raw_values, tracking = self.get_catalog_values(entry, dtl, match)
+            choices, _blocked = resolve_unit_choices(instance, tracking, values, choices)
             # A null value clears the field (the form ignores a null value)
             record = {
                 state.name: '' if raw_values.get(state.name) is None else raw_values[state.name]

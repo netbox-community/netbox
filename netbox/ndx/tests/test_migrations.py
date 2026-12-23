@@ -318,6 +318,11 @@ class ImportPluginMatchingTestCase(TestCase):
             # An unrecognized match method, and null values
             ('', 'bogus', None, None, None),
             ('Model 3', 'manual', '{"u_height": 1}', '[]', '[]'),
+            # Empty values recorded by the plugin for fields which the catalog doesn't supply
+            (
+                'Model 4', 'created', '{"u_height": 1, "part_number": "", "weight": null, "airflow": "passive"}',
+                '["comments"]', '["part_number", "airflow"]',
+            ),
         )
         with connection.cursor() as cursor:
             for i, row in enumerate(rows, start=1):
@@ -351,6 +356,10 @@ class ImportPluginMatchingTestCase(TestCase):
         record = ImportRecord.objects.get(ndx_id='cisco/model-3')
         self.assertEqual(record.match_method, 'manual')
         self.assertEqual(record.catalog_values, {'model': 'Model 3', 'u_height': 1})
+
+        record = ImportRecord.objects.get(ndx_id='cisco/model-4')
+        self.assertEqual(record.catalog_values, {'model': 'Model 4', 'u_height': 1, 'airflow': 'passive'})
+        self.assertEqual((record.pinned_fields, record.conflicts), (['comments'], ['airflow']))
 
     def test_manufacturer_mappings(self):
         # Mappings are copied even if there are no import records

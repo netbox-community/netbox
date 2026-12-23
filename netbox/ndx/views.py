@@ -42,11 +42,12 @@ from .catalog import (
 from .choices import FieldChoices, ImportRecordStatusChoices
 from .client import NOT_FOUND, error_of, get_client
 from .constants import CATALOG_MAX_PAGE_SIZE, WEB_URL
-from .field_tracking import KEEP_NAME_PIN, get_catalog_name, get_field_states
+from .field_tracking import KEEP_NAME_PIN, UNIT_GROUPS, get_catalog_name, get_field_states
 from .importers import ImportAborted, get_importer, import_entries
 from .importers.matching import redact_match
 from .importers.metadata import apply_catalog_values, update_pinned_fields
 from .importers.utils import enforce_object_permission, event_scope
+from .importers.workflow import entry_is_retired, get_successor_ids, parse_ndx_id
 from .jobs import ImportJob, PeriodicSyncJob, SyncJob, get_active_sync_job, get_last_sync_job
 from .models import ImportRecord, ManufacturerMapping
 from .ui import panels
@@ -144,6 +145,16 @@ class CatalogEntryView(NDXView):
             match_hidden = redact_preview(preview, request.user)
 
         dtl = entry.get('dtl') or {}
+        update_denied = (
+            preview is not None and preview.match.obj is not None and not can_change(request.user, preview.match.obj)
+        )
+        # Importing a retired entry imports its replacement (if there is only one)
+        if retired := entry_is_retired(entry):
+            importable = bool(entry.get('superseded_by')) and not update_denied
+        else:
+            importable = preview is not None and not (
+                preview.match.blocked or preview.match.ambiguous or update_denied
+            )
 
         return render(request, 'ndx/catalog_entry.html', {
             'entry': entry,
@@ -155,10 +166,10 @@ class CatalogEntryView(NDXView):
             'conflict_labels': [
                 get_field_label(importer.model, state.name) for state in preview.undecided
             ] if preview else [],
-            'update_denied': (
-                preview is not None and preview.match.obj is not None and
-                not can_change(request.user, preview.match.obj)
-            ),
+            'update_denied': update_denied,
+            'retired': retired,
+            'successors': [parsed for ndx_id in get_successor_ids(entry) if (parsed := parse_ndx_id(ndx_id))],
+            'importable': importable,
             'template_changes': get_template_changes(preview) if preview and not match_hidden else '',
             'components': get_component_tables(importer, dtl),
             'coverage': get_coverage(entry),
@@ -216,6 +227,8 @@ class CatalogEntryReviewView(NDXView):
                 row['choice'] = data.get(f'field_{row["state"].name}') or FieldChoices.CHOICE_LOCAL
                 decisions.append(row)
 
+        unit_fields = {name for unit, measurements in UNIT_GROUPS for name in (unit, *measurements)}
+
         # The object (if any) which the entry's import record will no longer track
         unlinked = None
         if match.obj is not None and match.record is not None and not match.linked:
@@ -246,6 +259,7 @@ class CatalogEntryReviewView(NDXView):
                 if row['state'].write or row.get('choice') == FieldChoices.CHOICE_CATALOG
             ],
             'decisions': decisions,
+            'unit_decisions': any(row['state'].name in unit_fields for row in decisions),
             'unlinked': unlinked,
             'catalog_templates': sum(
                 len(value) for key, value in (entry.get('dtl') or {}).items()
@@ -259,6 +273,9 @@ class CatalogEntryReviewView(NDXView):
         if entry is None:
             messages.error(request, importer.message)
             return redirect('ndx:catalog')
+        if entry_is_retired(entry):
+            # There is nothing to review, as the entry itself can't be imported
+            return redirect('ndx:catalog_entry', vendor_slug=vendor_slug, slug=slug)
         context = self.get_context(request, entry, importer, request.GET)
         return render(request, 'ndx/catalog_entry_review.html', context)
 
@@ -267,6 +284,8 @@ class CatalogEntryReviewView(NDXView):
         if entry is None:
             messages.error(request, importer.message)
             return redirect('ndx:catalog')
+        if entry_is_retired(entry):
+            return redirect('ndx:catalog_entry', vendor_slug=vendor_slug, slug=slug)
         context = self.get_context(request, entry, importer, request.POST)
         if request.POST.get('action') != 'import':
             # Display the effect of importing to the selected object
@@ -557,10 +576,11 @@ class ImportRecordFieldsView(GetReturnURLMixin, BaseObjectView):
         states = {state.name: state for state in get_field_states(obj, record)}
         action = request.POST.get('action')
         if action == 'catalog_all':
-            action, names = FieldChoices.CHOICE_CATALOG, [name for name, state in states.items() if state.differs]
+            # Apply values to all fields which differ
+            action, names = FieldChoices.CHOICE_CATALOG, None
         else:
             names = [name for name in request.POST.getlist('field') if name in states]
-        if not names or action not in FieldChoices.values():
+        if names == [] or action not in FieldChoices.values():
             messages.warning(request, _("No fields were selected."))
             return redirect(return_url)
 
@@ -579,6 +599,9 @@ class ImportRecordFieldsView(GetReturnURLMixin, BaseObjectView):
             ))
             return redirect(return_url)
 
+        if not names:
+            messages.info(request, _("There are no catalog values to apply."))
+            return redirect(return_url)
         labels = ', '.join(str(get_field_label(type(obj), name)) for name in names)
         if action == FieldChoices.CHOICE_CATALOG:
             messages.success(request, _("Applied the catalog values of {fields}.").format(fields=labels))

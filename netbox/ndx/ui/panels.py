@@ -53,13 +53,17 @@ class ImportRecordFieldsPanel(panels.ObjectPanel):
         if obj is not None and not can_view(user, obj):
             obj = None
         rows = get_field_rows(obj, get_field_states(obj, record)) if obj is not None else []
+        can_change_record = record is not None and user.has_perm('ndx.change_importrecord') and can_change(user, record)
         return {
             **ctx,
             'record': record,
             'tracked_object': obj,
             'rows': rows,
             'differs': any(row['state'].differs for row in rows),
-            'can_change': record is not None and user.has_perm('ndx.change_importrecord') and can_change(user, record),
+            'applicable': any(row['state'].differs and not row['state'].blocked_by for row in rows),
+            'can_change': can_change_record,
+            # Applying the catalog's values modifies the object as well
+            'can_apply': can_change_record and obj is not None and can_change(user, obj),
             'return_url': ctx['request'].get_full_path(),
         }
 

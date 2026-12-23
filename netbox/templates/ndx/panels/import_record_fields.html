@@ -3,7 +3,7 @@
 <div class="card">
   <h2 class="card-header">
     {{ title }}
-    {% if differs and can_change %}
+    {% if applicable and can_apply %}
       <div class="card-actions">
         <form action="{% url 'ndx:importrecord_fields' pk=record.pk %}" method="post">
           {% csrf_token %}
@@ -33,7 +33,10 @@
               <tr>
                 <td class="text-nowrap">{{ row.label }}</td>
                 <td>{{ row.current }}</td>
-                <td>{% if state.equal %}<span class="text-secondary">{% trans "Same" %}</span>{% else %}{{ row.catalog }}{% endif %}</td>
+                <td>
+                  {% if state.equal %}<span class="text-secondary">{% trans "Same" %}</span>{% else %}{{ row.catalog }}{% endif %}
+                  {% if row.blocked_by %}{% include 'ndx/inc/field_blocked.html' %}{% endif %}
+                </td>
                 <td>
                   {% if state.status == 'pinned' %}
                     <span class="badge text-bg-gray" title="{% trans "The local value is kept" %}">{% trans "Pinned" %}</span>
@@ -50,9 +53,11 @@
                         {% csrf_token %}
                         <input type="hidden" name="field" value="{{ state.name }}" />
                         <input type="hidden" name="return_url" value="{{ return_url }}" />
-                        <button type="submit" name="action" value="catalog" class="btn btn-sm btn-primary">
-                          {% trans "Use Catalog" %}
-                        </button>
+                        {% if can_apply and not state.blocked_by %}
+                          <button type="submit" name="action" value="catalog" class="btn btn-sm btn-primary">
+                            {% trans "Use Catalog" %}
+                          </button>
+                        {% endif %}
                         {% if state.status == 'changed' %}
                           <button type="submit" name="action" value="local" class="btn btn-sm btn-outline-secondary">
                             {% trans "Keep Local" %}

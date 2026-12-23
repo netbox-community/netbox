@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from ndx.choices import FieldChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
-from ndx.field_tracking import expand_unit_choices, get_field_states, get_managed_values
+from ndx.field_tracking import get_field_states, get_managed_values, resolve_unit_choices
 from ndx.utils import can_change
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
@@ -258,8 +258,9 @@ def _save_pinned_fields(record, get_fields):
 def apply_catalog_values(record, names, user):
     """
     Replace the local values of the given fields of an import record's object with the catalog's values (as of the last
-    import), and unpin the fields. A measurement and its unit are applied together if the units differ. Returns the
-    names of the fields to which values were applied.
+    import), and unpin the fields. If `names` is None, values are applied to all fields which differ, except any which
+    can't be applied. A measurement and its unit are applied together if the units differ. Returns the names of the
+    fields to which values were applied.
 
     Raises AbortRequest if the record's object or the catalog's values have since changed such that the fields can't be
     applied, PermissionsViolation if the user may not modify the object, or ValidationError if a value is invalid.
@@ -279,10 +280,22 @@ def apply_catalog_values(record, names, user):
         if obj is None:
             raise AbortRequest(_("The object tracked by this import record no longer exists."))
         states = {state.name: state for state in get_field_states(obj, record)}
-        if unknown := sorted(set(names) - set(states)):
+        if unknown := sorted(set(names or ()) - set(states)):
             raise AbortRequest(_("Unknown fields: {fields}").format(fields=', '.join(unknown)))
-        choices = dict.fromkeys(names, FieldChoices.CHOICE_CATALOG)
-        names = list(expand_unit_choices(obj, get_managed_values(record.catalog_values), choices))
+        requested = [name for name, state in states.items() if state.differs] if names is None else names
+        choices, blocked = resolve_unit_choices(
+            obj, record, get_managed_values(record.catalog_values),
+            dict.fromkeys(requested, FieldChoices.CHOICE_CATALOG)
+        )
+        if names is not None and (held := [name for name in names if name in blocked and not states[name].equal]):
+            raise AbortRequest(_(
+                "The catalog's unit can't be applied to {fields}, as the catalog doesn't supply a value for "
+                "{retained}, which uses the same unit."
+            ).format(
+                fields=', '.join(str(model._meta.get_field(name).verbose_name) for name in held),
+                retained=', '.join(str(model._meta.get_field(name).verbose_name) for name in blocked[held[0]]),
+            ))
+        names = list(choices)
 
         if fields := [name for name in names if not states[name].equal]:
             if not user.has_perm(f'{model._meta.app_label}.change_{model._meta.model_name}'):

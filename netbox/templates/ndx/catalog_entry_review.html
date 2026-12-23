@@ -139,6 +139,11 @@
           {% if decisions %}
             <div class="card">
               <h2 class="card-header">{% trans "Conflicting Fields" %}</h2>
+              {% if unit_decisions %}
+                <div class="card-body text-secondary">
+                  {% trans "A measurement and its unit are updated together: Using the catalog's value for either applies both." %}
+                </div>
+              {% endif %}
               <div class="table-responsive">
                 <table class="table table-hover">
                   <thead>
@@ -154,14 +159,17 @@
                       <tr>
                         <td class="text-nowrap">{{ row.label }}</td>
                         <td>{{ row.current }}</td>
-                        <td>{{ row.catalog }}</td>
+                        <td>
+                          {{ row.catalog }}
+                          {% if row.blocked_by %}{% include 'ndx/inc/field_blocked.html' %}{% endif %}
+                        </td>
                         <td class="text-nowrap">
                           <div class="form-check form-check-inline mb-0">
                             <input class="form-check-input" type="radio" name="field_{{ row.state.name }}" id="id_field_{{ row.state.name }}_local" value="local"{% if row.choice == 'local' %} checked{% endif %} />
                             <label class="form-check-label" for="id_field_{{ row.state.name }}_local">{% trans "Local" %}</label>
                           </div>
                           <div class="form-check form-check-inline mb-0">
-                            <input class="form-check-input" type="radio" name="field_{{ row.state.name }}" id="id_field_{{ row.state.name }}_catalog" value="catalog"{% if row.choice == 'catalog' %} checked{% endif %} />
+                            <input class="form-check-input" type="radio" name="field_{{ row.state.name }}" id="id_field_{{ row.state.name }}_catalog" value="catalog"{% if row.choice == 'catalog' %} checked{% endif %}{% if row.blocked_by %} disabled{% endif %} />
                             <label class="form-check-label" for="id_field_{{ row.state.name }}_catalog">{% trans "Catalog" %}</label>
                           </div>
                         </td>

@@ -573,6 +573,25 @@ class CatalogEntryReviewViewTestCase(NDXViewTestCase):
         Manufacturer.objects.create(name='Cisco', slug='cisco')
         self.assertNotContains(self.client.get(self.url), 'Map to an existing manufacturer')
 
+    def test_retired_entry(self):
+        # A retired entry can't be reviewed, as importing it imports its replacement
+        self.add_permissions('dcim.add_devicetype')
+        self.mock_client.get_entry.return_value = mock_entry(superseded_by='catalyst-9300-v2', dtl={})
+        entry_url = reverse('ndx:catalog_entry', kwargs={'vendor_slug': 'cisco', 'slug': 'catalyst-9300'})
+        self.assertRedirects(self.client.get(self.url), entry_url)
+        self.assertRedirects(self.client.post(self.url, {'action': 'import'}), entry_url)
+        self.assertFalse(DeviceType.objects.exists())
+
+    def test_unit_notice(self):
+        self.add_permissions('dcim.view_devicetype', 'dcim.change_devicetype', 'dcim.add_devicetype')
+        device_type = create_local_device_type(model='Catalyst 9300', slug='local', u_height=2)
+        self.mock_client.get_entry.return_value = mock_entry(dtl={'u_height': 1, 'weight': 5, 'weight_unit': 'kg'})
+        notice = 'A measurement and its unit are updated together'
+        self.assertNotContains(self.client.get(self.url), notice)
+        device_type.weight, device_type.weight_unit = 11, 'lb'
+        device_type.save()
+        self.assertContains(self.client.get(self.url), notice)
+
     def test_matched_entry(self):
         self.add_permissions('dcim.view_devicetype', 'dcim.change_devicetype', 'dcim.add_devicetype')
         device_type = create_local_device_type(model='Catalyst 9300', slug='local', u_height=2)
@@ -980,7 +999,7 @@ class ImportRecordFieldsViewTestCase(TestCase):
     def test_catalog_all_without_differences(self):
         DeviceType.objects.filter(pk=self.device_type.pk).update(u_height=2)
         response = self.post({'action': 'catalog_all'})
-        self.assertEqual(get_message_texts(response), ['No fields were selected.'])
+        self.assertEqual(get_message_texts(response), ['There are no catalog values to apply.'])
 
     def test_catalog_requires_permission_to_change_object(self):
         response = self.post({'action': 'catalog', 'field': 'u_height'})
@@ -1184,8 +1203,28 @@ class ObjectImportRecordViewTestCase(TestCase):
         self.assertContains(response, 'Conflict')
         self.assertNotContains(response, 'Use Catalog')
 
-    def test_field_actions(self):
+    def test_field_actions_without_object_permission(self):
+        # Catalog values can be applied only by a user who may change the object
         self.add_permissions('ndx.change_importrecord')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Keep Local')
+        self.assertNotContains(response, 'Use Catalog')
+        self.assertNotContains(response, 'Use All Catalog Values')
+
+    def test_blocked_field(self):
+        # The catalog's unit can't be applied if a measurement which the catalog doesn't supply is expressed in it
+        self.add_permissions('ndx.change_importrecord', 'dcim.change_devicetype')
+        DeviceType.objects.filter(pk=self.device_type.pk).update(u_height=2, weight=5, weight_unit='lb')
+        self.record.catalog_values = {**self.record.catalog_values, 'weight_unit': 'kg'}
+        self.record.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, 'a value for Weight, which uses the same unit')
+        self.assertContains(response, 'Keep Local')
+        self.assertNotContains(response, 'Use Catalog')
+        self.assertNotContains(response, 'Use All Catalog Values')
+
+    def test_field_actions(self):
+        self.add_permissions('ndx.change_importrecord', 'dcim.change_devicetype')
         response = self.client.get(self.url)
         fields_url = reverse('ndx:importrecord_fields', kwargs={'pk': self.record.pk})
         self.assertContains(response, f'action="{fields_url}"')
@@ -1198,7 +1237,7 @@ class ObjectImportRecordViewTestCase(TestCase):
         self.assertNotContains(self.client.get(self.url), 'Use All Catalog Values')
 
     def test_pinned_field(self):
-        self.add_permissions('ndx.change_importrecord')
+        self.add_permissions('ndx.change_importrecord', 'dcim.change_devicetype')
         self.record.pinned_fields = ['u_height']
         self.record.conflicts = []
         self.record.save()
@@ -1350,6 +1389,20 @@ class CatalogEntryMatchNoticeTestCase(NDXViewTestCase):
         # A user who may not import is not offered the review
         self.remove_permissions('dcim.add_devicetype', 'dcim.change_devicetype')
         self.assertNotContains(self.client.get(self.url), self.review_url)
+
+    def test_retired_entry(self):
+        import_button = f'<form action="{reverse("ndx:catalog_import")}" method="post">'
+        for kwargs, message, importable in (
+            ({'superseded_by': 'v2'}, 'cisco/v2', True),
+            ({'superseded_by_any': ['v2', 'v3']}, 'cisco/v3', False),
+            ({'retired': True}, 'can no longer be imported', False),
+        ):
+            with self.subTest(**kwargs):
+                self.mock_client.get_entry.return_value = mock_entry(dtl={}, **kwargs)
+                response = self.client.get(self.url)
+                self.assertContains(response, message)
+                self.assertNotContains(response, self.review_url)
+                self.assertEqual(import_button in response.content.decode(), importable)
 
     def test_new_entry_manufacturer_notice(self):
         self.add_permissions('ndx.add_manufacturermapping')

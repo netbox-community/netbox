@@ -127,9 +127,16 @@ def copy_import_records(apps, connection, cursor):
     description = connection.introspection.get_table_description(cursor, PLUGIN_IMPORT_RECORD_TABLE)
     if PLUGIN_MATCHING_COLUMNS.issubset(column.name for column in description):
         match_method = "CASE WHEN match_method = ANY(%(match_methods)s) THEN match_method ELSE 'legacy' END"
-        catalog_values = "COALESCE(ndx_values, '{}'::jsonb)"
+        # The plugin also recorded an empty value for each field which the catalog doesn't supply
+        catalog_values = (
+            "COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(ndx_values) "
+            "WHERE value NOT IN ('null'::jsonb, '\"\"'::jsonb)), '{}'::jsonb)"
+        )
         pinned_fields = "ARRAY(SELECT jsonb_array_elements_text(COALESCE(pinned_fields, '[]'::jsonb)))"
-        conflicts = "ARRAY(SELECT jsonb_array_elements_text(COALESCE(conflicts, '[]'::jsonb)))"
+        conflicts = (
+            "ARRAY(SELECT name FROM jsonb_array_elements_text(COALESCE(conflicts, '[]'::jsonb)) AS name "
+            "WHERE COALESCE(ndx_values ->> name, '') != '')"
+        )
     else:
         match_method = "'legacy'"
         catalog_values = "'{}'::jsonb"
