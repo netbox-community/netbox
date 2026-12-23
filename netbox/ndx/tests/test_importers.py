@@ -930,7 +930,9 @@ class TransceiverAttributesTestCase(TestCase):
     def test_media(self):
         self.assertEqual(get_transceiver_attributes({'fiber': 'MMF-OM4'})['media'], 'MMF')
         self.assertEqual(get_transceiver_attributes({'fiber': 'copper'})['media'], 'DAC')
-        self.assertEqual(get_transceiver_attributes({'fiber': 'active-copper'})['media'], 'active-copper')
+        self.assertEqual(get_transceiver_attributes({'fiber': 'active-copper'})['media'], 'DAC')
+        # An unrecognized value is used as-is
+        self.assertEqual(get_transceiver_attributes({'fiber': 'POF'})['media'], 'POF')
         self.assertNotIn('media', get_transceiver_attributes({'fiber': 'n/a'}))
 
 

@@ -75,6 +75,7 @@ FIBER_MEDIA = {
     'MMF-OM4': 'MMF',
     'MMF-OM5': 'MMF',
     'copper': 'DAC',
+    'active-copper': 'DAC',
     'integrated': 'integrated',
     'n/a': None,
 }
