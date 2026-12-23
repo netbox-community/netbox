@@ -163,6 +163,15 @@ class ImportRecordPinnedFieldsTestCase(APITestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data['pinned_fields'], ['model'])
 
+    def test_retain_pin_without_catalog_value(self):
+        # A field may remain pinned after the catalog has stopped supplying its value
+        self.add_permissions('ndx.view_importrecord', 'ndx.change_importrecord')
+        self.record.pinned_fields = ['end_of_life']
+        self.record.save()
+        response = self.patch({'pinned_fields': ['end_of_life', 'u_height']})
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['pinned_fields'], ['end_of_life', 'u_height'])
+
     def test_invalid_field(self):
         self.add_permissions('ndx.view_importrecord', 'ndx.change_importrecord')
         # Only fields for which catalog values have been imported (or the model name) may be pinned
@@ -666,6 +675,36 @@ class CatalogTestCase(APITestCase):
                 self.assertHttpStatus(response, status.HTTP_400_BAD_REQUEST)
                 self.assertIn(field, str(response.data['choices']))
         self.mock_client.get_manifest.assert_not_called()
+
+    @patch('ndx.importers.workflow.get_client')
+    def test_import_choice_for_dropped_field(self, importer_get_client):
+        # A choice reported by the match endpoint is accepted even if the catalog no longer supplies the field
+        self.user.is_superuser = True
+        self.user.save()
+        importer_get_client.return_value = self.mock_client
+        self.mock_client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
+        self.mock_client.get_image.return_value = None
+        self.mock_client.get_entry.return_value = entry = mock_entry()
+        entry['dtl'].pop('comments', None)
+        device_type = create_local_device_type(comments='Local')
+        create_import_record(
+            device_type, 'cisco/catalyst-9300', catalog_values={'comments': 'From NDX'}, conflicts=['comments']
+        )
+
+        url = reverse('ndx-api:catalog-match', kwargs={'ndx_id': 'cisco/catalyst-9300'})
+        response = self.client.get(url, **self.header)
+        self.assertIn('comments', [field['name'] for field in response.data['fields'] if field['differs']])
+        response = self.client.post(
+            reverse('ndx-api:catalog-run-import'),
+            {'ndx_ids': ['cisco/catalyst-9300'], 'choices': {'comments': 'local'}},
+            format='json',
+            **self.header
+        )
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data[0]['status'], 'updated')
+        self.assertIn('comments', ImportRecord.objects.get().pinned_fields)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.comments, 'Local')
 
     def test_import_invalid_choice(self):
         self.add_permissions('dcim.add_devicetype')

@@ -107,7 +107,10 @@ class ImportRecordSerializer(BaseModelSerializer):
         brief_fields = ('id', 'url', 'display', 'ndx_id', 'object_type', 'object_id', 'status')
 
     def validate_pinned_fields(self, value):
-        valid_fields = {*get_managed_values(self.instance.catalog_values if self.instance else {}), KEEP_NAME_PIN}
+        valid_fields = {KEEP_NAME_PIN}
+        if self.instance:
+            # A field remains pinned if the catalog no longer supplies its value
+            valid_fields.update(get_managed_values(self.instance.catalog_values), self.instance.pinned_fields)
         if invalid := sorted(set(value) - valid_fields):
             raise serializers.ValidationError(
                 _("No catalog values have been imported for these fields: {fields}").format(fields=', '.join(invalid))

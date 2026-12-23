@@ -33,7 +33,7 @@
   {% if rename %}
     <div class="alert alert-info" role="alert">
       {% blocktrans trimmed with object=match.obj name=rename %}
-        {{ object }} has been renamed to <strong>{{ name }}</strong> in the catalog.
+        {{ object }} is named <strong>{{ name }}</strong> in the catalog.
       {% endblocktrans %}
       {% if match.owned %}
         {% trans "It can be renamed from its NDX tab." %}

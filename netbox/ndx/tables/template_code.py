@@ -50,7 +50,7 @@ IMPORT_RECORD_CONFLICTS = """
 {% load i18n %}
 {% if value %}
   <span class="badge text-bg-orange" title="{{ value|join:', ' }}">{{ value|length }}</span>
-{% elif not record.is_compared %}
+{% elif record.awaiting_comparison %}
   <span class="text-secondary" title="{% trans "Compared with the catalog when next imported" %}">{% trans "Not compared" %}</span>
 {% endif %}
 """

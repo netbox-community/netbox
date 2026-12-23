@@ -9,6 +9,7 @@ from pathlib import Path
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.files.base import ContentFile
 from django.db import models, router, transaction
+from django.db.models import ProtectedError, RestrictedError
 from django.forms import ModelChoiceField, ModelMultipleChoiceField
 from django.utils.translation import gettext_lazy as _
 
@@ -26,8 +27,10 @@ from dcim.models import (
 )
 from dcim.models.device_component_templates import ModularComponentTemplateModel
 from ndx.catalog import COMPONENT_TABLES
+from ndx.constants import TRANSCEIVER_PROFILE_NAME
 from ndx.field_tracking import (
     FieldState,
+    expand_unit_choices,
     get_field_states,
     get_managed_values,
     get_pinned_fields,
@@ -58,7 +61,6 @@ __all__ = (
 
 logger = logging.getLogger('netbox.ndx.importers')
 
-TRANSCEIVER_PROFILE_NAME = 'Transceiver'
 TRANSCEIVER_PROFILE_FILE = (
     Path(__file__).resolve().parents[2] / 'dcim' / 'migrations' / 'initial_data' / 'module_type_profiles' /
     'transceiver.json'
@@ -202,8 +204,10 @@ class ComponentTemplatesMixin:
         if owned:
             actions.extend(
                 TemplateAction(key, TemplateAction.REMOVE, name, template=template)
-                for name, template in remaining.items()
-                if name not in items and resolve_template_name(name) in catalog_names
+                for name, template in order_for_removal({
+                    name: template for name, template in remaining.items()
+                    if name not in items and resolve_template_name(name) in catalog_names
+                })
             )
         return actions
 
@@ -272,7 +276,7 @@ class ComponentTemplatesMixin:
         model = type(template)
         label = f'{key} {template.name}'
         if dependents := get_template_dependents(template):
-            result.notes.append(_("{label}: kept, as removing it would also delete {dependents}").format(
+            result.notes.append(_("{label}: kept, as other templates depend on it ({dependents})").format(
                 label=label, dependents=', '.join(dependents)
             ))
             return
@@ -287,7 +291,7 @@ class ComponentTemplatesMixin:
         except PermissionsViolation:
             result.component_errors.append(_("{label}: permission denied to remove it").format(label=label))
             return
-        except AbortRequest as e:
+        except (AbortRequest, ProtectedError, RestrictedError) as e:
             result.component_errors.append(f'{label}: {get_error_message(e)}')
             return
         result.templates_removed.append(label)
@@ -460,7 +464,7 @@ class DCIMTypeImporter(Importer):
         values = {
             name: dtl[name] for name in self.form_class.base_fields
             if name in dtl and name not in EXCLUDED_PARENT_FIELDS and not isinstance(dtl[name], (list, dict)) and
-            (dtl[name] is not None or self.is_clearable(name))
+            (dtl[name] is not None or self.field_is_clearable(name))
         }
         values['model'] = entry.get('model')
         if 'slug' in self.form_class.base_fields:
@@ -470,7 +474,7 @@ class DCIMTypeImporter(Importer):
             values['part_number'] = str(entry['part_number'] or '').strip() or None
         return values
 
-    def is_clearable(self, name):
+    def field_is_clearable(self, name):
         """
         Return True if the catalog may clear the given field, by supplying a null value or no longer supplying one.
         """
@@ -492,7 +496,7 @@ class DCIMTypeImporter(Importer):
         # A field whose value the catalog no longer supplies is treated as if its value were null
         if record is not None:
             for name in get_managed_values(record.catalog_values):
-                if name not in values and self.is_clearable(name):
+                if name not in values and self.field_is_clearable(name):
                     values[name] = None
         return values, record
 
@@ -534,6 +538,7 @@ class DCIMTypeImporter(Importer):
             # An existing object keeps its manufacturer, model, and slug, as well as any field changed locally
             states, values = self.get_field_states(entry, dtl, match, choices)
             raw_values = self.get_catalog_values(entry, dtl, match)[0]
+            choices = expand_unit_choices(instance, values, choices)
             # A null value clears the field (the form ignores a null value)
             record = {
                 state.name: '' if raw_values.get(state.name) is None else raw_values[state.name]
@@ -684,7 +689,6 @@ class ModuleTypeImporter(EndOfLifeMixin, ComponentTemplatesMixin, DCIMTypeImport
                     state.status, state.write = FieldState.EMPTY, True
         elif match.obj.profile.name != TRANSCEIVER_PROFILE_NAME:
             # The catalog's attributes don't apply to another profile
-            states = [state for state in states if state.name != 'attribute_data']
             del values['attribute_data']
         return states, values
 
@@ -829,19 +833,39 @@ def get_field_values(instance):
     }
 
 
-def get_template_dependents(template):
+def order_for_removal(templates):
     """
-    Return descriptions of the other templates (such as child inventory items) which would be deleted along with the
-    given template. Port mappings are disregarded, as they are recreated from the catalog.
+    Return the items of a mapping of names to component templates, ordered such that children precede their parents.
+    """
+    by_pk = {template.pk: template for template in templates.values()}
+
+    def get_depth(template):
+        depth = 0
+        while (template := by_pk.get(getattr(template, 'parent_id', None))) is not None:
+            depth += 1
+        return depth
+
+    return sorted(templates.items(), key=lambda item: get_depth(item[1]), reverse=True)
+
+
+def get_template_dependents(template, ignore=()):
+    """
+    Return descriptions of the other templates (such as child interfaces or inventory items) which prevent the given
+    template from being deleted, or which would be deleted along with it. Children whose primary keys are listed in
+    `ignore` are disregarded, as are port mappings (which are recreated from the catalog).
     """
     dependents = []
     for relation in template._meta.related_objects:
         model = relation.related_model
-        if relation.on_delete is not models.CASCADE or model is PortTemplateMapping:
+        if (
+            relation.on_delete not in (models.CASCADE, models.PROTECT, models.RESTRICT) or
+            model is PortTemplateMapping
+        ):
             continue
         dependents.extend(
             f'{model._meta.verbose_name} {obj}'
             for obj in model._base_manager.filter(**{relation.field.name: template})
+            if model is not type(template) or obj.pk not in ignore
         )
     return dependents
 

@@ -14,14 +14,14 @@ from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import ImportResult, ImportSkipped, get_importer
 from .matching import redact_match
-from .metadata import update_enrichment, update_import_record
+from .metadata import acknowledge_retired_entry, get_import_record, update_enrichment, update_import_record
 from .utils import UNEXPECTED_ERROR, enforce_object_permission, event_scope
 
 __all__ = (
     'ImportAborted',
+    'entry_is_retired',
     'get_vendor_checksums',
     'import_entries',
-    'is_retired',
     'parse_ndx_id',
 )
 
@@ -106,7 +106,7 @@ def import_entry(result, user, client, checksums, target=None, choices=None):
         result.errors.append(str(error.message))
         return result
 
-    if is_retired(entry):
+    if entry_is_retired(entry):
         return import_successor(result, entry, user, client, checksums, target, choices)
     return import_fetched_entry(result, entry, result.ndx_id, user, client, checksums, target, choices)
 
@@ -265,7 +265,7 @@ def get_result_message(result, obj):
 # Retired entries
 #
 
-def is_retired(entry):
+def entry_is_retired(entry):
     """
     Return True if a catalog entry has been retired (and possibly replaced by another entry).
     """
@@ -298,12 +298,13 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
             ).format(ndx_id=ndx_id, successors=', '.join(successors))
         else:
             result.message = _("Skipped: {ndx_id} has been retired from the catalog.").format(ndx_id=ndx_id)
+        acknowledge_retired_entry(ndx_id, checksums, user)
         return result
 
     vendor_slug = entry.get('vendor_slug') or ''
     successor_id = f'{vendor_slug}/{successor_slug}'
     successor = client.get_entry(vendor_slug, successor_slug)
-    if error_of(successor) or not successor or is_retired(successor):
+    if error_of(successor) or not successor or entry_is_retired(successor):
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which could not be retrieved."
         ).format(ndx_id=ndx_id, successor=successor_id)
@@ -313,12 +314,21 @@ def import_successor(result, entry, user, client, checksums, target=None, choice
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which is of a different type or vendor."
         ).format(ndx_id=ndx_id, successor=successor_id)
+        acknowledge_retired_entry(ndx_id, checksums, user)
         return result
     # A target or field choices were decided by reviewing the retired entry, not its replacement
     if target is not None or choices:
         result.message = _(
             "Skipped: {ndx_id} has been replaced in the catalog by {successor}. Review {successor} instead."
         ).format(ndx_id=ndx_id, successor=successor_id)
+        return result
+
+    # The object tracked by the retired entry can't be updated if the replacement already tracks another
+    if get_import_record(ndx_id) is not None and get_import_record(successor_id) is not None:
+        result.message = _(
+            "Skipped: {ndx_id} has been replaced in the catalog by {successor}, which has been imported separately."
+        ).format(ndx_id=ndx_id, successor=successor_id)
+        acknowledge_retired_entry(ndx_id, checksums, user)
         return result
 
     result.skipped = False

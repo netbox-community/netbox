@@ -30,6 +30,9 @@ IMPORT_JOB_TIMEOUT_PER_ENTRY = 120
 # The NDX web portal
 WEB_URL = 'https://netboxlabs.com/ndx'
 
+# The core module type profile assigned to pluggable transceivers
+TRANSCEIVER_PROFILE_NAME = 'Transceiver'
+
 # Where users of the free tier can upgrade to obtain enrichment data
 UPGRADE_URL = 'https://netboxlabs.com/contact-us/'
 

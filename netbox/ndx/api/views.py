@@ -441,7 +441,11 @@ class CatalogViewSet(ViewSet):
                 target = importer.model.objects.restrict(request.user, 'change').filter(pk=target_id).first()
                 if target is None:
                     return Response({'target_id': [_("Object not found.")]}, status=status.HTTP_400_BAD_REQUEST)
-            if invalid := sorted(set(choices or ()) - importer.get_managed_fields(entry)):
+            # A choice may also be made for a previously imported field which the catalog no longer supplies
+            preview = importer.preview(entry, target=target)
+            redact_preview(preview, request.user)
+            valid_fields = importer.get_managed_fields(entry) | {state.name for state in preview.states}
+            if invalid := sorted(set(choices or ()) - valid_fields):
                 return Response(
                     {'choices': [_("Unknown fields: {fields}").format(fields=', '.join(invalid))]},
                     status=status.HTTP_400_BAD_REQUEST

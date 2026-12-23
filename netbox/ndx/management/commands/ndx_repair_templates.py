@@ -12,6 +12,7 @@ from ndx.importers.dcim import (
     ComponentTemplatesMixin,
     count_port_mappings,
     get_template_dependents,
+    order_for_removal,
     resolve_template_name,
 )
 from ndx.importers.workflow import parse_ndx_id
@@ -68,6 +69,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"{record.ndx_id}: skipped ({error.title})"))
                 continue
             dtl = entry.get('dtl') or {}
+            stale = defaultdict(dict)
             for key, model, templates in groups:
                 names = {item.get('name') for item in dtl.get(key) or [] if isinstance(item, dict)}
                 listed = [template for template in templates if template.name in names]
@@ -78,20 +80,26 @@ class Command(BaseCommand):
                         f"{'none' if not listed else 'more than one'} of them)"
                     ))
                     continue
-                for template in templates:
-                    if template.pk == listed[0].pk:
-                        continue
-                    if dependents := get_template_dependents(template):
+                stale[key].update({
+                    template.pk: (template, listed[0], names) for template in templates if template.pk != listed[0].pk
+                })
+            # Remove children first, so that a parent whose children are all removed can be removed as well
+            for key, items in stale.items():
+                removed_pks = set()
+                for pk, template in order_for_removal({pk: item[0] for pk, item in items.items()}):
+                    _template, listed, names = items[pk]
+                    if dependents := get_template_dependents(template, ignore=removed_pks):
                         self.stdout.write(self.style.WARNING(
-                            f"{record.ndx_id}: kept {key} {template.name} (removing it would also delete "
+                            f"{record.ndx_id}: kept {key} {template.name} (other templates depend on it: "
                             f"{', '.join(dependents)})"
                         ))
                         continue
-                    message = f"{record.ndx_id}: {key} {template.name} conflicts with {listed[0].name}"
+                    removed_pks.add(pk)
+                    message = f"{record.ndx_id}: {key} {template.name} conflicts with {listed.name}"
                     if count := count_port_mappings(template):
                         message += f" (and has {count} port mapping(s), which are restored by re-importing the entry)"
                     self.stdout.write(message)
-                    conflicts.append((record, obj, importer, template, listed[0], names))
+                    conflicts.append((record, obj, importer, template, listed, names))
 
         if not conflicts:
             self.stdout.write(self.style.SUCCESS("No conflicting templates to remove."))

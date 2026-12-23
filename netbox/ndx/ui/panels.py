@@ -64,7 +64,10 @@ class ImportRecordFieldsPanel(panels.ObjectPanel):
         }
 
     def should_render(self, context):
-        return context['tracked_object'] is not None
+        # An importer need not record the catalog's values
+        return context['tracked_object'] is not None and (
+            bool(context['rows']) or context['record'].awaiting_comparison
+        )
 
 
 class ManufacturerMappingPanel(panels.ObjectAttributesPanel):

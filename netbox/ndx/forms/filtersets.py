@@ -27,7 +27,7 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
     fieldsets = (
         FieldSet('q', 'filter_id'),
         FieldSet('entry_type', 'object_type_id', 'vendor_slug', 'source', name=_('Catalog Entry')),
-        FieldSet('status', 'match_method', 'has_conflicts', 'has_enrichment', name=_('Status')),
+        FieldSet('status', 'match_method', 'has_conflicts', 'pinned_fields', 'has_enrichment', name=_('Status')),
     )
     entry_type = forms.MultipleChoiceField(
         label=_('Entry type'),
@@ -64,6 +64,11 @@ class ImportRecordFilterForm(SavedFiltersMixin, FilterForm):
         widget=forms.Select(
             choices=BOOLEAN_WITH_BLANK_CHOICES
         )
+    )
+    pinned_fields = forms.CharField(
+        label=_('Pinned field'),
+        required=False,
+        help_text=_('Name of a pinned field (e.g. weight)')
     )
     has_enrichment = forms.NullBooleanField(
         label=_('Has enrichment'),

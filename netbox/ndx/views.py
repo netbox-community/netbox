@@ -563,12 +563,11 @@ class ImportRecordFieldsView(GetReturnURLMixin, BaseObjectView):
         if not names or action not in FieldChoices.values():
             messages.warning(request, _("No fields were selected."))
             return redirect(return_url)
-        labels = ', '.join(str(get_field_label(type(obj), name)) for name in names)
 
         try:
             with event_scope():
                 if action == FieldChoices.CHOICE_CATALOG:
-                    apply_catalog_values(record, names, request.user)
+                    names = apply_catalog_values(record, names, request.user)
                 else:
                     update_pinned_fields(record, pin=names)
         except PermissionsViolation:
@@ -580,6 +579,7 @@ class ImportRecordFieldsView(GetReturnURLMixin, BaseObjectView):
             ))
             return redirect(return_url)
 
+        labels = ', '.join(str(get_field_label(type(obj), name)) for name in names)
         if action == FieldChoices.CHOICE_CATALOG:
             messages.success(request, _("Applied the catalog values of {fields}.").format(fields=labels))
         else:

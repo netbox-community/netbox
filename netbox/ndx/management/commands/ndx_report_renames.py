@@ -6,7 +6,7 @@ from ndx.models import ImportRecord
 
 
 class Command(BaseCommand):
-    help = "List imported objects whose model names have since been changed in the NDX catalog"
+    help = "List imported objects whose model names differ from the NDX catalog"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -34,6 +34,6 @@ class Command(BaseCommand):
                 self.stdout.write(f"{record.ndx_id}: {record.object.model} -> {name}")
                 count += 1
         if count:
-            self.stdout.write(f"{count} object(s) have been renamed in the catalog.")
+            self.stdout.write(f"{count} object(s) have a different name in the catalog.")
         else:
-            self.stdout.write(self.style.SUCCESS("No objects have been renamed in the catalog."))
+            self.stdout.write(self.style.SUCCESS("No objects have a different name in the catalog."))

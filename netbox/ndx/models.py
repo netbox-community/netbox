@@ -142,12 +142,15 @@ class ImportRecord(ChangeLoggedModel):
         return self.match_method in (ImportRecordMatchChoices.MATCH_CREATED, ImportRecordMatchChoices.MATCH_LEGACY)
 
     @property
-    def is_compared(self):
+    def awaiting_comparison(self):
         """
-        Return True if the catalog values of the object's fields are known (i.e. it has been imported since they were
-        first recorded), such that its conflicts can be determined.
+        Return True if the object was imported before the catalog values of its fields were recorded, such that its
+        conflicts can't be determined until it is next imported.
         """
-        return bool(get_managed_values(self.catalog_values))
+        return (
+            self.match_method == ImportRecordMatchChoices.MATCH_LEGACY and
+            not get_managed_values(self.catalog_values)
+        )
 
     def get_conflicts(self, obj=None):
         """

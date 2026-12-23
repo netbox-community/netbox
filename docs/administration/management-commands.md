@@ -44,7 +44,7 @@ python3 netbox/manage.py ndx_repair_templates [--apply --user <username>]
 
 ## ndx_report_renames
 
-List the types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries whose model names have since been changed in the catalog. (Imported types are never renamed automatically; a type can be renamed from its NDX tab.) Pass `--vendor` to list only the types of a single vendor (identified by its catalog slug), and `--include-matched` to include existing types which were matched to catalog entries.
+List the types created by importing [NetBox Data Exchange](../features/ndx.md) catalog entries whose model names differ from the catalog (for example, because the catalog has since renamed them). (Imported types are never renamed automatically; a type can be renamed from its NDX tab.) Pass `--vendor` to list only the types of a single vendor (identified by its catalog slug), and `--include-matched` to include existing types which were matched to catalog entries.
 
 ```
 python3 netbox/manage.py ndx_report_renames [--vendor <slug>] [--include-matched]

@@ -75,6 +75,9 @@ class ImportRecordTestCase(
         ImportRecord.objects.filter(ndx_id='acme/model-2').update(
             catalog_values={'model': 'Model 2', 'comments': 'From NDX'}, conflicts=['comments']
         )
+        # A record without catalog values isn't awaiting comparison unless it predates them
+        self.assertNotContains(self.client.get(reverse('ndx:importrecord_list')), 'Not compared')
+        ImportRecord.objects.filter(ndx_id='acme/model-3').update(match_method=ImportRecordMatchChoices.MATCH_LEGACY)
         response = self.client.get(reverse('ndx:importrecord_list'))
         # A record whose object hasn't been compared with the catalog is indicated as such
         self.assertContains(response, 'Not compared', count=1)
@@ -1204,6 +1207,15 @@ class ObjectImportRecordViewTestCase(TestCase):
         self.assertContains(response, 'Use Catalog')
         self.assertNotContains(response, 'Keep Local')
 
+    def test_untracked_record_without_catalog_values(self):
+        # The importer of a plugin need not record catalog values
+        self.record.catalog_values = {}
+        self.record.conflicts = []
+        self.record.save()
+        response = self.client.get(self.url)
+        self.assertHttpStatus(response, 200)
+        self.assertNotContains(response, 'Catalog Values')
+
     def test_legacy_record_without_catalog_values(self):
         self.record.catalog_values = {}
         self.record.conflicts = []
@@ -1289,7 +1301,7 @@ class ObjectImportRecordViewTestCase(TestCase):
 
         # The rename is offered only to users who may change the record
         response = self.client.get(self.url)
-        self.assertContains(response, 'has been renamed to')
+        self.assertContains(response, 'in the catalog.')
         self.assertContains(response, 'New Name')
         self.assertNotContains(response, rename_url)
 
@@ -1318,7 +1330,7 @@ class ObjectImportRecordViewTestCase(TestCase):
         self.record.catalog_values = {**self.record.catalog_values, 'model': 'New Name'}
         self.record.pinned_fields = ['model']
         self.record.save()
-        self.assertNotContains(self.client.get(self.url), 'has been renamed to')
+        self.assertNotContains(self.client.get(self.url), 'in the catalog.')
 
 
 @override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
@@ -1405,7 +1417,7 @@ class CatalogEntryMatchNoticeTestCase(NDXViewTestCase):
         device_type, record = create_tracked_device_type(model='Old Name', ndx_id='cisco/catalyst-9300')
         response = self.client.get(self.url)
         # The catalog entry's current name differs from the object's
-        self.assertContains(response, 'has been renamed to')
+        self.assertContains(response, 'in the catalog.')
         self.assertContains(response, 'It can be renamed from its NDX tab.')
 
         ImportRecord.objects.filter(pk=record.pk).update(match_method=ImportRecordMatchChoices.MATCH_EXACT)
@@ -1413,7 +1425,7 @@ class CatalogEntryMatchNoticeTestCase(NDXViewTestCase):
         self.assertContains(response, 'Its local name is retained')
 
         ImportRecord.objects.filter(pk=record.pk).update(pinned_fields=['model'])
-        self.assertNotContains(self.client.get(self.url), 'has been renamed to')
+        self.assertNotContains(self.client.get(self.url), 'in the catalog.')
 
     def test_conflict_notice(self):
         device_type, _record = create_tracked_device_type(model='Catalyst 9300', ndx_id='cisco/catalyst-9300')

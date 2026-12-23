@@ -13,12 +13,14 @@ from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 
 from .choices import FieldChoices
+from .constants import TRANSCEIVER_PROFILE_NAME
 from .utils import normalize
 
 __all__ = (
     'IDENTITY_FIELDS',
     'KEEP_NAME_PIN',
     'FieldState',
+    'expand_unit_choices',
     'get_catalog_name',
     'get_field_states',
     'get_managed_values',
@@ -93,22 +95,51 @@ def same_value(model_field, a, b):
     return _comparable(model_field, a) == _comparable(model_field, b)
 
 
+def attributes_apply(obj, importing):
+    """
+    Return True if the catalog's attributes apply to an object. They describe a transceiver, so they don't apply to a
+    module type with another profile, nor to one without a profile (unless it is assigned one by an import).
+    """
+    if not hasattr(obj, 'profile'):
+        return True
+    return importing if obj.profile is None else obj.profile.name == TRANSCEIVER_PROFILE_NAME
+
+
+def expand_unit_choices(obj, values, choices):
+    """
+    Extend the choice of a catalog value for a unit, or for a measurement expressed in it, to the unit and all of its
+    measurements if the object's unit differs from the catalog's. Otherwise, a value would be stored in the wrong unit.
+    """
+    choices = dict(choices or {})
+    for unit_name, measurement_names in UNIT_GROUPS:
+        names = [name for name in (unit_name, *measurement_names) if name in values]
+        if unit_name not in names or not any(choices.get(name) == FieldChoices.CHOICE_CATALOG for name in names):
+            continue
+        model_field = obj._meta.get_field(unit_name)
+        if not same_value(model_field, getattr(obj, unit_name), values[unit_name]):
+            choices.update(dict.fromkeys(names, FieldChoices.CHOICE_CATALOG))
+    return choices
+
+
 def get_field_states(obj, record, values=None, choices=None):
     """
     Compare an object's fields with the catalog, returning a list of FieldStates. `values` are the catalog values to
     import (by default, those last imported per the import record), and `choices` maps field names to FieldChoices.
     """
-    choices = choices or {}
+    importing = values is not None
     tracked = get_managed_values(record.catalog_values) if record is not None else {}
     pinned = set(record.pinned_fields) if record is not None else set()
     if values is None:
         values = tracked
+    choices = expand_unit_choices(obj, values, choices)
 
     states = {}
     for name, catalog in get_managed_values(values).items():
         try:
             model_field = obj._meta.get_field(name)
         except FieldDoesNotExist:
+            continue
+        if name == 'attribute_data' and not attributes_apply(obj, importing):
             continue
         current = getattr(obj, model_field.attname)
         state = FieldState(name=name, current=current, catalog=catalog, status=FieldState.MANAGED)
@@ -149,7 +180,7 @@ def _hold(state):
 def _hold_unit_groups(states, choices):
     """
     Avoid changing a unit while a measurement expressed in it is kept, or writing a measurement in the catalog's
-    unit while the local unit is kept. Explicit choices are not overridden.
+    unit while the local unit is kept. Explicit choices (see expand_unit_choices()) are not overridden.
     """
     for unit_name, measurement_names in UNIT_GROUPS:
         unit = states.get(unit_name)

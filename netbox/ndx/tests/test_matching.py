@@ -29,6 +29,7 @@ from ndx.importers.dcim import DeviceTypeImporter
 from ndx.importers.metadata import apply_catalog_values, set_pinned_fields, update_pinned_fields
 from ndx.importers.utils import form_changes
 from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
+from users.models import User
 from utilities.exceptions import AbortRequest
 from utilities.testing import TestCase
 
@@ -507,6 +508,55 @@ class FieldOwnershipTestCase(ImportTestCase):
         self.assertEqual(DeviceType.objects.get().u_height, 1)
         self.assertNotIn('u_height', ImportRecord.objects.get().catalog_values)
 
+    def test_apply_measurement_with_unit(self):
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        for local, names, applied in (
+            # If the units differ, a measurement and its unit are applied together
+            ((11, 'lb'), ['weight'], ['weight', 'weight_unit']),
+            ((11, 'lb'), ['weight_unit'], ['weight', 'weight_unit']),
+            ((11, 'kg'), ['weight'], ['weight']),
+        ):
+            with self.subTest(local=local, names=names):
+                device_type.weight, device_type.weight_unit = local
+                device_type.save()
+                self.assertCountEqual(
+                    apply_catalog_values(ImportRecord.objects.get(), names, self.user), applied
+                )
+                device_type.refresh_from_db()
+                self.assertEqual((device_type.weight, device_type.weight_unit), (6.5, 'kg'))
+                self.assertEqual(ImportRecord.objects.get().conflicts, [])
+
+    def test_import_measurement_with_unit(self):
+        # Choosing the catalog's value for a measurement applies its unit as well, which is not pinned
+        self.run_import(device_type_entry())
+        device_type = DeviceType.objects.get()
+        device_type.weight, device_type.weight_unit = 11, 'lb'
+        device_type.save()
+        result = self.run_import(device_type_entry(), choices={
+            'weight': FieldChoices.CHOICE_CATALOG, 'weight_unit': FieldChoices.CHOICE_LOCAL,
+        })
+        self.assertEqual(result.conflicts, [])
+        device_type.refresh_from_db()
+        self.assertEqual((device_type.weight, device_type.weight_unit), (6.5, 'kg'))
+        self.assertEqual(ImportRecord.objects.get().pinned_fields, [])
+
+    def test_attributes_of_other_profile_ignored(self):
+        # The catalog's transceiver attributes don't apply to a module type assigned another profile (or none)
+        self.run_import(module_type_entry())
+        profile = ModuleTypeProfile.objects.create(name='Custom')
+        for profile, attributes in ((profile, {'vendor': 'Acme'}), (None, None)):
+            with self.subTest(profile=profile):
+                module_type = ModuleType.objects.get()
+                module_type.profile, module_type.attribute_data = profile, attributes
+                module_type.save()
+                record = ImportRecord.objects.get()
+                self.assertEqual(record.conflicts, [])
+                self.assertNotIn('attribute_data', [state.name for state in get_field_states(module_type, record)])
+                with self.assertRaises(AbortRequest):
+                    apply_catalog_values(record, ['attribute_data'], self.user)
+                self.assertEqual(ModuleType.objects.get().attribute_data, attributes)
+
     def test_pin_with_stale_record(self):
         self.run_import(device_type_entry())
         stale = ImportRecord.objects.get()
@@ -754,6 +804,31 @@ class ComponentTemplateTestCase(ImportTestCase):
         self.assertEqual(result.templates_removed, ['rear-ports Rear1'])
         self.assertEqual(device_type.port_mappings.get().rear_port.name, 'Rear{vc_position:1}')
 
+    def test_duplicate_parent_template_removed(self):
+        # A leftover parent interface can be removed only once its leftover child has been removed
+        entry = self.get_entry('X{vc_position:1}', 'X{vc_position:1}.100')
+        self.run_import(entry)
+        device_type = DeviceType.objects.get()
+        parent = InterfaceTemplate.objects.create(device_type=device_type, name='X1', type='1000base-t')
+        InterfaceTemplate.objects.create(device_type=device_type, name='X1.100', type='virtual', parent=parent)
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.templates_removed, ['interfaces X1.100', 'interfaces X1'])
+        self.assertEqual(device_type.interfacetemplates.count(), 2)
+
+    def test_duplicate_parent_template_kept(self):
+        # A leftover parent interface with a child which is not in the catalog is kept
+        entry = self.get_entry('X{vc_position:1}')
+        self.run_import(entry)
+        device_type = DeviceType.objects.get()
+        parent = InterfaceTemplate.objects.create(device_type=device_type, name='X1', type='1000base-t')
+        InterfaceTemplate.objects.create(device_type=device_type, name='X1.200', type='virtual', parent=parent)
+        result = self.run_import(entry)
+        self.assertTrue(result.success, result.errors)
+        self.assertEqual(result.templates_removed, [])
+        self.assertIn('X1.200', result.notes[0])
+        self.assertTrue(device_type.interfacetemplates.filter(name='X1').exists())
+
     def test_unrelated_template_kept(self):
         self.run_import(self.get_entry('Gi1'))
         device_type = DeviceType.objects.get()
@@ -844,6 +919,33 @@ class RetiredEntryTestCase(ImportTestCase):
         self.assertEqual(result.object, record.object)
         record.refresh_from_db()
         self.assertEqual(record.ndx_id, 'cisco/catalyst-9300-v2')
+
+    def test_superseded_by_imported_entry(self):
+        # A retired entry whose replacement has been imported separately is skipped, and not offered for update again
+        self.run_import(device_type_entry())
+        successor = device_type_entry(slug='catalyst-9300-v2', model='Catalyst 9300 v2')
+        successor['part_number'] = 'C9300-V2'
+        self.run_import(successor)
+        self.assertEqual(ImportRecord.objects.count(), 2)
+        ImportRecord.objects.update(status='check-required', checksum='old')
+        retired = device_type_entry(superseded_by='catalyst-9300-v2', dtl={})
+        result = self.run_import(retired, client=get_client(retired, successor))
+        self.assertTrue(result.skipped)
+        self.assertIn('imported separately', result.message)
+        record = ImportRecord.objects.get(ndx_id='cisco/catalyst-9300')
+        self.assertEqual((record.status, record.checksum), ('current', 'abc123'))
+        self.assertEqual(ImportRecord.objects.get(ndx_id='cisco/catalyst-9300-v2').status, 'check-required')
+
+    def test_retired_record_acknowledged(self):
+        self.run_import(device_type_entry())
+        ImportRecord.objects.update(status='check-required', checksum='old')
+        retired = device_type_entry(retired=True, dtl={})
+        # The record is unchanged if the user may not change its object
+        user = User.objects.create_user(username='unprivileged')
+        import_entries(['cisco/catalyst-9300'], user, client=get_client(retired))
+        self.assertEqual(ImportRecord.objects.get().status, 'check-required')
+        self.assertTrue(self.run_import(retired).skipped)
+        self.assertEqual(ImportRecord.objects.get().status, 'current')
 
     def test_superseded_failure(self):
         self.run_import(device_type_entry())

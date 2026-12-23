@@ -147,29 +147,29 @@ class NDXReportRenamesCommandTestCase(TestCase):
         self.assertNotIn('Old Pinned', output)
         self.assertNotIn('Unchanged', output)
         self.assertNotIn('No Values', output)
-        self.assertIn('3 object(s) have been renamed in the catalog.', output)
+        self.assertIn('3 object(s) have a different name in the catalog.', output)
 
     def test_include_matched(self):
         output = self.call('--include-matched')
         self.assertIn('cisco/model-2: Old Matched -> New Matched', output)
-        self.assertIn('4 object(s) have been renamed in the catalog.', output)
+        self.assertIn('4 object(s) have a different name in the catalog.', output)
 
     def test_vendor(self):
         output = self.call('--vendor', 'juniper')
         self.assertIn('juniper/model-6: Old Juniper -> New Juniper', output)
         self.assertNotIn('cisco/', output)
-        self.assertIn('1 object(s) have been renamed in the catalog.', output)
+        self.assertIn('1 object(s) have a different name in the catalog.', output)
 
     def test_none_renamed(self):
         output = self.call('--vendor', 'arista')
-        self.assertEqual(output.strip(), 'No objects have been renamed in the catalog.')
+        self.assertEqual(output.strip(), 'No objects have a different name in the catalog.')
 
     def test_orphaned_record(self):
         # A record whose object no longer exists is ignored
         create_import_record(DeviceType(pk=999999), 'cisco/orphan', catalog_values={'model': 'Orphan'})
         output = self.call()
         self.assertNotIn('cisco/orphan', output)
-        self.assertIn('3 object(s) have been renamed', output)
+        self.assertIn('3 object(s) have a different name', output)
 
 
 @override_settings(NDX_API_TOKEN='token', ISOLATED_DEPLOYMENT=False)
@@ -392,6 +392,18 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
         self.assertFalse(PortTemplateMapping.objects.exists())
         self.assertTrue(device_type.frontporttemplates.filter(name='Front1').exists())
 
+    def test_conflicting_parent_removed(self):
+        names = ('X{vc_position}', 'X{vc_position}.100', 'X0', 'X0.100')
+        device_type = self.create_device_type(names=names)
+        parent = device_type.interfacetemplates.get(name='X0')
+        device_type.interfacetemplates.filter(name='X0.100').update(type='virtual', parent=parent)
+        self.client.get_entry.side_effect = None
+        self.client.get_entry.return_value = mock_entry(
+            slug='model', dtl={'interfaces': [{'name': name} for name in names[:2]]}
+        )
+        self.call('--apply', '--user', 'admin')
+        self.assertEqual(self.get_names(device_type), sorted(names[:2]))
+
     def test_template_with_dependents_kept(self):
         device_type = self.create_device_type(names=())
         parent = InventoryItemTemplate.objects.create(device_type=device_type, name='Card0')
@@ -404,6 +416,6 @@ class NDXRepairTemplatesCommandTestCase(TestCase):
 
         output = self.call('--apply', '--user', 'admin')
 
-        self.assertIn('kept inventory-items Card0 (removing it would also delete', output)
+        self.assertIn('kept inventory-items Card0 (other templates depend on it: ', output)
         self.assertIn('Child', output)
         self.assertEqual(device_type.inventoryitemtemplates.count(), 3)

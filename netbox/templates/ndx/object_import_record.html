@@ -16,7 +16,7 @@
     <div class="alert alert-info d-flex justify-content-between align-items-center" role="alert">
       <div>
         {% blocktrans trimmed with name=catalog_name object_type=object|meta:"verbose_name" %}
-          This {{ object_type }} has been renamed to <strong>{{ name }}</strong> in the catalog.
+          This {{ object_type }} is named <strong>{{ name }}</strong> in the catalog.
         {% endblocktrans %}
         {% if not record.is_owned %}
           {% trans "Its local name is retained, as it was not created by importing the catalog entry." %}

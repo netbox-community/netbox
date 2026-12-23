@@ -5,14 +5,16 @@ from django.db import IntegrityError, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from ndx.choices import ImportRecordSourceChoices, ImportRecordStatusChoices
-from ndx.field_tracking import get_field_states
+from ndx.choices import FieldChoices, ImportRecordSourceChoices, ImportRecordStatusChoices
+from ndx.field_tracking import expand_unit_choices, get_field_states, get_managed_values
+from ndx.utils import can_change
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import ImportSkipped, get_importer
 from .utils import enforce_object_permission, save_form, upsert
 
 __all__ = (
+    'acknowledge_retired_entry',
     'apply_catalog_values',
     'get_import_record',
     'get_other_record',
@@ -119,6 +121,21 @@ def update_import_record(obj, ndx_id, entry, checksums, result):
             object=obj, ndx_id=other.ndx_id
         ))
     return record
+
+
+def acknowledge_retired_entry(ndx_id, checksums, user):
+    """
+    Mark the import record (if any) of a retired catalog entry which can't be updated as current, so that it isn't
+    repeatedly offered for update. Like a catalog sync, this is not change-logged.
+    """
+    record = get_import_record(ndx_id)
+    if record is None or not (checksum := checksums.get(record.vendor_slug)):
+        return
+    if record.object is not None and not can_change(user, record.object):
+        return
+    type(record).objects.filter(pk=record.pk).update(
+        checksum=checksum, status=ImportRecordStatusChoices.STATUS_CURRENT
+    )
 
 
 def update_enrichment(record, entry, result):
@@ -241,9 +258,11 @@ def _save_pinned_fields(record, get_fields):
 def apply_catalog_values(record, names, user):
     """
     Replace the local values of the given fields of an import record's object with the catalog's values (as of the last
-    import), and unpin the fields. Raises AbortRequest if the record's object or the catalog's values have since
-    changed such that the fields can't be applied, PermissionsViolation if the user may not modify the object, or
-    ValidationError if a value is invalid.
+    import), and unpin the fields. A measurement and its unit are applied together if the units differ. Returns the
+    names of the fields to which values were applied.
+
+    Raises AbortRequest if the record's object or the catalog's values have since changed such that the fields can't be
+    applied, PermissionsViolation if the user may not modify the object, or ValidationError if a value is invalid.
     """
     from ndx.signals import importing
 
@@ -262,6 +281,8 @@ def apply_catalog_values(record, names, user):
         states = {state.name: state for state in get_field_states(obj, record)}
         if unknown := sorted(set(names) - set(states)):
             raise AbortRequest(_("Unknown fields: {fields}").format(fields=', '.join(unknown)))
+        choices = dict.fromkeys(names, FieldChoices.CHOICE_CATALOG)
+        names = list(expand_unit_choices(obj, get_managed_values(record.catalog_values), choices))
 
         if fields := [name for name in names if not states[name].equal]:
             if not user.has_perm(f'{model._meta.app_label}.change_{model._meta.model_name}'):
@@ -281,3 +302,4 @@ def apply_catalog_values(record, names, user):
                 )
             enforce_object_permission(obj, user, 'change')
         update_pinned_fields(record, unpin=names)
+    return names
