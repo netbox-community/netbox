@@ -470,6 +470,20 @@ class ImportFormTestCase(TestCase):
             {'a': '4', 'b': '5', 'c': '6'},
         ])
 
+    def test_csv_delimiter_does_not_persist(self):
+        """
+        Selecting a CSV delimiter must not affect later imports which fall back to the default delimiter.
+        """
+        form = BulkImportForm()
+        form._clean_csv("name;slug\nRegion 1;region-1\n", delimiter=';')
+
+        # The delimiter can't be detected for a single column
+        self.assertEqual(form._clean_csv("name\nNOC; Durham\n"), [{'name': 'NOC; Durham'}])
+
+        # The delimiter can't be detected for malformed data
+        with self.assertRaisesMessage(forms.ValidationError, "Row 1: Expected 2 columns but found 3"):
+            form._clean_csv("name,slug\nRegion 1,region-1,foo\n")
+
 
 class BulkRenameFormTestCase(TestCase):
     def test_no_strip_whitespace(self):

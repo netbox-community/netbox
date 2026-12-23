@@ -117,8 +117,8 @@ class BulkImportForm(ChangelogMessageMixin, BackgroundJobMixin, SyncedDataMixin,
             except csv.Error:
                 dialect = csv.excel
         elif delimiter in (CSVDelimiterChoices.COMMA, CSVDelimiterChoices.SEMICOLON, CSVDelimiterChoices.PIPE):
-            dialect = csv.excel
-            dialect.delimiter = delimiter
+            # Subclass the Excel dialect to avoid modifying it for the entire process
+            dialect = type('dialect', (csv.excel,), {'delimiter': delimiter})
         elif delimiter == CSVDelimiterChoices.TAB:
             dialect = csv.excel_tab
         else:
