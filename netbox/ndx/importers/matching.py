@@ -48,8 +48,6 @@ class Match:
     # The reason the entry can be neither matched nor imported as a new object, and the object (if any) responsible
     blocked: str = ''
     blocked_object: object = None
-    # The former model name by which the object was matched
-    alias: str = ''
     # Whether the matched object has been omitted because the user may not view it
     hidden: bool = False
 
@@ -142,21 +140,21 @@ def get_former_name(obj, entry):
 
 def _get_rules(model, entry):
     """
-    Yield a tuple of the match method, predicate, and matched alias (if any) for each matching rule, in order.
+    Yield a tuple of the match method and predicate for each matching rule, in order.
     """
     name, part_number, slug = _get_keys(entry)
     if name:
-        yield ImportRecordMatchChoices.MATCH_EXACT, (lambda obj: obj.model == name), ''
-        yield ImportRecordMatchChoices.MATCH_NAME, (lambda obj: normalize(obj.model) == normalize(name)), ''
+        yield ImportRecordMatchChoices.MATCH_EXACT, (lambda obj: obj.model == name)
+        yield ImportRecordMatchChoices.MATCH_NAME, (lambda obj: normalize(obj.model) == normalize(name))
     for alias in get_aliases(entry):
-        yield ImportRecordMatchChoices.MATCH_EXACT, (lambda obj, a=alias: obj.model == a), alias
-        yield ImportRecordMatchChoices.MATCH_NAME, (lambda obj, a=alias: normalize(obj.model) == normalize(a)), alias
+        yield ImportRecordMatchChoices.MATCH_EXACT, (lambda obj, a=alias: obj.model == a)
+        yield ImportRecordMatchChoices.MATCH_NAME, (lambda obj, a=alias: normalize(obj.model) == normalize(a))
     if part_number and _has_field(model, 'part_number'):
         yield ImportRecordMatchChoices.MATCH_PART_NUMBER, (
             lambda obj: (obj.part_number or '').strip().lower() == part_number.lower()
-        ), ''
+        )
     if slug and _has_field(model, 'slug'):
-        yield ImportRecordMatchChoices.MATCH_SLUG, (lambda obj: obj.slug == slug), ''
+        yield ImportRecordMatchChoices.MATCH_SLUG, (lambda obj: obj.slug == slug)
 
 
 def _get_candidates(model, manufacturer, entries):
@@ -254,13 +252,12 @@ def _resolve(model, entry, ndx_id, record, manufacturer, tracked, candidates, ow
         return Match(record=record)
 
     available = [obj for obj in candidates if owners.get(obj.pk) in (None, ndx_id)]
-    for method, predicate, alias in _get_rules(model, entry):
+    for method, predicate in _get_rules(model, entry):
         if matched := [obj for obj in available if predicate(obj)]:
             if len(matched) == 1:
-                return Match(obj=matched[0], method=method, record=record, manufacturer=manufacturer, alias=alias)
+                return Match(obj=matched[0], method=method, record=record, manufacturer=manufacturer)
             return Match(
-                method=method, record=record, manufacturer=manufacturer, candidates=matched[:MAX_CANDIDATES],
-                alias=alias
+                method=method, record=record, manufacturer=manufacturer, candidates=matched[:MAX_CANDIDATES]
             )
 
     # A new object can't be created if an object tracked by another entry has the same model name or slug

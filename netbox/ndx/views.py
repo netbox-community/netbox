@@ -196,13 +196,12 @@ class CatalogEntryReviewView(NDXView):
                     object_type=model._meta.verbose_name
                 ))
 
-        client = get_client()
-        auto = importer.preview(entry, client=client)
+        auto = importer.preview(entry)
         redact_match(auto.match, request.user)
         # Selecting the automatically matched object is equivalent to selecting none
         if target is not None and auto.match.obj is not None and target.pk == auto.match.obj.pk:
             target = None
-        preview = importer.preview(entry, target=target, client=client) if target is not None else auto
+        preview = importer.preview(entry, target=target) if target is not None else auto
         # The automatically matched object is omitted if the user may not view it
         auto_object = auto.match.obj
         if auto_object is not None and not can_view(request.user, auto_object):

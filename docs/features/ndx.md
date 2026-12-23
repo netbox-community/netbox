@@ -39,7 +39,7 @@ Before importing an entry, NetBox looks for an existing object to update in plac
 5. An object with the same part number (device and module types)
 6. An object with the same slug (device and rack types)
 
-The first rule which matches exactly one object is used. If a rule matches several objects, the entry is skipped and the candidates are listed: Click **Review** on the entry to select one. An object which is tracked by a different catalog entry is never matched, and an entry whose model name or slug is used by such an object is skipped. A former model name of the entry is not matched if it has since become the name of another catalog entry (or if the catalog can't be searched to confirm otherwise).
+The first rule which matches exactly one object is used. If a rule matches several objects, the entry is skipped and the candidates are listed: Click **Review** on the entry to select one. An object which is tracked by a different catalog entry is never matched, and an entry whose model name or slug is used by such an object is skipped.
 
 The catalog view indicates for each entry whether it has been imported, matches an existing object, or matches several objects, and each entry's detail page describes the effect of importing it.
 

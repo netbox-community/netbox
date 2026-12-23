@@ -125,7 +125,7 @@ def import_fetched_entry(result, entry, ndx_id, user, client, checksums, target=
         return result
     result.name = importer.get_name(entry)
 
-    match = importer.resolve(entry, target=target, client=client)
+    match = importer.resolve(entry, target=target)
     # Objects which the user may not view are not identified
     candidates = redact_match(match, user)
     if match.blocked:

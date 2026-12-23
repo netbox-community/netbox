@@ -24,7 +24,6 @@ from dcim.models import (
 )
 from dcim.models.device_component_templates import ModularComponentTemplateModel
 from ndx.catalog import COMPONENT_TABLES
-from ndx.client import error_of, get_client
 from ndx.field_tracking import (
     FieldState,
     get_field_states,
@@ -33,11 +32,10 @@ from ndx.field_tracking import (
     same_value,
     to_json,
 )
-from ndx.utils import normalize
 from utilities.exceptions import AbortRequest, PermissionsViolation
 
 from .base import Importer, ImportPreview, register_importer
-from .matching import Match, get_former_name, resolve_entry
+from .matching import get_former_name, resolve_entry
 from .utils import (
     enforce_object_permission,
     event_scope,
@@ -431,31 +429,8 @@ class DCIMTypeImporter(Importer):
     # Fields which keep their value when the catalog no longer supplies one
     retained_fields = ('end_of_life', 'attribute_data')
 
-    def resolve(self, entry, target=None, client=None):
-        match = resolve_entry(self.model, entry, target=target)
-        if match.obj is None or not match.alias or target is not None:
-            return match
-
-        # A former model name of the entry may since have been assigned to another catalog entry
-        collision = find_alias_collision(client or get_client(), entry, match.alias)
-        if collision is None:
-            message = _(
-                "{object} has a former model name of this entry ({alias}), but the catalog could not be searched for "
-                "another entry with that name. Try again later, or select the object to link to explicitly."
-            )
-        elif collision:
-            message = _(
-                "{object} has a former model name of this entry ({alias}), which is the name of another catalog entry. "
-                "Select the object to link to explicitly."
-            )
-        else:
-            return match
-        return Match(
-            record=match.record,
-            manufacturer=match.manufacturer,
-            blocked=message.format(object=match.obj, alias=match.alias),
-            blocked_object=match.obj,
-        )
+    def resolve(self, entry, target=None):
+        return resolve_entry(self.model, entry, target=target)
 
     def get_required_permissions(self, entry, instance):
         perms = super().get_required_permissions(entry, instance)
@@ -582,8 +557,8 @@ class DCIMTypeImporter(Importer):
         }
         return obj
 
-    def preview(self, entry, target=None, client=None, choices=None):
-        match = self.resolve(entry, target=target, client=client)
+    def preview(self, entry, target=None, choices=None):
+        match = self.resolve(entry, target=target)
         preview = ImportPreview(
             match=match,
             manufacturer_exists=find_manufacturer(entry.get('manufacturer')) is not None,
@@ -940,39 +915,3 @@ def to_python_values(model, values):
         if isinstance(field, models.DecimalField) and isinstance(converted[name], Decimal):
             converted[name] = converted[name].quantize(Decimal(1).scaleb(-field.decimal_places))
     return converted
-
-
-# Search parameters for an alias collision check
-ALIAS_SEARCH_PAGE_SIZE = 100
-ALIAS_SEARCH_MAX_PAGES = 5
-
-
-def find_alias_collision(client, entry, alias):
-    """
-    Return True if a former model name of the catalog entry is the current model name or part number of another entry
-    of the same vendor and type, False if not, or None if the catalog cannot be searched.
-    """
-    offset = 0
-    for __ in range(ALIAS_SEARCH_MAX_PAGES):
-        response = client.search(
-            q=alias,
-            vendor=entry.get('vendor_slug'),
-            entry_type=entry.get('type') or 'device-type',
-            offset=offset,
-            limit=ALIAS_SEARCH_PAGE_SIZE,
-        )
-        results = response.get('results')
-        if error_of(response) or not isinstance(results, list):
-            return None
-        for other in results:
-            if not isinstance(other, dict) or other.get('slug') == entry.get('slug'):
-                continue
-            if other.get('superseded_by') or other.get('retired'):
-                continue
-            if normalize(alias) in (normalize(other.get('model')), normalize(other.get('part_number'))):
-                return True
-        offset += len(results)
-        total = response.get('total')
-        if not results or not isinstance(total, int) or offset >= total:
-            return False
-    return None

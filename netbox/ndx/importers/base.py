@@ -190,7 +190,7 @@ class Importer:
         """
         raise NotImplementedError
 
-    def resolve(self, entry, target=None, client=None):
+    def resolve(self, entry, target=None):
         """
         Return a Match for the existing object (if any) which the catalog entry should update: `target` if given (an
         object chosen by the user), the object tracked by the entry's import record, or else the object returned by
@@ -240,11 +240,11 @@ class Importer:
         """
         raise NotImplementedError
 
-    def preview(self, entry, target=None, client=None, choices=None):
+    def preview(self, entry, target=None, choices=None):
         """
         Return an ImportPreview describing the effect of importing the catalog entry. Must not write to the database.
         """
-        return ImportPreview(match=self.resolve(entry, target=target, client=client))
+        return ImportPreview(match=self.resolve(entry, target=target))
 
     def post_import(self, obj, entry, user, client, result):
         """

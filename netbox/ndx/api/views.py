@@ -354,7 +354,7 @@ class CatalogViewSet(ViewSet):
             if target is None:
                 return Response({'target_id': [_("Object not found.")]}, status=status.HTTP_400_BAD_REQUEST)
 
-        preview = importer.preview(entry, target=target, client=self.client)
+        preview = importer.preview(entry, target=target)
         hidden = redact_preview(preview, request.user)
         match = preview.match
 

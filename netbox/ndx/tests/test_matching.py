@@ -33,10 +33,8 @@ from .utils import (
     create_import_record,
     mock_enrichment,
     mock_entry,
-    mock_error_response,
     mock_manifest_response,
     mock_pdu_entry,
-    mock_search_response,
 )
 
 
@@ -70,7 +68,6 @@ def get_client(*entries):
     client.get_manifest.return_value = mock_manifest_response({'cisco': 'abc123'})
     client.get_entry.side_effect = lambda vendor_slug, slug: entries[f'{vendor_slug}/{slug}']
     client.get_image.return_value = None
-    client.search.return_value = mock_search_response()
     return client
 
 
@@ -241,32 +238,17 @@ class MatchingTestCase(ImportTestCase):
         result = self.assertMatched(entry, device_type, ImportRecordMatchChoices.MATCH_EXACT)
         self.assertTrue(result.matched)
 
-    def test_alias_collision(self):
-        DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
+    def test_alias_agreement(self):
+        # The catalog list, Review, and import agree on a match by former model name, relying on the catalog's aliases
+        # rather than searching for other entries
+        device_type = DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
         entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
+        listed = annotate_matches([dict(entry, import_record=None)], self.user)[0]['match']
+        self.assertEqual(listed.obj, device_type)
+        self.assertEqual(get_importer('device-type').preview(entry).match.obj, device_type)
         client = get_client(entry)
-        client.search.return_value = mock_search_response([
-            {'vendor_slug': 'cisco', 'slug': 'catalyst-9300-old', 'model': 'Catalyst 9300 Old'},
-        ])
-        result = self.run_import(entry, client=client)
-        self.assertTrue(result.skipped)
-        self.assertIn('name of another catalog entry', result.message)
-
-        # A retired entry does not collide
-        client.search.return_value = mock_search_response([
-            {'vendor_slug': 'cisco', 'slug': 'catalyst-9300-old', 'model': 'Catalyst 9300 Old', 'retired': True},
-        ])
-        result = self.run_import(entry, client=client)
-        self.assertTrue(result.success, result.message)
-
-    def test_alias_unchecked(self):
-        DeviceType.objects.create(manufacturer=self.manufacturer, model='Catalyst 9300 Old', slug='c9300')
-        entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
-        client = get_client(entry)
-        client.search.return_value = mock_error_response(429)
-        result = self.run_import(entry, client=client)
-        self.assertTrue(result.skipped)
-        self.assertIn('could not be searched', result.message)
+        self.assertEqual(self.run_import(entry, client=client).object, device_type)
+        client.search.assert_not_called()
 
     def test_required_permissions(self):
         importer = get_importer('device-type')
@@ -595,12 +577,12 @@ class FieldOwnershipTestCase(ImportTestCase):
         self.run_import(device_type_entry(model='Catalyst 9300 Old'))
         entry = device_type_entry(model_aliases=['Catalyst 9300 Old'])
         importer = get_importer('device-type')
-        preview = importer.preview(entry, client=get_client())
+        preview = importer.preview(entry)
         self.assertEqual(preview.former_name, 'Catalyst 9300 Old')
         self.assertEqual(get_rename(preview, entry), 'Catalyst 9300')
 
         ImportRecord.objects.update(pinned_fields=[KEEP_NAME_PIN])
-        preview = importer.preview(entry, client=get_client())
+        preview = importer.preview(entry)
         self.assertEqual(get_rename(preview, entry), '')
 
     def test_hidden_object_fields(self):
@@ -620,7 +602,7 @@ class FieldOwnershipTestCase(ImportTestCase):
         device_type = DeviceType.objects.create(
             manufacturer=self.manufacturer, model='Catalyst 9300', slug='c9300', comments='Local'
         )
-        preview = get_importer('device-type').preview(device_type_entry(), client=get_client())
+        preview = get_importer('device-type').preview(device_type_entry())
         self.assertEqual(preview.match.obj, device_type)
         self.assertEqual([state.name for state in preview.undecided], ['comments'])
         self.assertEqual(preview.components[0]['add'], 1)
@@ -749,7 +731,7 @@ class ComponentTemplateTestCase(ImportTestCase):
         device_type = DeviceType.objects.get()
         device_type.interfacetemplates.filter(name='Gi2').update(type='virtual')
         entry = self.get_entry('GigabitEthernet{vc_position:1}/0/1', 'Gi2', 'Gi3')
-        preview = get_importer('device-type').preview(entry, client=get_client())
+        preview = get_importer('device-type').preview(entry)
         interfaces = preview.components[0]
         self.assertEqual(interfaces['add'], 1)
         self.assertEqual(interfaces['update'], 1)
@@ -760,7 +742,7 @@ class ComponentTemplateTestCase(ImportTestCase):
         # New templates whose names resolve to the same name are previewed as they are imported
         self.run_import(self.get_entry('Gi1'))
         entry = self.get_entry('Gi1', 'Gi1/0/1', 'Gi{vc_position:1}/0/1')
-        interfaces = get_importer('device-type').preview(entry, client=get_client()).components[0]
+        interfaces = get_importer('device-type').preview(entry).components[0]
         self.assertEqual((interfaces['add'], interfaces['kept']), (1, 1))
         result = self.run_import(entry)
         self.assertEqual(result.templates_added, ['interfaces Gi1/0/1'])
@@ -768,7 +750,7 @@ class ComponentTemplateTestCase(ImportTestCase):
 
     def test_preview_hash(self):
         def get_hash(entry):
-            return get_importer('device-type').preview(entry, client=get_client()).hash
+            return get_importer('device-type').preview(entry).hash
 
         # A new object
         entry = self.get_entry('Gi1')
@@ -794,14 +776,14 @@ class ComponentTemplateTestCase(ImportTestCase):
         entry = mock_pdu_entry()
         self.run_import(entry)
         with patch('ndx.importers.dcim.form_changes', wraps=form_changes) as mock_form_changes:
-            preview = get_importer('device-type').preview(entry, client=get_client())
+            preview = get_importer('device-type').preview(entry)
         mock_form_changes.assert_not_called()
         self.assertEqual([component['update'] for component in preview.components], [0, 0])
 
         device_type = DeviceType.objects.get()
         device_type.poweroutlettemplates.filter(name='Outlet 1').update(power_port=None)
         with patch('ndx.importers.dcim.form_changes', wraps=form_changes) as mock_form_changes:
-            preview = get_importer('device-type').preview(entry, client=get_client())
+            preview = get_importer('device-type').preview(entry)
         self.assertEqual(mock_form_changes.call_count, 1)
         self.assertEqual([component['update'] for component in preview.components], [0, 1])
 
