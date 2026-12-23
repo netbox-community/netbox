@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 05:02+0000\n"
+"POT-Creation-Date: 2026-12-23 05:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1524,7 +1524,7 @@ msgstr ""
 
 #: netbox/circuits/models/circuits.py:78
 #: netbox/circuits/models/virtual_circuits.py:60 netbox/core/models/data.py:53
-#: netbox/core/models/jobs.py:102 netbox/dcim/models/cables.py:113
+#: netbox/core/models/jobs.py:104 netbox/dcim/models/cables.py:113
 #: netbox/dcim/models/cooling.py:46 netbox/dcim/models/cooling.py:130
 #: netbox/dcim/models/device_components.py:645
 #: netbox/dcim/models/device_components.py:1909
@@ -1664,7 +1664,7 @@ msgstr ""
 #: netbox/circuits/models/providers.py:21
 #: netbox/circuits/models/providers.py:63
 #: netbox/circuits/models/providers.py:98 netbox/core/models/data.py:40
-#: netbox/core/models/jobs.py:57 netbox/dcim/models/cables.py:57
+#: netbox/core/models/jobs.py:59 netbox/dcim/models/cables.py:57
 #: netbox/dcim/models/cooling.py:36 netbox/dcim/models/cooling.py:125
 #: netbox/dcim/models/device_component_templates.py:61
 #: netbox/dcim/models/device_components.py:67 netbox/dcim/models/devices.py:579
@@ -2761,7 +2761,7 @@ msgid "Change logging is not supported for this object type ({type})."
 msgstr ""
 
 #: netbox/core/models/config.py:22 netbox/core/models/data.py:306
-#: netbox/core/models/files.py:30 netbox/core/models/jobs.py:61
+#: netbox/core/models/files.py:30 netbox/core/models/jobs.py:63
 #: netbox/extras/models/models.py:1037 netbox/extras/models/notifications.py:40
 #: netbox/extras/models/notifications.py:197
 #: netbox/netbox/models/features.py:66 netbox/users/models/tokens.py:51
@@ -2962,77 +2962,81 @@ msgstr ""
 msgid "A {model} with this file path already exists ({path})."
 msgstr ""
 
-#: netbox/core/models/jobs.py:65
+#: netbox/core/models/jobs.py:67
 msgid "scheduled"
 msgstr ""
 
-#: netbox/core/models/jobs.py:70
+#: netbox/core/models/jobs.py:72
 msgid "interval"
 msgstr ""
 
-#: netbox/core/models/jobs.py:76
+#: netbox/core/models/jobs.py:78
 msgid "Recurrence interval (in minutes)"
 msgstr ""
 
-#: netbox/core/models/jobs.py:79
+#: netbox/core/models/jobs.py:81
 msgid "started"
 msgstr ""
 
-#: netbox/core/models/jobs.py:84
+#: netbox/core/models/jobs.py:86
 msgid "completed"
 msgstr ""
 
-#: netbox/core/models/jobs.py:89
+#: netbox/core/models/jobs.py:91
 msgid "execution time"
 msgstr ""
 
-#: netbox/core/models/jobs.py:108 netbox/extras/models/models.py:128
+#: netbox/core/models/jobs.py:110 netbox/extras/models/models.py:128
 msgid "data"
 msgstr ""
 
-#: netbox/core/models/jobs.py:114
+#: netbox/core/models/jobs.py:116
 msgid "error"
 msgstr ""
 
-#: netbox/core/models/jobs.py:119
+#: netbox/core/models/jobs.py:121
 msgid "job ID"
 msgstr ""
 
-#: netbox/core/models/jobs.py:123
+#: netbox/core/models/jobs.py:125
 msgid "queue name"
 msgstr ""
 
-#: netbox/core/models/jobs.py:126
+#: netbox/core/models/jobs.py:128
 msgid "Name of the queue in which this job was enqueued"
 msgstr ""
 
-#: netbox/core/models/jobs.py:129 netbox/extras/models/notifications.py:87
+#: netbox/core/models/jobs.py:131 netbox/extras/models/notifications.py:87
 msgid "notifications"
 msgstr ""
 
-#: netbox/core/models/jobs.py:135
+#: netbox/core/models/jobs.py:137
 msgid "log entries"
 msgstr ""
 
-#: netbox/core/models/jobs.py:152 netbox/core/tests/test_models.py:704
+#: netbox/core/models/jobs.py:154 netbox/core/tests/test_models.py:805
 msgid "job"
 msgstr ""
 
-#: netbox/core/models/jobs.py:153
+#: netbox/core/models/jobs.py:155
 msgid "jobs"
 msgstr ""
 
-#: netbox/core/models/jobs.py:183
+#: netbox/core/models/jobs.py:185
 #, python-brace-format
 msgid "Jobs cannot be assigned to this object type ({type})."
 msgstr ""
 
-#: netbox/core/models/jobs.py:277
+#: netbox/core/models/jobs.py:321
+msgid "The requesting user no longer exists."
+msgstr ""
+
+#: netbox/core/models/jobs.py:338
 #, python-brace-format
 msgid "Invalid status for job termination. Choices are: {choices}"
 msgstr ""
 
-#: netbox/core/models/jobs.py:356
+#: netbox/core/models/jobs.py:430
 msgid ""
 "enqueue() cannot be called with values for both schedule_at and immediate."
 msgstr ""
@@ -12372,12 +12376,12 @@ msgid "Objects of this type ({type}) do not support notifications."
 msgstr ""
 
 #: netbox/extras/models/notifications.py:139 netbox/users/models/owners.py:52
-#: netbox/users/models/users.py:66 netbox/users/models/users.py:151
+#: netbox/users/models/users.py:66 netbox/users/models/users.py:177
 msgid "groups"
 msgstr ""
 
 #: netbox/extras/models/notifications.py:145 netbox/users/models/owners.py:59
-#: netbox/users/models/users.py:172
+#: netbox/users/models/users.py:198
 msgid "users"
 msgstr ""
 
@@ -15228,7 +15232,12 @@ msgstr ""
 msgid "Lookup"
 msgstr ""
 
-#: netbox/netbox/jobs.py:224
+#: netbox/netbox/jobs.py:199
+msgid ""
+"Recurring job not rescheduled because the requesting user no longer exists."
+msgstr ""
+
+#: netbox/netbox/jobs.py:239
 #, python-brace-format
 msgid "Recurring job not rescheduled due to invalid configuration: {error}"
 msgstr ""
@@ -19109,49 +19118,49 @@ msgid ""
 "({timezone})."
 msgstr ""
 
-#: netbox/users/models/users.py:115
+#: netbox/users/models/users.py:141
 msgid "username"
 msgstr ""
 
-#: netbox/users/models/users.py:118
+#: netbox/users/models/users.py:144
 msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
 msgstr ""
 
-#: netbox/users/models/users.py:121
+#: netbox/users/models/users.py:147
 msgid "A user with that username already exists."
 msgstr ""
 
-#: netbox/users/models/users.py:125
+#: netbox/users/models/users.py:151
 msgid "first name"
 msgstr ""
 
-#: netbox/users/models/users.py:130
+#: netbox/users/models/users.py:156
 msgid "last name"
 msgstr ""
 
-#: netbox/users/models/users.py:135
+#: netbox/users/models/users.py:161
 msgid "email address"
 msgstr ""
 
-#: netbox/users/models/users.py:139
+#: netbox/users/models/users.py:165
 msgid "active"
 msgstr ""
 
-#: netbox/users/models/users.py:142
+#: netbox/users/models/users.py:168
 msgid ""
 "Designates whether this user should be treated as active. Unselect this "
 "instead of deleting accounts."
 msgstr ""
 
-#: netbox/users/models/users.py:146
+#: netbox/users/models/users.py:172
 msgid "date joined"
 msgstr ""
 
-#: netbox/users/models/users.py:171
+#: netbox/users/models/users.py:197
 msgid "user"
 msgstr ""
 
-#: netbox/users/models/users.py:186
+#: netbox/users/models/users.py:212
 msgid "A user with this username already exists."
 msgstr ""
 
