@@ -742,6 +742,26 @@ class ModuleTypeTestCase(TestCase):
             },
         )
 
+    def test_profile_schema_remote_reference(self):
+        """
+        A remote reference in a profile's schema must be rejected, and never retrieved.
+        """
+        manufacturer = Manufacturer.objects.create(name='Manufacturer 1', slug='manufacturer-1')
+        profile = ModuleTypeProfile.objects.create(
+            name='Module Type Profile 1',
+            schema={'$ref': 'https://example.com/schema.json'},
+        )
+
+        with patch('urllib.request.urlopen') as urlopen:
+            with self.assertRaises(ValidationError) as cm:
+                profile.full_clean()
+            self.assertIn('schema', cm.exception.message_dict)
+            with self.assertRaises(ValidationError):
+                ModuleType(
+                    manufacturer=manufacturer, model='Module Type 1', profile=profile, attribute_data={'foo': 'bar'}
+                ).clean()
+        urlopen.assert_not_called()
+
 
 class ModuleTypeImageTestCase(TestCase):
     """

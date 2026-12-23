@@ -38,6 +38,8 @@ An optional description of the profile's purpose.
 
 An optional [JSON schema](https://json-schema.org/) document. When set, the schema is enforced for every config context assigned to this profile. Leaving the schema blank allows the profile to be used purely as an organizational grouping.
 
+Remote references (such as `"$ref": "https://example.com/schema.json"`) are not supported. Include any shared definitions within the schema itself under `$defs`, and reference them locally (e.g. `"$ref": "#/$defs/address"`).
+
 ### Data Source / Data File / Data Path
 
 Optional pointers to a remote [data source](../core/datasource.md) and file from which the schema is populated. When configured, the schema field is overwritten on synchronization.

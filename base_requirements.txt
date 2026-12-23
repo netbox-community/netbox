@@ -91,6 +91,10 @@ Jinja2
 # https://github.com/python-jsonschema/jsonschema/blob/main/CHANGELOG.rst
 jsonschema
 
+# Metaschemas for the JSON Schema specifications
+# https://github.com/python-jsonschema/jsonschema-specifications/releases
+jsonschema-specifications
+
 # Simple markup language for rendering HTML
 # https://python-markdown.github.io/changelog/
 Markdown
@@ -140,6 +144,10 @@ PyYAML
 # redis-py
 # https://github.com/redis/redis-py
 redis
+
+# JSON reference resolution (used with jsonschema)
+# https://github.com/python-jsonschema/referencing/blob/main/docs/changes.rst
+referencing
 
 # Requests
 # https://github.com/psf/requests/blob/main/HISTORY.md

@@ -4,7 +4,6 @@ import re
 import sys
 import traceback
 
-import jsonschema
 from django.conf import settings
 from django.core.validators import ValidationError
 from django.db import models
@@ -20,7 +19,7 @@ from netbox.models import ChangeLoggedModel, PrimaryModel
 from netbox.models.features import CloningMixin, CustomLinksMixin, ExportTemplatesMixin, SyncedDataMixin, TagsMixin
 from netbox.models.mixins import OwnerMixin
 from utilities.data import deepmerge
-from utilities.jsonschema import validate_schema
+from utilities.jsonschema import validate_json, validate_schema
 from utilities.template_objects import to_template_data
 
 __all__ = (
@@ -210,7 +209,7 @@ class ConfigContext(SyncedDataMixin, CloningMixin, CustomLinksMixin, OwnerMixin,
         # Validate config data against the assigned profile's schema (if any)
         if self.profile and self.profile.schema:
             try:
-                jsonschema.validate(self.data, schema=self.profile.schema)
+                validate_json(self.data, self.profile.schema)
             except JSONValidationError as e:
                 raise ValidationError(_("Data does not conform to profile schema: {error}").format(error=e))
 

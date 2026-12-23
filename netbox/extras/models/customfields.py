@@ -5,7 +5,6 @@ import re
 from datetime import date, datetime
 
 import django_filters
-import jsonschema
 from django import forms
 from django.conf import settings
 from django.core.validators import RegexValidator, ValidationError
@@ -44,7 +43,7 @@ from utilities.forms.fields import (
 )
 from utilities.forms.utils import add_blank_choice
 from utilities.forms.widgets import APISelect, APISelectMultiple, DatePicker, DateTimePicker
-from utilities.jsonschema import validate_schema
+from utilities.jsonschema import validate_json, validate_schema
 from utilities.querysets import RestrictedQuerySet, chunked_update
 from utilities.templatetags.builtins.filters import render_markdown
 from utilities.validators import url_scheme_is_allowed, validate_regex
@@ -1246,7 +1245,7 @@ class CustomField(CloningMixin, ExportTemplatesMixin, OwnerMixin, ChangeLoggedMo
             elif self.type == CustomFieldTypeChoices.TYPE_JSON:
                 if self.validation_schema:
                     try:
-                        jsonschema.validate(value, schema=self.validation_schema)
+                        validate_json(value, self.validation_schema)
                     except JSONValidationError as e:
                         raise ValidationError(
                             _("Value does not conform to the assigned schema: {error}").format(error=e.message)
