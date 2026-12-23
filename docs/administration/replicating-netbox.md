@@ -65,15 +65,23 @@ By default, NetBox stores uploaded files (such as image attachments) in its medi
 
 ### Archive the Media Directory
 
-Execute the following command from the root of the NetBox installation path (typically `/opt/netbox`):
+Execute the command below from the root of the installation (typically `/opt/netbox`, or the configured instance root for a package installation). If you override `MEDIA_ROOT`, adjust the archive path accordingly.
 
-```no-highlight
-tar -czf netbox_media.tar.gz netbox/media/
-```
+=== "Python package (experimental)"
+
+    ```no-highlight
+    tar -czf netbox_media.tar.gz media/
+    ```
+
+=== "Release archive or Git"
+
+    ```no-highlight
+    tar -czf netbox_media.tar.gz netbox/media/
+    ```
 
 ### Restore the Media Directory
 
-To extract the saved archive into a new installation, run the following from the installation root:
+To extract the saved archive into an installation of the same type and layout, run the following from the installation root. For a different layout, extract to a temporary location and copy the contents into the destination instance's configured `MEDIA_ROOT` instead.
 
 ```no-highlight
 tar -xf netbox_media.tar.gz

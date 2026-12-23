@@ -15,13 +15,23 @@ Upgrading to v4.7.1 or later reinstalls the triggers, so all subsequent changes 
 
 ## Checking for Stale Paths
 
+Activate the NetBox virtual environment before running any management command. For an archive or Git installation, run the commands from the installation root.
+
 ### After Upgrading
 
 The [`rebuild_ltree_paths`](./management-commands.md#rebuild_ltree_paths) management command reports which models are affected without modifying anything or taking any locks:
 
-```no-highlight
-python netbox/manage.py rebuild_ltree_paths --check
-```
+=== "Python package (experimental)"
+
+    ```no-highlight
+    netbox rebuild_ltree_paths --check
+    ```
+
+=== "Release archive or Git"
+
+    ```no-highlight
+    python netbox/manage.py rebuild_ltree_paths --check
+    ```
 
 ### Before Upgrading
 
@@ -58,9 +68,17 @@ Stale `sort_path` values affect only the order in which objects are listed. A st
 
 Repair an affected table with the [`rebuild_ltree_paths`](./management-commands.md#rebuild_ltree_paths) management command, naming the models the queries above flagged:
 
-```no-highlight
-python netbox/manage.py rebuild_ltree_paths dcim.region
-```
+=== "Python package (experimental)"
+
+    ```no-highlight
+    netbox rebuild_ltree_paths dcim.region
+    ```
+
+=== "Release archive or Git"
+
+    ```no-highlight
+    python netbox/manage.py rebuild_ltree_paths dcim.region
+    ```
 
 !!! warning
     A rebuild rewrites every row of the named tables, locking those rows until it commits, so run it during a maintenance window.

@@ -46,9 +46,9 @@ Defines the default preferred language/locale for requests that do not specify o
 
 ## DOCS_ROOT
 
-Default: `$INSTALL_ROOT/docs/`
+Default: `netbox/_data/docs/` inside the installed Python package, or `$INSTALL_ROOT/docs/` for a release archive or Git installation.
 
-The filesystem path to NetBox's documentation. This is used when presenting context-sensitive documentation in the web UI. By default, this will be the `docs/` directory within the root NetBox installation path. (Set this to `None` to disable the embedded documentation.)
+The filesystem path to NetBox's documentation. This is used when presenting context-sensitive documentation in the web UI. The package includes a pre-rendered documentation site; archive and Git installations use the documentation sources. (Set this to `None` to disable the embedded documentation.)
 
 ---
 
@@ -257,9 +257,9 @@ LOGGING = {
 
 ## MEDIA_ROOT
 
-Default: `$INSTALL_ROOT/netbox/media/`
+Default: `$NETBOX_ROOT/media/` for a Python package installation, or `$INSTALL_ROOT/netbox/media/` for a release archive or Git installation.
 
-The file path to the location where media files (such as image attachments) are stored. By default, this is the `netbox/media/` directory within the base NetBox installation path.
+The file path to the location where media files (such as image attachments) are stored. For a package installation, the instance root defaults to `/opt/netbox` and can be changed using the `NETBOX_ROOT` environment variable.
 
 ---
 
@@ -275,9 +275,9 @@ The `route()` method on each class must return a dictionary of candidate proxies
 
 ## REPORTS_ROOT
 
-Default: `$INSTALL_ROOT/netbox/reports/`
+Default: `$NETBOX_ROOT/reports/` for a Python package installation, or `$INSTALL_ROOT/netbox/reports/` for a release archive or Git installation.
 
-The file path to the location where [custom reports](../customization/reports.md) will be kept. By default, this is the `netbox/reports/` directory within the base NetBox installation path.
+The file path to the location where [custom reports](../customization/reports.md) will be kept. For a package installation, the instance root defaults to `/opt/netbox` and can be changed using the `NETBOX_ROOT` environment variable.
 
 ---
 
@@ -286,9 +286,9 @@ The file path to the location where [custom reports](../customization/reports.md
 !!! warning "Deprecation Warning"
     The custom scripts functionality has been deprecated beginning in NetBox v4.7, and is scheduled for removal in NetBox v5.0. This parameter will be removed along with it.
 
-Default: `$INSTALL_ROOT/netbox/scripts/`
+Default: `$NETBOX_ROOT/scripts/` for a Python package installation, or `$INSTALL_ROOT/netbox/scripts/` for a release archive or Git installation.
 
-The file path to the location where [custom scripts](../customization/custom-scripts.md) will be kept. By default, this is the `netbox/scripts/` directory within the base NetBox installation path.
+The file path to the location where [custom scripts](../customization/custom-scripts.md) will be kept. For a package installation, the instance root defaults to `/opt/netbox` and can be changed using the `NETBOX_ROOT` environment variable.
 
 ---
 
