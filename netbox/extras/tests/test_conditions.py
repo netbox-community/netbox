@@ -1,5 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from core.events import *
 from dcim.choices import SiteStatusChoices
@@ -150,6 +150,13 @@ class ConditionTestCase(TestCase):
         c = Condition('x', '[a-z]+', 'regex', negate=True)
         self.assertFalse(c.eval({'x': 'abc'}))
         self.assertTrue(c.eval({'x': '123'}))
+
+    @tag('regression')  # #24065
+    def test_regex_invalid_pattern(self):
+        for pattern in ('[', 'a{99999999999999}'):
+            with self.subTest(pattern=pattern):
+                with self.assertRaises(ValueError):
+                    Condition('x', pattern, 'regex')
 
 
 class ConditionSetTestCase(TestCase):

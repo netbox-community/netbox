@@ -144,6 +144,13 @@ class Condition:
                 raise ValueError(_("Unsupported value type: {value}").format(value=type(value)))
             if op not in self.TYPES[type(value)]:
                 raise ValueError(_("Invalid type for {op} operation: {value}").format(op=op, value=type(value)))
+            if op == self.REGEX:
+                try:
+                    re.compile(value)
+                except (re.error, OverflowError, RecursionError) as e:
+                    raise ValueError(
+                        _("Invalid regular expression '{pattern}': {error}").format(pattern=value, error=e)
+                    )
             self.value = value
 
         self.attr = attr

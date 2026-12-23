@@ -1343,6 +1343,56 @@ class EventRuleTestCase(RQQueueTestMixin, APITestCase):
         response = self.client.post(url, {'name': 'Site X', 'slug': 'site-x'}, format='json', **self.header)
         self.assertHttpStatus(response, status.HTTP_201_CREATED)
 
+    @tag('regression')  # #24065
+    def test_invalid_condition_regex_is_rejected(self):
+        """
+        An event rule whose conditions contain an invalid regular expression must fail validation,
+        including when the condition is nested within a rule set.
+        """
+        condition = {'attr': 'description', 'op': 'regex', 'value': '['}
+        webhook = Webhook.objects.get(name='Webhook 1')
+
+        for conditions in (condition, {'and': [{'or': [condition]}]}):
+            with self.subTest(conditions=conditions):
+                event_rule = EventRule(
+                    name='Invalid regex rule',
+                    event_types=[OBJECT_CREATED],
+                    action_type=EventRuleActionChoices.WEBHOOK,
+                    action_object=webhook,
+                    conditions=conditions,
+                )
+                with self.assertRaises(ValidationError) as cm:
+                    event_rule.full_clean()
+                self.assertIn('conditions', cm.exception.message_dict)
+
+    @tag('regression')  # #24065
+    def test_invalid_condition_regex_does_not_crash_flush(self):
+        """
+        A pre-existing event rule with an invalid regular expression must be logged and skipped,
+        without failing the request or preventing other rules from being processed.
+        """
+        webhook = Webhook.objects.get(name='Webhook 1')
+
+        bad_rule = EventRule.objects.create(
+            name='A rule with an invalid regex',
+            event_types=[OBJECT_CREATED],
+            action_type=EventRuleActionChoices.WEBHOOK,
+            action_object=webhook,
+            conditions={'attr': 'description', 'op': 'regex', 'value': '['},
+        )
+        bad_rule.object_types.set([ObjectType.objects.get_for_model(Site)])
+
+        url = reverse('dcim-api:site-list')
+        self.add_permissions('dcim.add_site')
+        with self.assertLogs('netbox.event_rules', level='ERROR') as cm:
+            response = self.client.post(url, {'name': 'Site X', 'slug': 'site-x'}, format='json', **self.header)
+        self.assertHttpStatus(response, status.HTTP_201_CREATED)
+        self.assertIn(bad_rule.name, cm.output[0])
+
+        # Only the valid rule should have been triggered
+        self.assertEqual(self.queue.count, 1)
+        self.assertEqual(self.queue.jobs[0].kwargs['event_rule'], EventRule.objects.get(name='Event Rule 1'))
+
     @tag('regression')
     def test_eventrule_script_action_with_object_image_files(self):
         """
