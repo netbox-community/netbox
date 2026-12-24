@@ -5,7 +5,12 @@
 
 NetBox runs as a [WSGI application](https://en.wikipedia.org/wiki/Web_Server_Gateway_Interface) behind an HTTP server. This documentation shows how to install and configure [uWSGI](https://uwsgi-docs.readthedocs.io/en/latest/) for this role, however other WSGI servers are available and should work similarly well.
 
+!!! note "Python package installation"
+    Before copying any of the deployment examples below, follow [Adapt the Deployment Examples](./3b-python-package.md#adapt-the-deployment-examples). Adjust the paths and service environment if you use a non-default instance root or virtual environment.
+
 ## Installation
+
+If you installed `pyuwsgi` as directed in the [Python package guide](./3b-python-package.md), skip to Configuration. The following steps apply to release archive and Git installations.
 
 Activate the Python virtual environment and install the `pyuwsgi` package using pip:
 
