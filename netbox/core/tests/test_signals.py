@@ -6,6 +6,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.signals import request_finished
 from django.db import IntegrityError, transaction
+from django.db.models import SET, SET_DEFAULT
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rq.timeouts import JobTimeoutException
@@ -35,6 +36,7 @@ from netbox.context_managers import event_tracking
 from users.models import User
 from utilities.exceptions import AbortRequest
 from utilities.testing import PinnedConnectionRouter, create_test_device
+from virtualization.models import Cluster, ClusterType
 
 
 def _build_request(user):
@@ -311,6 +313,29 @@ class HandleDeletedObjectSignalTestCase(TestCase):
         )
         self.assertEqual(oc.prechange_data['group'], group_pk)
         self.assertIsNone(oc.postchange_data['group'])
+
+    def test_delete_honors_on_delete_for_required_fk(self):
+        # A required FK can't be nulled, so its own on_delete behavior must apply. No core model has a
+        # required FK which reassigns its value on deletion, so alter one to simulate a plugin model.
+        fallback = ClusterType.objects.create(name='Fallback', slug='fallback')
+        field = Cluster._meta.get_field('type')
+
+        for name, on_delete in (('SET', SET(lambda: fallback.pk)), ('SET_DEFAULT', SET_DEFAULT)):
+            with self.subTest(on_delete=name):
+                cluster_type = ClusterType.objects.create(name=name, slug=name.lower())
+                cluster = Cluster.objects.create(name=name, type=cluster_type)
+
+                with (
+                    patch.object(field.remote_field, 'on_delete', on_delete),
+                    patch.object(field, 'get_default', return_value=fallback.pk),
+                    event_tracking(_build_request(self.user)),
+                    transaction.atomic(),
+                ):
+                    cluster_type.delete()
+
+                self.assertFalse(ClusterType.objects.filter(slug=name.lower()).exists())
+                cluster.refresh_from_db()
+                self.assertEqual(cluster.type, fallback)
 
     def test_delete_does_not_recreate_concurrently_deleted_rack(self):
         site = Site.objects.create(name='Site', slug='site')
@@ -875,7 +900,7 @@ class HandleDeletedObjectDirectHandlerTestCase(SimpleTestCase):
         fake_relation = FakeManyToOneRel()
         fake_relation.related_model = FakeRelatedModel
         fake_relation.remote_field = SimpleNamespace(name='parent')
-        fake_relation.null = True
+        fake_relation.field = SimpleNamespace(null=True)
         fake_relation.on_delete = object()
 
         sender = SimpleNamespace(_meta=SimpleNamespace(app_label='dcim', model_name='cablepath'))
