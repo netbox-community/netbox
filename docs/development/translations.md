@@ -4,7 +4,7 @@ NetBox coordinates all translation work using the [Transifex](https://explore.tr
 
 All language translations in NetBox are generated from the source file found at `netbox/translations/en/LC_MESSAGES/django.po`. This file contains the original English strings with empty mappings, and is generated as part of NetBox's release process. Transifex updates source strings from this file on a recurring basis, so new translation strings will appear in the platform automatically as it is updated in the code base.
 
-Reviewers log into Transifex and navigate to their designated language(s) to translate strings. The initial translation for most strings will be machine-generated via the AWS Translate service. Human reviewers are responsible for reviewing these translations and making corrections where necessary.
+Reviewers log into Transifex and navigate to their designated language(s) to translate strings. The initial translation for most strings will be machine-generated. Human reviewers are responsible for reviewing these translations and making corrections where necessary.
 
 ## Updating Translation Sources
 
@@ -25,17 +25,37 @@ Then, commit the change and push to the `main` branch on GitHub. Any new strings
 
 Typically, translated strings need to be updated only as part of the NetBox [release process](./release-checklist.md).
 
-Check the Transifex dashboard for languages that are not marked _ready for use_, being sure to click _Show all languages_ if it appears at the bottom of the list. Use machine translation to round out any not-ready languages. It's not necessary to review the machine translation immediately as the translation teams will handle that aspect; the goal at this stage is to get translations included in the Transifex pull request.
-
-To download translated strings automatically, you'll need to:
+To work with Transifex from the command line, you'll need to:
 
 1. Install the [Transifex CLI client](https://github.com/transifex/cli)
 2. Generate a [Transifex API token](https://app.transifex.com/user/settings/api/)
 
-Once you have the client set up, run the following command from the project root (e.g. `/opt/netbox/`):
+Provide the token either in `~/.transifexrc` or as the `TX_TOKEN` environment variable.
+
+### Translate New Strings
+
+Any strings which have not yet been translated need an initial translation before the release. First, export them from the project root (e.g. `/opt/netbox/`):
 
 ```no-highlight
-TX_TOKEN=$TOKEN tx pull --force
+python3 scripts/transifex_translations.py export /tmp/strings.json
+```
+
+Replace each `null` in this file with a translation, then upload the file:
+
+```no-highlight
+python3 scripts/transifex_translations.py upload /tmp/strings.json
+```
+
+The `prepare-release` Claude skill performs these steps automatically, with Claude providing the translations. Existing translations are never overwritten, and new ones are left unreviewed. It's not necessary to review them immediately, as the translation teams will handle that aspect.
+
+Alternatively, use machine translation within the [Transifex dashboard](https://app.transifex.com/netbox-community/netbox/dashboard/) to round out any languages that are not marked _ready for use_, being sure to click _Show all languages_ if it appears at the bottom of the list.
+
+### Download Translations
+
+Run the following command from the project root:
+
+```no-highlight
+tx pull --force
 ```
 
 This will download all portable (`.po`) translation files from Transifex, updating them locally as needed. (The `--force` argument instructs the client to disregard the timestamps of local translation files.)
