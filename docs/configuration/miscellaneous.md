@@ -147,7 +147,85 @@ By default, NetBox will prevent the creation of duplicate prefixes and IP addres
 
 Default: `['extras.events.process_event_queue',]`
 
-NetBox will call dotted paths to the functions listed here for events (create, update, delete) on models as well as when custom EventRules are fired.
+Dotted paths to functions that receive object create, update, and delete events for models that support
+event rules. NetBox queues these events in memory while a web request or background job runs. When that
+work finishes successfully, and after its database changes have been committed, each function is called
+in list order and receives the same list of events. On an HTTP request this happens before the response
+is returned. The functions run synchronously in the process that handled the request or job, and their
+return values are ignored. A request or job that raises does not flush its queue.
+
+`extras.events.process_event_queue` is always part of the list. It evaluates [event rules](../features/event-rules.md)
+for these events. If you omit that path, NetBox inserts it at the front. Paths from a plugin's
+[`events_pipeline`](../plugins/development/index.md#pluginconfig-attributes) attribute are appended. Job
+start and job completion are passed straight to event rules and are not included here.
+
+Each function is called as `handler(events)`. `events` holds one `EventContext` per object, in the order
+that object was first queued. An `EventContext` behaves like a dictionary. A further change to the same
+object in the same request updates the existing entry:
+
+* The new change log primary key is appended to `object_change_ids` when one was recorded and is not already listed.
+* `snapshots['postchange']` is replaced with the snapshot from the latest change. `snapshots['prechange']` stays as it was for the first change.
+* `object` keeps the model instance from the first change.
+* A later create or update leaves `event_type` unchanged and points the serialization of `data` at the latest instance. If `data` was already read, it is dropped and rebuilt on the next read.
+* A later deletion sets `event_type` to `object_deleted` and serializes `data` immediately. An earlier create or update of that object is promoted to this deletion.
+
+| Key | Contents |
+|-----|----------|
+| `object_type` | The object's `ObjectType`. |
+| `object_id` | Primary key. |
+| `event_type` | `object_created`, `object_updated`, or `object_deleted`. |
+| `object` | Model instance from the first queued change. A later change does not replace it. After a deletion, the row is already gone when the handler runs. |
+| `data` | REST API representation of the object. See below. |
+| `snapshots` | `prechange` and `postchange` change-log snapshots. `prechange` is `None` when none was captured, such as on create. `postchange` is `None` for a deletion. Snapshots use the [change-log representation](../reference/conditions.md#direct-snapshot-path-access), in which choice values are plain strings. |
+| `object_change_ids` | Primary keys of the [change log](../features/change-logging.md) records for this object during the request, in the order they were recorded, without duplicates. Empty when no record was written. |
+| `request` | The request associated with the change. |
+| `user` | `request.user`. |
+
+`data` comes from the model's REST API serializer, called with `request` set to `None`. It is a dictionary.
+`object` remains the model instance. For a create or update, `data` is built the first time it is read,
+from the latest instance queued for that object. Several updates therefore show the final queued state in
+`data`, while `object` is still the first instance. A deletion is serialized when it is queued, before the
+row is removed. When NetBox has kept a copy of the object from before it released references in preparation
+for the delete, that copy is serialized. Otherwise the instance being deleted is serialized.
+
+!!! warning
+    Handlers run after the database changes have committed. An `ImportError`, whether raised while importing
+    the dotted path or by the handler, is logged on the `netbox.events_processor` logger and that handler is
+    skipped. Any other exception propagates. The request or job then fails, handlers later in the list do not
+    run, and the committed changes stay in place.
+
+Pass `data` and `snapshots` to a background worker. Both are plain values. `object` may still be the first
+instance, or an instance whose row has been deleted, and the live `request` is not safe to pickle. When the
+worker needs the request, copy it with `copy_safe_request(event['request'], include_files=False)` from
+`utilities.request`. `include_files=False` drops uploaded files, which commonly fail to pickle.
+
+```python title="configuration.py"
+EVENTS_PIPELINE = [
+    'extras.events.process_event_queue',
+    'my_plugin.events.handle_events',
+]
+```
+
+```python title="events.py"
+from django_rq import get_queue
+
+from utilities.request import copy_safe_request
+
+
+def handle_events(events):
+    queue = get_queue('default')
+    for event in events:
+        queue.enqueue(
+            'my_plugin.jobs.on_event',
+            event_type=event['event_type'],
+            object_type_id=event['object_type'].pk,
+            object_id=event['object_id'],
+            data=event['data'],
+            snapshots=event['snapshots'],
+            object_change_ids=event['object_change_ids'],
+            request=copy_safe_request(event['request'], include_files=False),
+        )
+```
 
 ---
 
