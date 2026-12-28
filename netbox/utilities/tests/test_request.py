@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.http import QueryDict
 from django.test import RequestFactory, TestCase, override_settings
 from django_htmx.middleware import HtmxDetails
 from netaddr import IPAddress
@@ -62,6 +63,15 @@ class CopySafeRequestTestCase(TestCase):
         self.assertEqual(fake.path_info, '/dcim/sites/1/')
         self.assertEqual(fake.method, 'GET')
         self.assertEqual(fake.GET.get('foo'), 'bar')
+
+    @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10)
+    def test_post_excluded(self):
+        """Without POST or FILES, the body is never parsed, so a body Django would reject is ignored."""
+        request = self.factory.post('/', data='a=' + 'x' * 100, content_type='application/x-www-form-urlencoded')
+        request.user = AnonymousUser()
+        fake = copy_safe_request(request, include_files=False, include_post=False)
+        self.assertIsInstance(fake.POST, QueryDict)
+        self.assertEqual(len(fake.POST), 0)
 
     def test_copy_is_not_an_htmx_request(self):
         """Copied requests are non-HTMX, regardless of the original request."""

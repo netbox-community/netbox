@@ -159,18 +159,33 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(list(data_source.tags.values_list('slug', flat=True)), [])
 
-    @tag('regression')  # Ref: #24038
-    def test_sync_ignores_request_body(self):
-        """Copying DRF's request for the job parses its body, which this action never reads."""
+    def _assert_sync_ignores_body(self, data, content_type):
         self.add_permissions('core.sync_datasource')
         data_source = DataSource.objects.first()
         url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
 
         with patch('core.api.views.SyncDataSourceJob') as sync_job:
-            response = self.client.post(url, data='{not json', content_type='application/json', **self.header)
+            response = self.client.post(url, data=data, content_type=content_type, **self.header)
 
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(sync_job.enqueue.call_args.kwargs['request'].user, self.user)
+
+    @tag('regression')  # Ref: #24038
+    def test_sync_ignores_request_body(self):
+        """Copying DRF's request for the job parses its body, which this action never reads."""
+        self._assert_sync_ignores_body('{not json', 'application/json')
+
+    @tag('regression')  # Ref: #24038
+    def test_sync_ignores_malformed_multipart_body(self):
+        """Copying the request for the job must not make Django parse a form body."""
+        # Django tolerates a truncated multipart body, but not a missing boundary
+        self._assert_sync_ignores_body(b'--x\r\n', 'multipart/form-data')
+
+    @tag('regression')  # Ref: #24038
+    @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10)
+    def test_sync_ignores_oversized_form_body(self):
+        """Copying the request for the job must not make Django parse a form body."""
+        self._assert_sync_ignores_body('a=' + 'x' * 100, 'application/x-www-form-urlencoded')
 
     @override_settings(EXEMPT_VIEW_PERMISSIONS=[])
     def test_sync(self):

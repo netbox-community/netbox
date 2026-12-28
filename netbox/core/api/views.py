@@ -58,12 +58,12 @@ class DataSourceViewSet(NetBoxModelViewSet):
         if not request.user.has_perm('core.sync_datasource', obj=datasource):
             raise PermissionDenied(_("This user does not have permission to synchronize this data source."))
 
-        # Enqueue the sync job. Copy the underlying HttpRequest, which request processors receive in a live request,
-        # because copying DRF's request parses a body this action never reads.
+        # Enqueue the sync job. This action never reads the body, so copy the underlying HttpRequest (copying DRF's
+        # parses it) and skip POST, which Django would parse.
         SyncDataSourceJob.enqueue(
             instance=datasource,
             user=request.user,
-            request=copy_safe_request(request._request, include_files=False),
+            request=copy_safe_request(request._request, include_files=False, include_post=False),
         )
 
         # Return the full representation only if the user may view the DataSource, as it includes backend
