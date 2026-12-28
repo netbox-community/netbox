@@ -6,7 +6,7 @@ NetBox releases are numbered as major, minor, and patch releases. For example, v
 * **Minor** - Implements major new features but may include breaking changes for API consumers or other integrations
 * **Patch** - A maintenance release which fixes bugs and may introduce backward-compatible enhancements
 
-Minor releases are published in April, August, and December of each calendar year. Patch releases are published as needed to address bugs and fulfill minor feature requests, typically around every one to two weeks.
+Minor releases are published in January, May, and September of each calendar year. Patch releases are published as needed to address bugs and fulfill minor feature requests, typically around every one to two weeks.
 
 This page contains a history of all major and minor releases since NetBox v2.0. For more detail on a specific patch release, please see the release notes page for that specific minor release.
 
