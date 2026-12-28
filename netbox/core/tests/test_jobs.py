@@ -11,13 +11,14 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import RequestFactory, TestCase, override_settings, tag
 from django.utils import timezone
 from django_rq import get_queue
+from rq.timeouts import JobTimeoutException
 
 from core.choices import DataSourceStatusChoices, JobStatusChoices
 from core.events import OBJECT_UPDATED
 from core.exceptions import JobFailed, SyncError
 from core.jobs import SyncDataSourceJob, SystemHousekeepingJob
 from core.models import DataFile, DataSource, Job, ObjectChange, ObjectType
-from core.signals import job_end
+from core.signals import job_end, post_sync
 from extras.choices import EventRuleActionChoices
 from extras.models import ConfigContext, EventRule, Webhook
 from users.models import User
@@ -300,6 +301,38 @@ class SyncDataSourceJobTestCase(RQQueueTestMixin, TestCase):
         get_queue.return_value.enqueue.assert_called_once()
         datasource.refresh_from_db()
         self.assertEqual(datasource.status, DataSourceStatusChoices.FAILED)
+
+    @tag('regression')  # Ref: #24038
+    def test_run_enqueues_webhooks_for_synced_objects_when_sync_times_out(self):
+        """auto_sync re-raises a job timeout partway through, but the objects that synced stay committed."""
+        config_context, path = self._create_auto_synced_config_context()
+        path.write_text('{"foo": 2}')
+        webhook = Webhook.objects.create(name='Webhook 1', payload_url='http://localhost:9000/')
+        event_rule = EventRule.objects.create(
+            name='Event Rule 1',
+            event_types=[OBJECT_UPDATED],
+            action_type=EventRuleActionChoices.WEBHOOK,
+            action_object_type=ObjectType.objects.get_for_model(Webhook),
+            action_object_id=webhook.pk,
+        )
+        event_rule.object_types.set([ObjectType.objects.get_for_model(ConfigContext)])
+        user = User.objects.create_user(username='testuser')
+        runner = _make_runner(SyncDataSourceJob, object_id=config_context.data_source.pk, user=user)
+
+        def time_out(**kwargs):
+            raise JobTimeoutException('Job exceeded maximum timeout value')
+
+        # Connected after auto_sync, so it runs once the config context has synced
+        post_sync.connect(time_out)
+        self.addCleanup(post_sync.disconnect, time_out)
+
+        with patch('extras.event_rules.get_queue') as get_queue:
+            with self.assertRaises(JobTimeoutException):
+                runner.run(request=self._sync_request(user))
+
+        config_context.refresh_from_db()
+        self.assertEqual(config_context.data, {'foo': 2})
+        get_queue.return_value.enqueue.assert_called_once()
 
     @tag('regression')  # Ref: #24038
     def test_run_enqueues_webhook_for_auto_synced_changes(self):

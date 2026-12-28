@@ -10,7 +10,7 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
 
-from core.exceptions import JobFailed, SyncError
+from core.exceptions import JobFailed
 from core.models import Job, ObjectChange
 from netbox.config import Config
 from netbox.jobs import JobRunner, system_job
@@ -56,13 +56,15 @@ class SyncDataSourceJob(JobRunner):
                 self.logger.info(f"Syncing data source {datasource}")
                 try:
                     datasource.sync()
-                except SyncError as e:
-                    # Objects auto-synced before the failure stay saved, so let event_tracking flush their events
+                except Exception as e:
+                    # Objects auto-synced before the failure (e.g. a job timeout) stay saved, so let event_tracking
+                    # flush their events
                     sync_error = e
             if sync_error:
                 raise sync_error
 
-            # Update the search cache for DataFiles belonging to this source
+            # Update the search cache for DataFiles belonging to this source. This stays outside the request
+            # processors: with netbox-branching, DataFiles live in main but CachedValues follow the active branch.
             self.logger.debug("Updating search cache for data files")
             search_backend.cache(datasource.datafiles.iterator())
 
