@@ -766,3 +766,65 @@ class SocialAuthOldIdKeysTest(SimpleTestCase):
                     SOCIAL_AUTH_OLD_ID_KEYS=value,
                 )
                 self.assertIs(result, value)
+
+
+class NDXConfigurationTest(SimpleTestCase):
+    PLUGIN_CONFIG = {
+        'api_token': 'plugin-token',
+        'api_url': 'https://gateway.example.com/ndx/api/v1',
+        'import_images': False,
+        'sync_interval_minutes': 60,
+    }
+
+    @staticmethod
+    def get_params(**kwargs):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            params = vars(settings_utils.get_ndx_configuration(SimpleNamespace(**kwargs)))
+        return params, [str(warning.message) for warning in caught]
+
+    def test_defined_parameters(self):
+        params, caught = self.get_params(NDX_API_TOKEN='token', PLUGINS=[], PLUGINS_CONFIG={})
+        self.assertEqual(params, {'NDX_API_TOKEN': 'token'})
+        self.assertEqual(caught, [])
+
+    def test_plugin_settings_inherited(self):
+        params, caught = self.get_params(PLUGINS=['netbox_ndx'], PLUGINS_CONFIG={'netbox_ndx': self.PLUGIN_CONFIG})
+        self.assertEqual(params, {
+            'NDX_API_TOKEN': 'plugin-token',
+            'NDX_API_URL': 'https://gateway.example.com/ndx/api/v1',
+            'NDX_IMPORT_IMAGES': False,
+            'NDX_SYNC_INTERVAL': 60,
+        })
+        self.assertEqual(len(caught), 1)
+        self.assertIn('NDX_API_TOKEN, NDX_API_URL, NDX_IMPORT_IMAGES, NDX_SYNC_INTERVAL', caught[0])
+        self.assertNotIn('plugin-token', caught[0])
+
+    def test_defined_parameters_take_precedence(self):
+        params, _ = self.get_params(
+            NDX_API_TOKEN=None, NDX_SYNC_INTERVAL=30, PLUGINS=['netbox_ndx'],
+            PLUGINS_CONFIG={'netbox_ndx': {**self.PLUGIN_CONFIG, 'auto_sync_enabled': False}},
+        )
+        self.assertIsNone(params['NDX_API_TOKEN'])
+        self.assertEqual(params['NDX_SYNC_INTERVAL'], 30)
+        self.assertEqual(params['NDX_API_URL'], 'https://gateway.example.com/ndx/api/v1')
+
+    def test_plugin_sync_disabled(self):
+        params, _ = self.get_params(
+            PLUGINS=['netbox_ndx'],
+            PLUGINS_CONFIG={'netbox_ndx': {**self.PLUGIN_CONFIG, 'auto_sync_enabled': False}},
+        )
+        self.assertEqual(params['NDX_SYNC_INTERVAL'], 0)
+
+    def test_plugin_not_enabled(self):
+        # The settings of a plugin which is not listed in PLUGINS are ignored
+        params, caught = self.get_params(PLUGINS=[], PLUGINS_CONFIG={'netbox_ndx': self.PLUGIN_CONFIG})
+        self.assertEqual(params, {})
+        self.assertEqual(caught, [])
+
+    def test_empty_plugin_settings_ignored(self):
+        for plugins_config in ({}, {'netbox_ndx': None}, {'netbox_ndx': {'api_token': '', 'api_url': None}}):
+            with self.subTest(plugins_config=plugins_config):
+                params, caught = self.get_params(PLUGINS=['netbox_ndx'], PLUGINS_CONFIG=plugins_config)
+                self.assertEqual(params, {})
+                self.assertEqual(caught, [])

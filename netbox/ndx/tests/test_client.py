@@ -1,4 +1,6 @@
-from unittest.mock import MagicMock, patch
+import time
+from email.utils import formatdate
+from unittest.mock import MagicMock, call, patch
 
 import requests
 from django.core.cache import cache
@@ -15,6 +17,8 @@ from ndx.client import (
     NDXImage,
     NDXResponse,
     error_of,
+    renew_rate_limit_budget,
+    retry_on_rate_limit,
 )
 
 API_URL = 'https://ndx.example.com/ndx/api/v1'
@@ -29,6 +33,13 @@ def mock_response(status=200, data=None, content=b'', content_type='application/
     response.iter_content.return_value = [content[i:i + 4] for i in range(0, len(content), 4)]
     if status >= 400:
         response.raise_for_status.side_effect = requests.HTTPError(response=response)
+    return response
+
+
+def rate_limited(retry_after=None):
+    response = mock_response(status=429)
+    if retry_after is not None:
+        response.headers['Retry-After'] = retry_after
     return response
 
 
@@ -232,3 +243,159 @@ class NDXClientTestCase(SimpleTestCase):
     def test_disabled_when_isolated(self, mock_get):
         self.assertEqual(error_of(self.client.search()).kind, DISABLED)
         mock_get.assert_not_called()
+
+
+@override_settings(NDX_API_TOKEN='secret-token', NDX_API_URL=API_URL, ISOLATED_DEPLOYMENT=False)
+@patch('ndx.client.time.sleep')
+@patch('ndx.client.requests.get')
+class RateLimitRetryTestCase(SimpleTestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.client = NDXClient()
+
+    def test_no_retry_outside_context(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('1')
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.get_manifest()).kind, RATE_LIMITED)
+        self.assertEqual(mock_get.call_count, 1)
+        mock_sleep.assert_not_called()
+
+    def test_retry_cached_rate_limit(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('2')
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.search(q='9300')).kind, RATE_LIMITED)
+
+        # The cached error is returned to a caller which doesn't retry
+        self.assertEqual(error_of(self.client.search(q='9300')).kind, RATE_LIMITED)
+        self.assertEqual(mock_get.call_count, 1)
+
+        # A caller which retries makes the request, waiting out the rate limit
+        mock_get.reset_mock()
+        mock_get.side_effect = [rate_limited('2'), mock_response(data={'results': []})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.assertEqual(self.client.search(q='9300'), {'results': []})
+        self.assertEqual(mock_get.call_count, 2)
+        mock_sleep.assert_called_once_with(2)
+
+    def test_retry_after_seconds(self, mock_get, mock_sleep):
+        limited = rate_limited('3')
+        mock_get.side_effect = [limited, mock_response(data={'tier': 'paid'})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING') as logs:
+            self.assertEqual(self.client.verify_auth(), {'tier': 'paid'})
+        self.assertEqual(mock_get.call_count, 2)
+        mock_sleep.assert_called_once_with(3)
+        limited.close.assert_called_once()
+        self.assertIn('retrying in 3 seconds', logs.output[0])
+
+    def test_retry_after_http_date(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited(formatdate(time.time() + 30, usegmt=True)), mock_response(data={})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.client.get_manifest()
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertTrue(28 <= mock_sleep.call_args.args[0] <= 30)
+
+    def test_retry_after_date_in_past(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited(formatdate(time.time() - 600, usegmt=True)), mock_response(data={})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.client.get_manifest()
+        # Waits for the minimum of one second
+        mock_sleep.assert_called_once_with(1)
+
+    def test_default_wait(self, mock_get, mock_sleep):
+        # An absent or invalid Retry-After header is replaced by the default delay
+        for header in (None, 'soon', ''):
+            mock_get.reset_mock()
+            mock_sleep.reset_mock()
+            mock_get.side_effect = [rate_limited(header), mock_response(data={})]
+            with self.subTest(header=header), retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+                self.client.get_manifest()
+            mock_sleep.assert_called_once_with(5)
+
+    def test_zero_wait(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited('0'), mock_response(data={})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.client.get_manifest()
+        mock_sleep.assert_called_once_with(1)
+
+    def test_gives_up_when_wait_exceeds_maximum(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('61')
+        with retry_on_rate_limit(budget=600), self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.get_manifest()).kind, RATE_LIMITED)
+        self.assertEqual(mock_get.call_count, 1)
+        mock_sleep.assert_not_called()
+
+        # A wait of exactly the maximum is honored
+        mock_get.side_effect = [rate_limited('60'), mock_response(data={})]
+        with retry_on_rate_limit(budget=600), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.client.get_manifest()
+        mock_sleep.assert_called_once_with(60)
+
+    def test_gives_up_when_budget_exhausted(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('6')
+        with retry_on_rate_limit(budget=10), self.assertLogs('netbox.ndx.client', 'WARNING') as logs:
+            self.assertEqual(error_of(self.client.get_manifest()).kind, RATE_LIMITED)
+        # The second wait would exceed the budget of 10 seconds
+        self.assertEqual(mock_get.call_count, 2)
+        mock_sleep.assert_called_once_with(6)
+        self.assertEqual(len(logs.records), 2)
+
+    def test_budget_shared_by_requests(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited('6'), mock_response(data={}), rate_limited('6')]
+        with retry_on_rate_limit(budget=10), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.client.get_manifest()
+            self.assertEqual(error_of(self.client.check_sync()).kind, RATE_LIMITED)
+        self.assertEqual(mock_sleep.call_args_list, [call(6)])
+
+    def test_budget_renewed(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited('6'), mock_response(data={}), rate_limited('6'), mock_response(data={})]
+        with retry_on_rate_limit(budget=10), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            with renew_rate_limit_budget():
+                self.client.get_manifest()
+            with renew_rate_limit_budget():
+                self.client.check_sync()
+        self.assertEqual(mock_sleep.call_args_list, [call(6), call(6)])
+
+    def test_budget_not_renewed_outside_retry(self, mock_get, mock_sleep):
+        mock_get.return_value = rate_limited('6')
+        with renew_rate_limit_budget(), self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.get_manifest()).kind, RATE_LIMITED)
+        mock_sleep.assert_not_called()
+
+    def test_repeated_rate_limits(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited('2'), rate_limited('3'), mock_response(data={'ok': True})]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.assertEqual(self.client.get_manifest(), {'ok': True})
+        self.assertEqual(mock_sleep.call_args_list, [call(2), call(3)])
+
+    def test_other_errors_not_retried(self, mock_get, mock_sleep):
+        mock_get.return_value = mock_response(status=503)
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.assertEqual(error_of(self.client.get_manifest()).kind, UNAVAILABLE)
+        self.assertEqual(mock_get.call_count, 1)
+        mock_sleep.assert_not_called()
+
+    def test_image_retried(self, mock_get, mock_sleep):
+        mock_get.side_effect = [rate_limited('2'), mock_response(content=b'PNG', content_type='image/png')]
+        with retry_on_rate_limit(), self.assertLogs('netbox.ndx.client', 'WARNING'):
+            self.assertEqual(self.client.get_image('cisco', 'model', 'front'), NDXImage(b'PNG', '.png'))
+        mock_sleep.assert_called_once_with(2)
+
+    def test_context_restored(self, mock_get, mock_sleep):
+        with retry_on_rate_limit():
+            with retry_on_rate_limit(budget=0), self.assertLogs('netbox.ndx.client', 'ERROR'):
+                # A budget of zero disables retrying
+                mock_get.return_value = rate_limited('1')
+                self.client.get_manifest()
+            mock_get.side_effect = [rate_limited('1'), mock_response(data={})]
+            with self.assertLogs('netbox.ndx.client', 'WARNING'):
+                self.client.check_sync()
+        mock_sleep.assert_called_once_with(1)
+
+        # Retrying ceases on exiting the context
+        mock_get.reset_mock(side_effect=True)
+        mock_get.return_value = rate_limited('1')
+        with self.assertLogs('netbox.ndx.client', 'ERROR'):
+            self.client.search()
+        self.assertEqual(mock_get.call_count, 1)
+        mock_sleep.assert_called_once()

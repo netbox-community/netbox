@@ -2,9 +2,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 
 from dcim.models import DeviceType, Manufacturer, RackType
-from ndx.choices import ImportRecordSourceChoices
-from ndx.filtersets import EnrichmentFilterSet, ImportRecordFilterSet
-from ndx.models import Enrichment, ImportRecord
+from ndx.choices import ImportRecordMatchChoices, ImportRecordSourceChoices
+from ndx.filtersets import EnrichmentFilterSet, ImportRecordFilterSet, ManufacturerMappingFilterSet
+from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
 from utilities.testing import ChangeLoggedFilterSetTestMixin
 
 from .utils import create_import_record
@@ -13,7 +13,7 @@ from .utils import create_import_record
 class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
     queryset = ImportRecord.objects.all()
     filterset = ImportRecordFilterSet
-    ignore_fields = ('enrichment',)
+    ignore_fields = ('enrichment', 'catalog_values', 'conflicts')
 
     @classmethod
     def setUpTestData(cls):
@@ -30,11 +30,12 @@ class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
             ),
             create_import_record(
                 device_types[1], 'cisco/model-2', source=ImportRecordSourceChoices.SOURCE_NETBOX_LABS,
-                checksum='bbb', status='check-required',
+                checksum='bbb', status='check-required', match_method=ImportRecordMatchChoices.MATCH_EXACT,
+                pinned_fields=['u_height', 'model'], conflicts=['u_height'],
             ),
             create_import_record(
                 rack_type, 'apc/rack', entry_type='rack-type', source=ImportRecordSourceChoices.SOURCE_BOTH,
-                checksum='ccc',
+                checksum='ccc', match_method=ImportRecordMatchChoices.MATCH_MANUAL, pinned_fields=['model'],
             ),
         )
         Enrichment.objects.create(import_record=records[0])
@@ -72,6 +73,30 @@ class ImportRecordTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
         params = {'has_enrichment': False}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_match_method(self):
+        params = {'match_method': [ImportRecordMatchChoices.MATCH_CREATED]}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'match_method': [ImportRecordMatchChoices.MATCH_EXACT, ImportRecordMatchChoices.MATCH_MANUAL]}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_has_conflicts(self):
+        params = {'has_conflicts': True}
+        self.assertEqual(
+            list(self.filterset(params, self.queryset).qs.values_list('ndx_id', flat=True)), ['cisco/model-2']
+        )
+        params = {'has_conflicts': False}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_pinned_fields(self):
+        params = {'pinned_fields': 'u_height'}
+        self.assertEqual(
+            list(self.filterset(params, self.queryset).qs.values_list('ndx_id', flat=True)), ['cisco/model-2']
+        )
+        params = {'pinned_fields': 'model'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+        params = {'pinned_fields': 'weight'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 0)
 
     def test_object_type(self):
         params = {'object_type': ['dcim.devicetype']}
@@ -132,3 +157,45 @@ class EnrichmentTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
     def test_has_thermal(self):
         params = {'has_thermal': True}
         self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+
+
+class ManufacturerMappingTestCase(TestCase, ChangeLoggedFilterSetTestMixin):
+    queryset = ManufacturerMapping.objects.all()
+    filterset = ManufacturerMappingFilterSet
+
+    @classmethod
+    def setUpTestData(cls):
+        manufacturers = (
+            Manufacturer(name='Manufacturer 1', slug='manufacturer-1'),
+            Manufacturer(name='Manufacturer 2', slug='manufacturer-2'),
+            Manufacturer(name='Other', slug='other'),
+        )
+        Manufacturer.objects.bulk_create(manufacturers)
+        ManufacturerMapping.objects.bulk_create((
+            ManufacturerMapping(name='Acme Inc.', manufacturer=manufacturers[0]),
+            ManufacturerMapping(name='Widgets Ltd', manufacturer=manufacturers[1]),
+            ManufacturerMapping(name='Gadgets', manufacturer=manufacturers[1]),
+            ManufacturerMapping(name='Misc', manufacturer=manufacturers[2]),
+        ))
+
+    def test_q(self):
+        # Matches the mapping's name or its manufacturer's name
+        params = {'q': 'widgets'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+        params = {'q': 'manufacturer 2'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+        params = {'q': 'other'}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 1)
+
+    def test_name(self):
+        params = {'name': ['Acme Inc.', 'Gadgets']}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 2)
+
+    def test_manufacturer_id(self):
+        manufacturers = Manufacturer.objects.filter(slug__in=['manufacturer-1', 'manufacturer-2'])
+        params = {'manufacturer_id': [manufacturer.pk for manufacturer in manufacturers]}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 3)
+
+    def test_manufacturer(self):
+        params = {'manufacturer': ['manufacturer-2', 'other']}
+        self.assertEqual(self.filterset(params, self.queryset).qs.count(), 3)

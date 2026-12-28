@@ -1,13 +1,14 @@
 import django_tables2 as tables
 from django.utils.translation import gettext_lazy as _
 
-from ndx.models import ImportRecord, Provenance
+from ndx.models import ImportRecord, ManufacturerMapping, Provenance
 from netbox.tables import BaseTable, NetBoxTable, columns
 
-from .template_code import PROVENANCE_SOURCE
+from .template_code import IMPORT_RECORD_CONFLICTS, PROVENANCE_SOURCE
 
 __all__ = (
     'ImportRecordTable',
+    'ManufacturerMappingTable',
     'ProvenanceTable',
 )
 
@@ -31,6 +32,18 @@ class ImportRecordTable(NetBoxTable):
     status = columns.ChoiceFieldColumn(
         verbose_name=_('Status')
     )
+    match_method = columns.ChoiceFieldColumn(
+        verbose_name=_('Match Method')
+    )
+    conflicts = columns.TemplateColumn(
+        template_code=IMPORT_RECORD_CONFLICTS,
+        verbose_name=_('Conflicts'),
+        orderable=False
+    )
+    pinned_fields = columns.ArrayColumn(
+        verbose_name=_('Pinned Fields'),
+        orderable=False
+    )
     last_imported = columns.DateTimeColumn(
         verbose_name=_('Last Imported')
     )
@@ -42,11 +55,28 @@ class ImportRecordTable(NetBoxTable):
         model = ImportRecord
         fields = (
             'pk', 'id', 'ndx_id', 'entry_type', 'vendor_slug', 'object_type', 'object', 'source', 'checksum',
-            'status', 'last_imported', 'created', 'last_updated', 'actions',
+            'status', 'match_method', 'conflicts', 'pinned_fields', 'last_imported', 'created', 'last_updated',
+            'actions',
         )
         default_columns = (
-            'pk', 'ndx_id', 'object_type', 'object', 'source', 'status', 'last_imported',
+            'pk', 'ndx_id', 'object_type', 'object', 'source', 'status', 'match_method', 'conflicts', 'last_imported',
         )
+
+
+class ManufacturerMappingTable(NetBoxTable):
+    name = tables.Column(
+        verbose_name=_('Name'),
+        linkify=True
+    )
+    manufacturer = tables.Column(
+        verbose_name=_('Manufacturer'),
+        linkify=True
+    )
+
+    class Meta(NetBoxTable.Meta):
+        model = ManufacturerMapping
+        fields = ('pk', 'id', 'name', 'manufacturer', 'created', 'last_updated', 'actions')
+        default_columns = ('pk', 'name', 'manufacturer')
 
 
 class ProvenanceTable(BaseTable):

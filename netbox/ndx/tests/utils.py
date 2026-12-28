@@ -4,10 +4,13 @@ Payload factories matching the NDX catalog API's response shapes.
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
+from dcim.models import DeviceType, Manufacturer
 from ndx.client import HTTP_STATUS_ERRORS, UNAVAILABLE, NDXError, NDXResponse
 
 __all__ = (
     'create_import_record',
+    'create_local_device_type',
+    'create_tracked_device_type',
     'mock_auth_response',
     'mock_enrichment',
     'mock_enrichment_flags',
@@ -204,3 +207,31 @@ def create_import_record(obj, ndx_id, **kwargs):
         vendor_slug=vendor_slug,
         **kwargs,
     )
+
+
+def create_tracked_device_type(model='Model 1', ndx_id='cisco/model-1', **kwargs):
+    """
+    Create a device type whose height differs from the catalog's, tracked by an import record.
+    """
+    manufacturer = Manufacturer.objects.get_or_create(name='Cisco', slug='cisco')[0]
+    device_type = DeviceType.objects.create(
+        manufacturer=manufacturer, model=model, slug=model.lower().replace(' ', '-'), u_height=1,
+        airflow='front-to-rear', comments='Local comments',
+    )
+    record = create_import_record(
+        device_type, ndx_id,
+        catalog_values={
+            'model': model, 'u_height': 2, 'airflow': 'front-to-rear', 'comments': 'Local comments',
+        },
+        conflicts=['u_height'],
+        **kwargs,
+    )
+    return device_type, record
+
+
+def create_local_device_type(model='Local Model', slug='local-model', **kwargs):
+    """
+    Create a device type of the Cisco manufacturer which wasn't imported from the catalog.
+    """
+    manufacturer = Manufacturer.objects.get_or_create(name='Cisco', slug='cisco')[0]
+    return DeviceType.objects.create(manufacturer=manufacturer, model=model, slug=slug, **kwargs)

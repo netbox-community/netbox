@@ -21,6 +21,7 @@ from extras.views import ObjectConfigContextView, ObjectRenderConfigView
 from ipam.models import ASN, VLAN, IPAddress, Prefix, VLANGroup
 from ipam.tables import VLANTranslationRuleTable
 from ipam.ui.panels import FHRPGroupAssignmentsPanel
+from ndx.models import ManufacturerMapping
 from ndx.ui.panels import ImportRecordPanel
 from netbox.object_actions import *
 from netbox.ui import actions, layout
@@ -1400,7 +1401,15 @@ class ManufacturerView(GetRelatedModelsMixin, generic.ObjectView):
 
     def get_extra_context(self, request, instance):
         return {
-            'related_models': self.get_related_models(request, instance, [InventoryItemTemplate]),
+            'related_models': self.get_related_models(
+                request,
+                instance,
+                omit=[InventoryItemTemplate],
+                extra=[
+                    (ManufacturerMapping.objects.restrict(request.user, 'view').filter(manufacturer=instance),
+                     'manufacturer_id'),
+                ],
+            ),
         }
 
 

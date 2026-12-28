@@ -10,6 +10,7 @@ from netbox.graphql.filters import ChangeLoggedModelFilter, register_filter
 
 if TYPE_CHECKING:
     from core.graphql.filters import ContentTypeFilter
+    from dcim.graphql.filters import ManufacturerFilter
     from netbox.graphql.filter_lookups import FloatLookup, IntegerLookup
 
     from .enums import *
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = (
     'EnrichmentFilter',
     'ImportRecordFilter',
+    'ManufacturerMappingFilter',
 )
 
 
@@ -36,6 +38,18 @@ class ImportRecordFilter(ChangeLoggedModelFilter):
     status: BaseFilterLookup[Annotated['ImportRecordStatusEnum', strawberry.lazy('ndx.graphql.enums')]] | None = (
         strawberry_django.filter_field()
     )
+    match_method: (
+        BaseFilterLookup[Annotated['ImportRecordMatchEnum', strawberry.lazy('ndx.graphql.enums')]] | None
+    ) = strawberry_django.filter_field()
+
+
+@register_filter(models.ManufacturerMapping, lookups=True)
+class ManufacturerMappingFilter(ChangeLoggedModelFilter):
+    name: StrFilterLookup | None = strawberry_django.filter_field()
+    manufacturer: Annotated['ManufacturerFilter', strawberry.lazy('dcim.graphql.filters')] | None = (
+        strawberry_django.filter_field()
+    )
+    manufacturer_id: ID | None = strawberry_django.filter_field()
 
 
 @register_filter(models.Enrichment, lookups=True)

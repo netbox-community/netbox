@@ -296,6 +296,7 @@ nav:
         - NDX:
             - Enrichment: 'models/ndx/enrichment.md'
             - ImportRecord: 'models/ndx/importrecord.md'
+            - ManufacturerMapping: 'models/ndx/manufacturermapping.md'
         - Tenancy:
             - Contact: 'models/tenancy/contact.md'
             - ContactGroup: 'models/tenancy/contactgroup.md'

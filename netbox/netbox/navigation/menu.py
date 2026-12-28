@@ -80,6 +80,7 @@ RACKS_MENU = Menu(
 def get_ndx_menu_items():
     items = [
         get_model_item('ndx', 'importrecord', _('Imported Types'), actions=()),
+        get_model_item('ndx', 'manufacturermapping', _('Manufacturer Mappings')),
     ]
     # Catalog views are available only when the NDX integration is enabled
     if ndx_enabled():

@@ -11,8 +11,8 @@ from netbox.jobs import JobRunner, system_job
 from netbox.settings_utils import parse_job_timeout
 from utilities.request import apply_request_processors, copy_safe_request
 
-from .client import error_of, get_client
-from .constants import IMPORT_JOB_TIMEOUT_PER_ENTRY
+from .client import error_of, get_client, retry_on_rate_limit
+from .constants import IMPORT_JOB_TIMEOUT_PER_ENTRY, RATE_LIMIT_BUDGET
 from .utils import is_enabled
 
 __all__ = (
@@ -118,7 +118,9 @@ class SyncJob(JobRunner):
         scope = {'vendor': vendor} if vendor else {}
         self.job.data = scope
         try:
-            self.job.data = {**sync_catalog(get_client(), vendor=vendor, logger=self.logger), **scope}
+            with retry_on_rate_limit():
+                sync = sync_catalog(get_client(), vendor=vendor, logger=self.logger)
+            self.job.data = {**sync, **scope}
         except SyncFailed as e:
             # Record the reason for display on the sync status page
             self.job.data = {**scope, 'error': str(e)}
@@ -154,7 +156,9 @@ class ImportJob(JobRunner):
         kwargs = {}
         default_timeout = parse_job_timeout(settings.RQ_DEFAULT_TIMEOUT)
         if default_timeout is not None:
-            kwargs['job_timeout'] = max(default_timeout, IMPORT_JOB_TIMEOUT_PER_ENTRY * len(ndx_ids))
+            kwargs['job_timeout'] = max(
+                default_timeout, (IMPORT_JOB_TIMEOUT_PER_ENTRY + RATE_LIMIT_BUDGET) * len(ndx_ids)
+            )
         return cls.enqueue(
             name=_('NDX import ({count} entries)').format(count=len(ndx_ids)),
             user=request.user,
@@ -195,8 +199,8 @@ class ImportJob(JobRunner):
                 flush_events(events)
                 queue.clear()
 
-        # Apply request processors (e.g. change logging) as for the original request
-        with apply_request_processors(request):
+        # Apply request processors (e.g. change logging) as for the original request, and wait out any rate limits
+        with apply_request_processors(request), retry_on_rate_limit():
             try:
                 results = import_entries(ndx_ids, user, callback=record_result)
             except ImportAborted as e:

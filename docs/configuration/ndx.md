@@ -2,7 +2,7 @@
 
 These parameters configure NetBox's integration with the [NetBox Data Exchange](../features/ndx.md) (NDX) catalog.
 
-For example, the following settings in `configuration.py` enable the integration, import device type images, and check the catalog for updates daily. Unlike the legacy NDX plugin, the integration does not require an entry in `PLUGINS` or `PLUGINS_CONFIG`.
+For example, the following settings in `configuration.py` enable the integration, import device type images, and check the catalog for updates daily.
 
 ```python
 NDX_API_TOKEN = 'your-token'
@@ -15,8 +15,6 @@ NDX_SYNC_INTERVAL = 1440  # Check for updates daily
 Default: `None`
 
 The API token used to authenticate to the NDX catalog. The NDX integration is enabled only when this parameter is set (and [`ISOLATED_DEPLOYMENT`](./system.md#isolated_deployment) is not enabled). The token's entitlement determines whether enrichment data is available.
-
-If this parameter is not set, NetBox uses the `api_token` configured for the legacy NDX plugin under [`PLUGINS_CONFIG`](./plugins.md#plugins_config) (if any), and warns at startup. See [Migrating from the NDX Plugin](../features/ndx.md#migrating-from-the-ndx-plugin).
 
 ---
 

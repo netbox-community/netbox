@@ -21,6 +21,7 @@ from netbox.plugins import PluginConfig
 from netbox.registry import registry
 from netbox.settings_utils import (
     get_configuration_dir,
+    get_ndx_configuration,
     get_param,
     load_configuration,
     parse_job_timeout,
@@ -91,6 +92,8 @@ elif hasattr(configuration, 'DATABASE') and hasattr(configuration, 'DATABASES'):
 
 # Set static config parameters
 param = partial(get_param, configuration)
+# TODO: Remove in NetBox v5.0
+ndx_param = partial(get_param, get_ndx_configuration(configuration))
 ADMINS = param('ADMINS', [], types=(list, tuple))
 ALLOWED_DATA_BACKENDS = param('ALLOWED_DATA_BACKENDS', None, types=(list, tuple), allow_none=True)
 ALLOWED_HOSTS = param('ALLOWED_HOSTS', types=(list, tuple))  # Required
@@ -186,10 +189,10 @@ LOGIN_FORM_HIDDEN = param('LOGIN_FORM_HIDDEN', False, types=bool)
 LOGOUT_REDIRECT_URL = param('LOGOUT_REDIRECT_URL', 'home', types=str)
 MEDIA_ROOT = param('MEDIA_ROOT', os.path.join(NETBOX_ROOT, 'media'), types=str).rstrip('/')
 METRICS_ENABLED = param('METRICS_ENABLED', False, types=bool)
-NDX_API_TOKEN = param('NDX_API_TOKEN', None, types=str, allow_none=True)
-NDX_API_URL = param('NDX_API_URL', 'https://netboxlabs.com/ndx/api/v1', types=str)
-NDX_IMPORT_IMAGES = param('NDX_IMPORT_IMAGES', True, types=bool)
-NDX_SYNC_INTERVAL = param('NDX_SYNC_INTERVAL', 1440, types=int, min_value=0)
+NDX_API_TOKEN = ndx_param('NDX_API_TOKEN', None, types=str, allow_none=True)
+NDX_API_URL = ndx_param('NDX_API_URL', 'https://netboxlabs.com/ndx/api/v1', types=str)
+NDX_IMPORT_IMAGES = ndx_param('NDX_IMPORT_IMAGES', True, types=bool)
+NDX_SYNC_INTERVAL = ndx_param('NDX_SYNC_INTERVAL', 1440, types=int, min_value=0)
 PERMISSIONS_POLICY = param('PERMISSIONS_POLICY', {
     'camera': [],
     'microphone': [],
@@ -297,14 +300,6 @@ try:
     URLValidator()(NDX_API_URL)
 except ValidationError:
     raise ImproperlyConfigured("NDX_API_URL must be a valid URL. Example: https://netboxlabs.com/ndx/api/v1")
-
-# Fall back to the API token configured for the NDX plugin, which was integrated into NetBox v4.8
-if not NDX_API_TOKEN and (_ndx_plugin_token := (PLUGINS_CONFIG.get('netbox_ndx') or {}).get('api_token')):
-    NDX_API_TOKEN = _ndx_plugin_token
-    warnings.warn(
-        "NDX_API_TOKEN is not set; using the API token configured for the netbox_ndx plugin in PLUGINS_CONFIG. The "
-        "NDX plugin was integrated into NetBox v4.8: Set NDX_API_TOKEN and remove the plugin's configuration."
-    )
 
 # Validate configured proxy routers
 for path in PROXY_ROUTERS:

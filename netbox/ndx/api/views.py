@@ -1,9 +1,12 @@
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
+from rest_framework.exceptions import ValidationError as APIValidationError
+from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 from rest_framework.routers import APIRootView
@@ -12,17 +15,22 @@ from rest_framework.viewsets import ViewSet
 
 from core.api.serializers import JobSerializer
 from ndx import filtersets
-from ndx.catalog import annotate_entries
+from ndx.catalog import annotate_entries, redact_preview
 from ndx.choices import ImportRecordStatusChoices
 from ndx.client import DISABLED, NOT_FOUND, RATE_LIMITED, NDXError, error_of, get_client
 from ndx.constants import CATALOG_MAX_PAGE_SIZE, IMPORT_BACKGROUND_THRESHOLD
-from ndx.importers import get_vendor_checksums, import_entries
+from ndx.field_tracking import get_field_states
+from ndx.importers import get_importer, get_vendor_checksums, import_entries
+from ndx.importers.metadata import apply_catalog_values
+from ndx.importers.utils import event_scope
+from ndx.importers.workflow import entry_is_retired, get_successor_ids
 from ndx.jobs import ImportJob, SyncJob, get_active_sync_job, get_last_sync_job
-from ndx.models import Enrichment, ImportRecord
-from ndx.utils import can_import, is_enabled
+from ndx.models import Enrichment, ImportRecord, ManufacturerMapping
+from ndx.utils import can_import, can_view, is_enabled
 from netbox.api.authentication import TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 from users.models import Token
+from utilities.exceptions import PermissionsViolation
 
 from . import serializers
 
@@ -30,6 +38,7 @@ __all__ = (
     'CatalogViewSet',
     'EnrichmentViewSet',
     'ImportRecordViewSet',
+    'ManufacturerMappingViewSet',
     'NDXRootView',
     'SyncViewSet',
 )
@@ -52,12 +61,77 @@ class NDXRootView(APIRootView):
 # Viewsets
 #
 
+class ApplyCatalogValuesPermissions(TokenPermissions):
+    """
+    Applying catalog values modifies an existing import record.
+    """
+    perms_map = {
+        **TokenPermissions.perms_map,
+        'POST': ['%(app_label)s.change_%(model_name)s'],
+    }
+
+
 class ImportRecordViewSet(NetBoxModelViewSet):
-    # Import records are created and updated only by importing catalog entries
-    http_method_names = ['get', 'delete', 'head', 'options', 'trace']
     queryset = ImportRecord.objects.all()
     serializer_class = serializers.ImportRecordSerializer
     filterset_class = filtersets.ImportRecordFilterSet
+
+    @extend_schema(exclude=True)
+    def create(self, request, *args, **kwargs):
+        # Import records are created by importing catalog entries
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(
+        operation_id='ndx_import_records_apply_catalog_values',
+        request=serializers.ApplyCatalogValuesSerializer,
+        responses={200: serializers.ImportRecordSerializer},
+    )
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='apply-catalog-values',
+        permission_classes=[ApplyCatalogValuesPermissions],
+    )
+    def apply_catalog_values(self, request, pk):
+        """
+        Replace the local values of the tracked object's fields with the catalog's values (as of the last import), and
+        unpin the fields. By default, values are applied to all fields which differ from the catalog (except any which
+        can't be applied: see `blocked_by` under a catalog entry's `match` endpoint).
+        """
+        record = get_object_or_404(ImportRecord.objects.restrict(request.user, 'change'), pk=pk)
+        if record.object is None:
+            return Response(
+                {'detail': _("The object tracked by this import record no longer exists.")},
+                status=status.HTTP_409_CONFLICT
+            )
+        if not can_view(request.user, record.object):
+            raise PermissionDenied(_("You do not have permission to view the object tracked by this import record."))
+        serializer = serializers.ApplyCatalogValuesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        states = {state.name: state for state in get_field_states(record.object, record)}
+        fields = serializer.validated_data.get('fields')
+        if unknown := sorted(set(fields or ()) - set(states)):
+            return Response(
+                {'fields': [_("Unknown fields: {fields}").format(fields=', '.join(unknown))]},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # An AbortRequest is reported by the viewset
+        try:
+            with event_scope():
+                apply_catalog_values(record, fields, request.user)
+        except PermissionsViolation:
+            raise PermissionDenied(_("You do not have permission to modify {object}.").format(object=record.object))
+        except ValidationError as e:
+            raise APIValidationError({'detail': e.messages})
+        record.refresh_from_db()
+        return Response(self.get_serializer(record).data)
+
+
+class ManufacturerMappingViewSet(NetBoxModelViewSet):
+    queryset = ManufacturerMapping.objects.all()
+    serializer_class = serializers.ManufacturerMappingSerializer
+    filterset_class = filtersets.ManufacturerMappingFilterSet
 
 
 class EnrichmentPermissions(TokenPermissions):
@@ -241,6 +315,92 @@ class CatalogViewSet(ViewSet):
         return Response(select_fields(request, serialize_entry(entry)))
 
     @extend_schema(
+        operation_id='ndx_catalog_match',
+        parameters=[
+            OpenApiParameter(
+                'ndx_id', OpenApiTypes.STR, OpenApiParameter.PATH, description='Catalog entry ("<vendor_slug>/<slug>")'
+            ),
+            OpenApiParameter('target_id', OpenApiTypes.INT, description=(
+                'The ID of an existing object to which the entry would be imported (in place of any automatic match)'
+            )),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=True, methods=['get'])
+    def match(self, request, ndx_id):
+        """
+        Describe the effect of importing a catalog entry: the existing object (if any) which it matches, and how its
+        fields compare with the catalog. Nothing is imported.
+        """
+        if response := self.check_enabled():
+            return response
+
+        vendor_slug, slug = ndx_id.split('/', 1)
+        entry = self.client.get_entry(vendor_slug, slug)
+        if error := error_of(entry):
+            return error_response(error)
+        if (importer := get_importer(entry.get('type') or 'device-type')) is None:
+            return Response(
+                {'detail': _("Entries of type {type} cannot be imported.").format(type=entry.get('type'))},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        target = None
+        if (target_id := request.query_params.get('target_id')) is not None:
+            try:
+                target_id = int(target_id)
+            except ValueError:
+                return Response({'target_id': [_("A valid integer is required.")]}, status=status.HTTP_400_BAD_REQUEST)
+            target = importer.model.objects.restrict(request.user, 'view').filter(pk=target_id).first()
+            if target is None:
+                return Response({'target_id': [_("Object not found.")]}, status=status.HTTP_400_BAD_REQUEST)
+
+        preview = importer.preview(entry, target=target)
+        hidden = redact_preview(preview, request.user)
+        match = preview.match
+
+        def serialize_object(obj):
+            return {'id': obj.pk, 'url': request.build_absolute_uri(obj.get_absolute_url()), 'display': str(obj)}
+
+        if entry_is_retired(entry):
+            # The entry's own values and components are not imported
+            outcome = 'retired'
+            preview.states, preview.components = [], []
+        elif match.blocked:
+            outcome = 'blocked'
+        elif match.ambiguous:
+            outcome = 'ambiguous'
+        elif match.obj is None and not hidden:
+            outcome = 'create'
+        else:
+            outcome = 'update'
+        return Response({
+            'ndx_id': ndx_id,
+            'outcome': outcome,
+            'detail': match.blocked,
+            'superseded_by': get_successor_ids(entry),
+            'object_type': importer.model._meta.label_lower,
+            'object': serialize_object(match.obj) if match.obj is not None and not hidden else None,
+            'match_method': match.method or None,
+            'candidates': [serialize_object(obj) for obj in match.candidates if can_view(request.user, obj)],
+            'owned': match.owned,
+            'usage': preview.usage,
+            'fields': [
+                {
+                    'name': state.name,
+                    'local_value': state.current,
+                    'catalog_value': state.catalog,
+                    'status': state.status,
+                    'differs': state.differs,
+                    'write': state.write,
+                    'blocked_by': state.blocked_by,
+                }
+                for state in preview.states
+            ],
+            'components': preview.components,
+        })
+
+    @extend_schema(
         operation_id='ndx_catalog_import',
         request=serializers.CatalogImportRequestSerializer,
         parameters=[
@@ -269,9 +429,37 @@ class CatalogViewSet(ViewSet):
         serializer = serializers.CatalogImportRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         ndx_ids = serializer.validated_data['ndx_ids']
+        target_id = serializer.validated_data.get('target_id')
+        choices = serializer.validated_data.get('choices') or None
+
+        # Validate the target and choices against the (single) entry
+        target = None
+        if target_id is not None or choices:
+            vendor_slug, _sep, slug = ndx_ids[0].partition('/')
+            entry = self.client.get_entry(vendor_slug, slug)
+            if error := error_of(entry):
+                return error_response(error)
+            if (importer := get_importer(entry.get('type') or 'device-type')) is None:
+                return Response(
+                    {'detail': _("Entries of type {type} cannot be imported.").format(type=entry.get('type'))},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if target_id is not None:
+                target = importer.model.objects.restrict(request.user, 'change').filter(pk=target_id).first()
+                if target is None:
+                    return Response({'target_id': [_("Object not found.")]}, status=status.HTTP_400_BAD_REQUEST)
+            # A choice may also be made for a previously imported field which the catalog no longer supplies
+            preview = importer.preview(entry, target=target)
+            redact_preview(preview, request.user)
+            valid_fields = importer.get_managed_fields(entry) | {state.name for state in preview.states}
+            if invalid := sorted(set(choices or ()) - valid_fields):
+                return Response(
+                    {'choices': [_("Unknown fields: {fields}").format(fields=', '.join(invalid))]},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         background = request.query_params.get('background', '').lower() in ('true', '1')
-        if background or len(ndx_ids) > IMPORT_BACKGROUND_THRESHOLD:
+        if (background or len(ndx_ids) > IMPORT_BACKGROUND_THRESHOLD) and target is None and not choices:
             job = ImportJob.enqueue_for(request._request, ndx_ids)
             return Response(
                 JobSerializer(job, context={'request': request}).data,
@@ -281,7 +469,9 @@ class CatalogViewSet(ViewSet):
         checksums, error = get_vendor_checksums(self.client)
         if error is not None:
             return error_response(error)
-        results = import_entries(ndx_ids, request.user, client=self.client, checksums=checksums)
+        results = import_entries(
+            ndx_ids, request.user, client=self.client, checksums=checksums, target=target, choices=choices
+        )
 
         return Response([result.serialize() for result in results])
 

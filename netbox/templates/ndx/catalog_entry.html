@@ -11,20 +11,29 @@
 {% block controls %}
   <div class="btn-list">
     {% if can_import %}
-      <form action="{% url 'ndx:catalog_import' %}" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="pk" value="{{ entry.ndx_id }}" />
-        <input type="hidden" name="return_url" value="{{ request.path }}" />
-        {% if entry.import_record %}
-          <button type="submit" class="btn btn-yellow">
-            <i class="mdi mdi-refresh" aria-hidden="true"></i> {% trans "Re-import" %}
-          </button>
-        {% else %}
-          <button type="submit" class="btn btn-primary">
-            <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Import" %}
-          </button>
+      {% with match=preview.match %}
+        {% if importable %}
+          <form action="{% url 'ndx:catalog_import' %}" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="pk" value="{{ entry.ndx_id }}" />
+            <input type="hidden" name="return_url" value="{{ request.path }}" />
+            {% if match.obj or match_hidden %}
+              <button type="submit" class="btn btn-yellow">
+                <i class="mdi mdi-refresh" aria-hidden="true"></i> {% if entry.import_record %}{% trans "Re-import" %}{% else %}{% trans "Import" %}{% endif %}
+              </button>
+            {% else %}
+              <button type="submit" class="btn btn-primary">
+                <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Import" %}
+              </button>
+            {% endif %}
+          </form>
         {% endif %}
-      </form>
+        {% if not retired %}
+          <a href="{% url 'ndx:catalog_entry_review' vendor_slug=entry.vendor_slug slug=entry.slug %}" class="btn {% if match.ambiguous or preview.undecided %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            <i class="mdi mdi-compare-horizontal" aria-hidden="true"></i> {% trans "Review" %}
+          </a>
+        {% endif %}
+      {% endwith %}
     {% endif %}
     {% if ndx_web_url %}
       <a href="{{ ndx_web_url }}/{{ entry.ndx_id }}" class="btn btn-outline-secondary" target="_blank" rel="noopener noreferrer">
@@ -41,6 +50,22 @@
         Entries of type <strong>{{ type }}</strong> cannot be imported.
       {% endblocktrans %}
     </div>
+  {% elif retired %}
+    <div class="alert alert-warning" role="alert">
+      {% if successors %}
+        {% trans "This entry has been replaced in the catalog by:" %}
+        {% for vendor_slug, slug in successors %}
+          <a href="{% url 'ndx:catalog_entry' vendor_slug=vendor_slug slug=slug %}">{{ vendor_slug }}/{{ slug }}</a>{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+        {% if importable and can_import %}
+          <div>{% trans "Importing this entry imports its replacement." %}</div>
+        {% endif %}
+      {% else %}
+        {% trans "This entry has been retired from the catalog, and can no longer be imported." %}
+      {% endif %}
+    </div>
+  {% else %}
+    {% include 'ndx/inc/catalog_entry_match.html' %}
   {% endif %}
   <div class="row">
     <div class="col col-12 col-md-6">

@@ -7,6 +7,7 @@ import re
 import sys
 import threading
 import warnings
+from types import SimpleNamespace
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
@@ -20,6 +21,7 @@ from netbox.constants import TEMPLATE_RENDERING_FEATURES, TEMPLATE_RENDERING_MOD
 __all__ = (
     'InstallPaths',
     'get_configuration_dir',
+    'get_ndx_configuration',
     'get_param',
     'load_configuration',
     'load_ldap_config',
@@ -46,6 +48,15 @@ SOCIAL_AUTH_UID_FLAGS = (
     (('google-oauth2', 'google-onetap', 'google-openidconnect'), 'USE_UNIQUE_USER_ID', 'sub'),
     (('qiita',), 'IDENTIFIED_BY_PERMANENT_ID', 'permanent_id'),
 )
+
+
+# NDX configuration parameters mapped to the equivalent settings of the netbox_ndx plugin
+NDX_PLUGIN_SETTINGS = {
+    'NDX_API_TOKEN': 'api_token',
+    'NDX_API_URL': 'api_url',
+    'NDX_IMPORT_IMAGES': 'import_images',
+    'NDX_SYNC_INTERVAL': 'sync_interval_minutes',
+}
 
 
 class InstallPaths(NamedTuple):
@@ -150,6 +161,34 @@ def social_auth_old_id_keys(configuration):
             if backend_setting(backend, flag) and not backend_setting(backend, 'ID_KEY'):
                 derived[backend] = id_key
     return {**derived, **configured}
+
+
+def get_ndx_configuration(configuration):
+    """Return a namespace of the NDX_* parameters defined by the configuration, for use with get_param().
+
+    While the netbox_ndx plugin (which was integrated into NetBox v4.8) is still listed in PLUGINS, its settings are
+    used in place of any parameter which is not defined.
+    """
+    params = {name: getattr(configuration, name) for name in NDX_PLUGIN_SETTINGS if hasattr(configuration, name)}
+
+    plugins_config = getattr(configuration, 'PLUGINS_CONFIG', None)
+    if 'netbox_ndx' not in (getattr(configuration, 'PLUGINS', None) or ()) or not isinstance(plugins_config, dict):
+        return SimpleNamespace(**params)
+    plugin_config = plugins_config.get('netbox_ndx') or {}
+
+    inherited = {
+        name: plugin_config[setting] for name, setting in NDX_PLUGIN_SETTINGS.items()
+        if name not in params and plugin_config.get(setting) not in (None, '')
+    }
+    # The plugin disabled periodic syncs with a separate setting
+    if 'NDX_SYNC_INTERVAL' not in params and plugin_config.get('auto_sync_enabled') is False:
+        inherited['NDX_SYNC_INTERVAL'] = 0
+    if inherited:
+        warnings.warn(
+            f"Using the settings of the netbox_ndx plugin in PLUGINS_CONFIG for {', '.join(sorted(inherited))}. The "
+            f"NDX plugin was integrated into NetBox v4.8: Set these parameters and remove the plugin's configuration."
+        )
+    return SimpleNamespace(**params, **inherited)
 
 
 def validate_webhook_default_timeout(timeout, job_timeout):

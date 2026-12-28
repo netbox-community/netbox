@@ -11,3 +11,6 @@ class NDXQuery:
 
     ndx_enrichment: EnrichmentType = strawberry_django.field()
     ndx_enrichment_list: list[EnrichmentType] = strawberry_django.field()
+
+    ndx_manufacturer_mapping: ManufacturerMappingType = strawberry_django.field()
+    ndx_manufacturer_mapping_list: list[ManufacturerMappingType] = strawberry_django.field()

@@ -20,6 +20,7 @@ __all__ = (
     'enforce_object_permission',
     'event_scope',
     'find_manufacturer',
+    'form_changes',
     'get_error_message',
     'get_or_create_manufacturer',
     'parse_strict_date',
@@ -157,6 +158,22 @@ def save_form(form_class, data, instance, *, user=None, trusted=(), protected=()
     if not form.is_valid():
         raise ValidationError(_format_errors(form))
     return _save(form, original, set(data))
+
+
+def form_changes(form_class, data, instance, *, user=None, trusted=()):
+    """
+    Return True if saving catalog data through an import form would change the given object (or if the data is
+    invalid). Nothing is saved.
+    """
+    data = {k: v for k, v in data.items() if v is not None}
+    # Fields which are not supplied are left unchanged when the form is saved
+    attnames = [field.attname for field in instance._meta.concrete_fields if field.name in data]
+    original = {attname: getattr(instance, attname) for attname in attnames}
+    form = _bind_form(form_class, data, copy.copy(instance), user, trusted)
+    if not form.is_valid():
+        return True
+    _quantize_decimals(form.instance)
+    return any(getattr(form.instance, attname) != value for attname, value in original.items())
 
 
 def coerce_values(model, values, warnings=None):
@@ -311,7 +328,7 @@ def event_scope():
 
 def get_or_create_manufacturer(name, user=None):
     """
-    Return the manufacturer matching the given name by slug or (case-insensitive) name, creating it if necessary.
+    Return the manufacturer matching the given name (per find_manufacturer()), creating it if necessary.
     Raises PermissionsViolation if the user may not create it.
     """
     from dcim.models import Manufacturer
@@ -328,12 +345,16 @@ def get_or_create_manufacturer(name, user=None):
 
 def find_manufacturer(name):
     """
-    Return the existing manufacturer matching the given name by slug or (case-insensitive) name, if any.
+    Return the existing manufacturer to which the given name is mapped, or else which matches it by slug or
+    (case-insensitive) name, if any.
     """
     from dcim.models import Manufacturer
+    from ndx.models import ManufacturerMapping
 
     if not name:
         return None
+    if mapping := ManufacturerMapping.objects.filter(name__iexact=name).select_related('manufacturer').first():
+        return mapping.manufacturer
     return (
         Manufacturer.objects.filter(slug=slugify(name)).first() or
         Manufacturer.objects.filter(name__iexact=name).first()

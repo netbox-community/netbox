@@ -27,9 +27,11 @@ from dcim.models import (
     RackType,
 )
 from extras.events import EventContext
+from ndx.choices import ImportRecordMatchChoices
 from ndx.client import NDXImage
 from ndx.importers import ImportAborted, Importer, get_importer, import_entries, register_importer
 from ndx.importers.dcim import get_transceiver_attributes, get_transceiver_profile
+from ndx.importers.matching import Match
 from ndx.importers.utils import event_scope, save_form
 from ndx.models import Enrichment, ImportRecord, Provenance
 from netbox.context import events_queue
@@ -428,15 +430,17 @@ class ImporterTestCase(TestCase):
         self.assertFalse(DeviceType.objects.exists())
         self.assertFalse(ImportRecord.objects.exists())
 
-    def test_slug_conflict_skipped(self):
+    def test_matched_by_slug(self):
         manufacturer = Manufacturer.objects.create(name='Cisco', slug='cisco')
-        DeviceType.objects.create(manufacturer=manufacturer, model='C9300', slug='catalyst-9300')
+        device_type = DeviceType.objects.create(manufacturer=manufacturer, model='C9300', slug='catalyst-9300')
 
         result, _ = self.run_import(mock_entry())
-        self.assertFalse(result.success)
-        self.assertTrue(result.skipped)
-        self.assertEqual(DeviceType.objects.count(), 1)
-        self.assertFalse(ImportRecord.objects.exists())
+        self.assertTrue(result.success, result.errors)
+        self.assertFalse(result.created)
+        self.assertEqual(result.match_method, ImportRecordMatchChoices.MATCH_SLUG)
+        self.assertEqual(DeviceType.objects.get(), device_type)
+        device_type.refresh_from_db()
+        self.assertEqual(device_type.model, 'C9300')
 
     def test_reimport_locally_renamed(self):
         self.run_import(mock_entry())
@@ -471,10 +475,8 @@ class ImporterTestCase(TestCase):
         self.run_import(mock_entry())
         record = ImportRecord.objects.get()
         # Simulate another catalog entry tracking the object after it was checked
-        with (
-            patch('ndx.importers.workflow.get_other_record', return_value=None),
-            patch('ndx.importers.metadata.get_other_record', return_value=record),
-        ):
+        match = Match(obj=record.object, method=ImportRecordMatchChoices.MATCH_EXACT)
+        with patch('ndx.importers.dcim.resolve_entry', return_value=match):
             result, _ = self.run_import(mock_entry(slug='catalyst-9300-alt'))
         self.assertTrue(result.skipped)
         self.assertIn('already tracked by catalog entry cisco/catalyst-9300', result.message)
@@ -673,14 +675,19 @@ class ImporterTestCase(TestCase):
         user = User.objects.create_user(username='unprivileged')
         result, _ = self.run_import(mock_entry(), user=user)
         self.assertFalse(result.success)
-        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn('Permission denied (requires dcim.add_', result.errors[0])
         self.assertFalse(DeviceType.objects.exists())
 
     def test_component_permissions_required(self):
         user = User.objects.create_user(username='limited')
         self.assign_permissions(user, ('dcim.add_devicetype', 'dcim.view_devicetype', 'dcim.add_manufacturer'))
         result, _ = self.run_import(mock_entry(), user=User.objects.get(pk=user.pk))
-        self.assertEqual(result.errors, ['Permission denied'])
+        # Only the missing permissions are reported
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn('dcim.add_interfacetemplate', result.errors[0])
+        self.assertIn('dcim.view_manufacturer', result.errors[0])
+        self.assertNotIn('dcim.add_devicetype', result.errors[0])
 
     def test_object_permission_constraints(self):
         user = User.objects.create_user(username='constrained')
@@ -786,7 +793,7 @@ class ImporterTestCase(TestCase):
         user = User.objects.create_user(username='limited')
         self.assign_permissions(user, [p for p in DEVICE_TYPE_PERMISSIONS if p != 'dcim.change_interfacetemplate'])
         result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
-        self.assertEqual(result.errors, ['Permission denied'])
+        self.assertEqual(result.errors, ['Permission denied (requires dcim.change_interfacetemplate)'])
 
         self.assign_permissions(user, ['dcim.change_interfacetemplate'], constraints={'name': 'Something else'})
         result, _ = self.run_import(entry, user=User.objects.get(pk=user.pk))
@@ -923,7 +930,9 @@ class TransceiverAttributesTestCase(TestCase):
     def test_media(self):
         self.assertEqual(get_transceiver_attributes({'fiber': 'MMF-OM4'})['media'], 'MMF')
         self.assertEqual(get_transceiver_attributes({'fiber': 'copper'})['media'], 'DAC')
-        self.assertEqual(get_transceiver_attributes({'fiber': 'active-copper'})['media'], 'active-copper')
+        self.assertEqual(get_transceiver_attributes({'fiber': 'active-copper'})['media'], 'DAC')
+        # An unrecognized value is used as-is
+        self.assertEqual(get_transceiver_attributes({'fiber': 'POF'})['media'], 'POF')
         self.assertNotIn('media', get_transceiver_attributes({'fiber': 'n/a'}))
 
 
@@ -955,6 +964,18 @@ class ImporterRegistryTestCase(TestCase):
 
         with self.assertRaises(ImproperlyConfigured):
             register_importer(SiteImporter)
+
+    def test_register_additional_importer(self):
+        # Importers of the same model share a single tab
+        class RouterImporter(Importer):
+            entry_type = 'router'
+            model = DeviceType
+            label = 'Router'
+
+        self.addCleanup(registry['ndx_importers'].pop, 'router', None)
+        register_importer(RouterImporter)
+        views = [view['name'] for view in registry['views']['dcim']['devicetype']]
+        self.assertEqual(views.count('ndx'), 1)
 
     def test_register_invalid_importer(self):
         class InvalidImporter(Importer):
