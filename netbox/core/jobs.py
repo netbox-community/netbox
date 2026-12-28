@@ -57,14 +57,14 @@ class SyncDataSourceJob(JobRunner):
                 try:
                     datasource.sync()
                 except Exception as e:
-                    # Objects auto-synced before the failure (e.g. a job timeout) stay saved, so let event_tracking
+                    # Objects auto-synced before the failure (such as a job timeout) stay saved, so let event_tracking
                     # flush their events
                     sync_error = e
             if sync_error:
                 raise sync_error
 
-            # Update the search cache for DataFiles belonging to this source. This stays outside the request
-            # processors: with netbox-branching, DataFiles live in main but CachedValues follow the active branch.
+            # Keep the search cache update outside the request processors: with netbox-branching, DataFiles live in
+            # main but CachedValues follow the active branch.
             self.logger.debug("Updating search cache for data files")
             search_backend.cache(datasource.datafiles.iterator())
 

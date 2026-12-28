@@ -177,14 +177,13 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
 
     @tag('regression')  # Ref: #24038
     def test_sync_ignores_malformed_multipart_body(self):
-        """Copying the request for the job must not make Django parse a form body."""
-        # Django tolerates a truncated multipart body, but not a missing boundary
+        """A multipart body Django rejects must not stop the sync. It tolerates truncation, not a missing boundary."""
         self._assert_sync_ignores_body(b'--x\r\n', 'multipart/form-data')
 
     @tag('regression')  # Ref: #24038
     @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10)
     def test_sync_ignores_oversized_form_body(self):
-        """Copying the request for the job must not make Django parse a form body."""
+        """A form body over DATA_UPLOAD_MAX_MEMORY_SIZE must not stop the sync."""
         self._assert_sync_ignores_body('a=' + 'x' * 100, 'application/x-www-form-urlencoded')
 
     @override_settings(EXEMPT_VIEW_PERMISSIONS=[])
