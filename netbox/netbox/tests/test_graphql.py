@@ -733,6 +733,39 @@ class GraphQLAPITestCase(APITestCase):
         self.assertNotIn('errors', data)
         self.assertEqual(data['data']['site']['custom_fields'], {'cf1': None})
 
+    def test_graphql_custom_field_null_filter(self):
+        self.add_permissions('ipam.view_ipaddress')
+        missing, null, filled, empty = IPAddress.objects.bulk_create((
+            IPAddress(address='192.0.2.1/32'),
+            IPAddress(address='192.0.2.2/32', custom_field_data={'note': None, 'enabled': None}),
+            IPAddress(address='192.0.2.3/32', custom_field_data={'note': 'test', 'enabled': True}),
+            IPAddress(address='192.0.2.4/32', custom_field_data={'note': '', 'enabled': False}),
+        ))
+        query = """
+            query ($filter: JSONFilter!) {
+                ip_address_list(filters: {custom_field_data: $filter}) { id }
+            }
+        """
+        for path, lookup, expected in (
+            ('note', {'string_lookup': {'isnull': True}}, [missing, null]),
+            ('note', {'string_lookup': {'isnull': False}}, [filled, empty]),
+            ('enabled', {'boolean_lookup': {'is_null': True}}, [missing, null]),
+            ('enabled', {'boolean_lookup': {'is_null': False}}, [filled, empty]),
+            ('note', {'string_lookup': {'isnull': False, 'exact': 'test'}}, [filled]),
+            ('note', {'string_lookup': {'isnull': True, 'exact': 'test'}}, []),
+        ):
+            with self.subTest(path=path, lookup=lookup):
+                variables = {'filter': {'path': path, 'lookup': lookup}}
+                response = self.client.post(
+                    reverse('graphql'), {'query': query, 'variables': variables}, format='json', **self.header,
+                )
+                self.assertHttpStatus(response, status.HTTP_200_OK)
+                data = response.json()
+                self.assertNotIn('errors', data)
+                self.assertCountEqual(
+                    [int(row['id']) for row in data['data']['ip_address_list']], [obj.pk for obj in expected],
+                )
+
     @override_settings(LOGIN_REQUIRED=True)
     def test_graphql_device_list_tags_are_prefetched(self):
         """
@@ -2734,6 +2767,36 @@ class GraphQLNestedRelationFilterTestCase(APITestCase):
             '{ site_list(filters: {journal_entries: {created_by: '
             f'{{email: {{starts_with: "{value}"}}}}}}}}) {{ name }} }}'
         )
+
+    def test_related_custom_field_null_filter(self):
+        self.add_permissions('dcim.view_device', 'dcim.view_site')
+        query = """
+            { device_list(filters: {site: {custom_field_data: {
+                path: "info__count", lookup: {int_comparison_lookup: {is_null: %s}}
+            }}}) { name } }
+        """
+        for info, unset in (({}, True), ({'count': None}, True), ({'count': 0}, False)):
+            with self.subTest(info=info):
+                Site.objects.update(custom_field_data={'info': info})
+                self.assertEqual(self.get_names(query % 'true'), ['Device 1'] if unset else [])
+                self.assertEqual(self.get_names(query % 'false'), [] if unset else ['Device 1'])
+
+    def test_custom_field_null_filter_with_relation_prefix(self):
+        from typing import cast
+
+        from strawberry.types.base import WithStrawberryObjectDefinition
+
+        from netbox.graphql.filter_lookups import JSONFilter, JSONLookup, JSONStringLookup
+
+        Site.objects.update(custom_field_data={'info': {'note': None}})
+        lookup = JSONLookup(string_lookup=JSONStringLookup(isnull=True))
+        filters = JSONFilter(path='info__note', lookup=lookup)
+        queryset, condition = strawberry_django.process_filters(
+            cast(WithStrawberryObjectDefinition, filters), Device.objects.all(),
+            info=mock.Mock(), prefix='site__custom_field_data__',
+        )
+        self.assertEqual(queryset.filter(condition).count(), 1)
+        self.assertFalse(queryset.exclude(condition).exists())
 
     def test_nested_filter_of_object_without_view_permission(self):
         self.add_permissions('dcim.view_device', 'dcim.view_site')
