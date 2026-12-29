@@ -1084,5 +1084,6 @@ DEFAULT_SCALAR_REGISTRY[BigInt] = BigIntScalar
 try:
     from .local_settings import *
     _UNSUPPORTED_SETTINGS = True
-except ImportError:
-    pass
+except ModuleNotFoundError as e:
+    if e.name != 'netbox.local_settings':
+        raise
