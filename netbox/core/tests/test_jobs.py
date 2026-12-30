@@ -119,29 +119,28 @@ class SyncDataSourceJobTestCase(RQQueueTestMixin, TestCase):
 
         with (
             patch('core.models.DataSource.sync') as sync,
-            patch('core.jobs.search_backend.cache') as cache,
+            patch('core.jobs.search_backend.caching_handler') as caching_handler,
         ):
             runner.run()
 
         sync.assert_called_once_with()
-        cache.assert_called_once()
-        # The cache argument should iterate over the datasource's data files.
-        cache_arg = cache.call_args.args[0]
-        self.assertEqual(list(cache_arg), [datafile])
+        caching_handler.assert_called_once_with(
+            sender=DataFile, instance=datafile, created=False, using='default'
+        )
 
     def test_run_marks_datasource_failed_and_reraises_on_sync_error(self):
         runner = _make_runner(SyncDataSourceJob, object_id=self.datasource.pk)
 
         with (
             patch('core.models.DataSource.sync', side_effect=RuntimeError('boom')),
-            patch('core.jobs.search_backend.cache') as cache,
+            patch('core.jobs.search_backend.caching_handler') as caching_handler,
         ):
             with self.assertRaisesMessage(RuntimeError, 'boom'):
                 runner.run()
 
         self.datasource.refresh_from_db()
         self.assertEqual(self.datasource.status, DataSourceStatusChoices.FAILED)
-        cache.assert_not_called()
+        caching_handler.assert_not_called()
 
     def test_run_raises_when_datasource_no_longer_exists(self):
         # If the DataSource was deleted between enqueue and run, the initial lookup

@@ -93,7 +93,7 @@ class Command(BaseCommand):
                     self.stdout.write(f'Skipping (found {cached_count} existing).')
                     continue
 
-            i = search_backend.cache(model.objects.iterator(), remove_existing=False)
+            i = search_backend.reindex(model)
             if i:
                 self.stdout.write(f'{i} entries cached.')
             else:

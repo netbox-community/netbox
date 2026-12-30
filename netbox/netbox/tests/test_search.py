@@ -2,13 +2,15 @@ import os
 import subprocess
 import sys
 import time
+from io import StringIO
 from unittest import mock
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
-from django.db import DEFAULT_DB_ALIAS, ProgrammingError, connection, transaction
+from django.core.management import call_command
+from django.db import DEFAULT_DB_ALIAS, ProgrammingError, connection, router, transaction
 from django.db.models.signals import post_delete, post_save
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -181,6 +183,105 @@ class SearchBackendTestCase(TestCase):
         self.assertFalse(
             CachedValue.objects.exists()
         )
+
+    @staticmethod
+    def _get_advisory_locks():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT classid, objid, mode FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
+            )
+            return cursor.fetchall()
+
+    def test_reindex_preserves_concurrent_changes(self):
+        """
+        Objects changed or deleted while a reindex is running must not be cached with their old values.
+        """
+        content_type = ContentType.objects.get_for_model(Site)
+        site1, site2, site3 = Site.objects.order_by('pk')
+        site2_pk = site2.pk
+        to_cache = SiteIndex.to_cache
+        updated = False
+
+        def update_sites(instance, **kwargs):
+            # While the first site is being indexed, delete the second and rename the third
+            nonlocal updated
+            if not updated:
+                updated = True
+                site2.delete()
+                Site.objects.filter(pk=site3.pk).update(name='Site 3 renamed')
+                search_backend._apply_deferred_updates(
+                    cache_groups={content_type.pk: [site3.pk]},
+                    remove_groups={content_type.pk: [site2_pk]},
+                )
+            return to_cache(instance, **kwargs)
+
+        with (
+            mock.patch.object(search_backend, 'WRITE_BATCH_SIZE', 1),
+            mock.patch.object(SiteIndex, 'to_cache', side_effect=update_sites),
+        ):
+            call_command('reindex', 'dcim.site', stdout=StringIO())
+
+        self.assertEqual(
+            list(
+                CachedValue.objects.filter(object_type=content_type, field='name')
+                .order_by('object_id').values_list('object_id', 'value')
+            ),
+            [(site1.pk, 'Site 1'), (site3.pk, 'Site 3 renamed')]
+        )
+
+    def test_reindex_excludes_deferred_updates(self):
+        """
+        Reindexing must hold an exclusive lock which conflicts with the one held by deferred updates.
+        """
+        content_type = ContentType.objects.get_for_model(Site)
+        site = Site.objects.first()
+        to_cache = SiteIndex.to_cache
+        locks = []
+
+        def record_locks(instance, **kwargs):
+            locks.append(self._get_advisory_locks())
+            return to_cache(instance, **kwargs)
+
+        with mock.patch.object(SiteIndex, 'to_cache', side_effect=record_locks):
+            search_backend.reindex(Site)
+            reindex_locks = locks.copy()
+            locks.clear()
+            search_backend._apply_deferred_updates(cache_groups={content_type.pk: [site.pk]})
+
+        # Both paths must lock the same key, in conflicting modes
+        [(classid, objid, mode)] = locks[0]
+        self.assertEqual(mode, 'ShareLock')
+        self.assertEqual(reindex_locks, [[(classid, objid, 'ExclusiveLock')]] * 3)
+        self.assertEqual(self._get_advisory_locks(), [])
+
+    def test_reindex_locks_each_object_type_separately(self):
+        content_types = ContentType.objects.get_for_models(Site, Device)
+        self.assertNotEqual(
+            search_backend._write_lock_key(DEFAULT_DB_ALIAS, content_types[Site].pk),
+            search_backend._write_lock_key(DEFAULT_DB_ALIAS, content_types[Device].pk),
+        )
+
+    def test_deferred_updates_are_applied_in_batches(self):
+        content_type = ContentType.objects.get_for_model(Site)
+        pks = list(Site.objects.values_list('pk', flat=True))
+
+        with (
+            mock.patch.object(search_backend, 'WRITE_BATCH_SIZE', 2),
+            mock.patch.object(search_backend, 'cache', wraps=search_backend.cache) as cache,
+        ):
+            search_backend._apply_deferred_updates(cache_groups={content_type.pk: pks})
+
+        self.assertEqual([len(call.args[0]) for call in cache.call_args_list], [2, 1])
+        self.assertEqual(CachedValue.objects.filter(object_type=content_type, field='name').count(), 3)
+
+    @override_settings(DATABASE_ROUTERS=['netbox.tests.test_search._UnavailableReplicaRouter'])
+    def test_reindex_uses_the_write_database(self):
+        """
+        Reindexing must neither read from nor write to the alias used for reads.
+        """
+        self.assertEqual(router.db_for_read(CachedValue), 'replica')
+
+        self.assertGreater(search_backend.reindex(Site), 0)
 
     def test_search(self):
         """
@@ -602,6 +703,19 @@ class DeferredCachingTestCase(RQQueueTestMixin, TestCase):
             using=None, cache_groups={}, remove_groups={1: [1], 2: [2]},
         )
 
+    def test_cache_update_warns_once_for_a_stale_model(self):
+        content_type = ContentType.objects.get_for_model(Site)
+
+        with (
+            mock.patch.object(search_backend, 'WRITE_BATCH_SIZE', 1),
+            mock.patch.object(search_backend, '_is_stale_index_target', return_value=True),
+            mock.patch.object(Site.objects, 'using', side_effect=ProgrammingError('stale')),
+            self.assertLogs('netbox.search.backends', level='WARNING') as logs,
+        ):
+            search_backend._apply_deferred_updates(cache_groups={content_type.pk: [1, 2, 3]})
+
+        self.assertEqual(len(logs.records), 1)
+
     def test_cache_update_skips_dropped_column(self):
         """
         _apply_deferred_updates tolerates the model being indexed having lost a column the ORM
@@ -775,6 +889,21 @@ class SearchCacheCoalescingTestCase(RQQueueTestMixin, TestCase):
 
         enqueue.assert_called_once()
         self.assertTrue(conn.exists(deferred._pending_key(DEFAULT_DB_ALIAS)))
+
+    def test_drain_leaves_batch_pending_while_another_is_applied(self):
+        ct, pk = self._create_site()
+        conn = deferred._connection()
+        self._buffer({(ct.pk, pk): deferred.OP_CACHE})
+        conn.set(deferred._lock_key(DEFAULT_DB_ALIAS), '1')
+
+        with mock.patch('netbox.search.deferred.advisory_lock') as advisory:
+            advisory.return_value.__enter__.return_value = False
+            deferred.drain_and_apply(DEFAULT_DB_ALIAS)
+
+        # Nothing is staged, and the lock holder is free to schedule another drain
+        self.assertTrue(conn.exists(deferred._pending_key(DEFAULT_DB_ALIAS)))
+        self.assertFalse(conn.exists(deferred._lock_key(DEFAULT_DB_ALIAS)))
+        self.assertEqual(list(conn.scan_iter(match=f'{deferred.STAGING_PREFIX}*')), [])
 
     def test_stranded_staging_is_recovered(self):
         ct, pk = self._create_site()
@@ -1221,6 +1350,17 @@ class AutocommitCachingTestCase(TransactionTestCase):
         )
 
 
+class _UnavailableReplicaRouter:
+    """
+    Route reads of Site and CachedValue to a database which does not exist.
+    """
+    def db_for_read(self, model, **hints):
+        return 'replica' if model in (Site, CachedValue) else None
+
+    def db_for_write(self, model, **hints):
+        return DEFAULT_DB_ALIAS
+
+
 class _MinimalSearchBackend(SearchBackend):
     """
     A backend implementing only the documented contract (search/cache/remove/clear), with no
@@ -1275,6 +1415,13 @@ class CustomBackendContractTestCase(TransactionTestCase):
 
         site.delete()
         self.assertEqual(len(backend.removed), 1)
+
+    def test_custom_backend_reindexes_via_cache(self):
+        backend = _MinimalSearchBackend()
+        site = Site.objects.create(name='Custom Backend', slug='custom-backend')
+
+        backend.reindex(Site)
+        self.assertEqual(backend.cached, [site])
 
     def test_default_backend_defers_via_same_call_path(self):
         # The default backend (CachedValueSearchBackend) IS connected via netbox.search.signals, and

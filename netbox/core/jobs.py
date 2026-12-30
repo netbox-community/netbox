@@ -5,6 +5,7 @@ from importlib import import_module
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.db import router, transaction
 from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from packaging import version
@@ -16,7 +17,7 @@ from netbox.search.backends import search_backend
 from utilities.proxy import resolve_proxies
 
 from .choices import DataSourceStatusChoices, JobIntervalChoices, ObjectChangeActionChoices
-from .models import DataSource
+from .models import DataFile, DataSource
 
 
 class SyncDataSourceJob(JobRunner):
@@ -48,7 +49,11 @@ class SyncDataSourceJob(JobRunner):
 
             # Update the search cache for DataFiles belonging to this source
             self.logger.debug("Updating search cache for data files")
-            search_backend.cache(datasource.datafiles.iterator())
+            using = router.db_for_write(DataFile)
+            # The transaction coalesces the files into one deferred update
+            with transaction.atomic(using=using):
+                for datafile in datasource.datafiles.using(using).iterator():
+                    search_backend.caching_handler(sender=DataFile, instance=datafile, created=False, using=using)
 
         except Exception as e:
             self.logger.error(f"Error syncing data source: {e}")
