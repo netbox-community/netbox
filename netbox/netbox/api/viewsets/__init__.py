@@ -104,9 +104,8 @@ class BaseViewSet(GenericViewSet):
             raise MethodNotAllowed(request.method)
 
         # Restrict the view's QuerySet to allow only the permitted objects
-        if request.user.is_authenticated:
-            if action := HTTP_ACTIONS[request.method]:
-                self.queryset = self.queryset.restrict(request.user, action)
+        if action := HTTP_ACTIONS[request.method]:
+            self.queryset = self.queryset.restrict(request.user, action)
 
     def initialize_request(self, request, *args, **kwargs):
 
