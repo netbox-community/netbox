@@ -2291,6 +2291,27 @@ class ScriptTestCase(APITestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(response.data['id'], script.pk)
 
+    @override_settings(LOGIN_REQUIRED=False, EXEMPT_VIEW_PERMISSIONS=[])
+    def test_view_scripts_anonymous(self):
+        """
+        An unauthenticated user cannot view scripts unless they are exempt from view permission enforcement.
+        """
+        list_url = reverse('extras-api:script-list')
+
+        response = self.client.get(list_url)
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 0)
+        with disable_warnings('django.request'):
+            response = self.client.get(self.url)
+        self.assertHttpStatus(response, status.HTTP_404_NOT_FOUND)
+
+        with override_settings(EXEMPT_VIEW_PERMISSIONS=['extras.script']):
+            response = self.client.get(list_url)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+            self.assertEqual(response.data['count'], 1)
+            response = self.client.get(self.url)
+            self.assertHttpStatus(response, status.HTTP_200_OK)
+
     def test_schedule_script_past_time_rejected(self):
         """
         Scheduling with past schedule_at should fail.
