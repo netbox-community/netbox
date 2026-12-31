@@ -5,18 +5,19 @@ from types import SimpleNamespace
 
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.templatetags.static import static
 from django.test import TestCase, override_settings, tag
-from django.utils import translation
+from django.utils import timezone, translation
 from django.utils.functional import Promise
 from django.utils.html import escape
 from django.utils.translation import gettext
 
-from core.models import ObjectType
+from core.models import DataFile, DataSource, ObjectType
 from dcim.models import Rack, Region, Site
 from extras.models import Tag
 from ipam.models import VLAN
-from netbox.choices import ColorChoices, ImportFormatChoices
+from netbox.choices import ColorChoices, CSVDelimiterChoices, ImportFormatChoices, ImportMethodChoices
 from users.models import ObjectPermission, User
 from utilities.choices import Choice, ChoiceSet
 from utilities.forms.bulk_import import BulkImportForm
@@ -469,6 +470,35 @@ class ImportFormTestCase(TestCase):
             {'a': '1', 'b': '2', 'c': '3'},
             {'a': '4', 'b': '5', 'c': '6'},
         ])
+
+    @tag('regression')  # Issue #24097
+    def test_byte_order_mark(self):
+        """A leading byte order mark is stripped from imported data, regardless of the import method."""
+        content = '\ufeffname,slug\nåäö,site-1\n'
+        source = DataSource.objects.create(name='Data Source 1', type='local', source_url='file:///var/tmp/source1/')
+        data_file = DataFile.objects.create(
+            source=source,
+            path='sites.csv',
+            last_updated=timezone.now(),
+            size=1,
+            hash='442da078f0111cbdf42f21903724f6597c692535f55bdfbbea758a1ae99ad9e1',
+            data=content.encode(),
+        )
+
+        for method, data, files in (
+            (ImportMethodChoices.DIRECT, {'data': content}, {}),
+            (ImportMethodChoices.UPLOAD, {}, {'upload_file': SimpleUploadedFile('sites.csv', content.encode())}),
+            (ImportMethodChoices.DATA_FILE, {'data_source': source.pk, 'data_file': data_file.pk}, {}),
+        ):
+            with self.subTest(method=method):
+                form = BulkImportForm(data={
+                    'import_method': method,
+                    'format': ImportFormatChoices.AUTO,
+                    'csv_delimiter': CSVDelimiterChoices.AUTO,
+                    **data,
+                }, files=files)
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data['data'], [{'name': 'åäö', 'slug': 'site-1'}])
 
 
 class BulkRenameFormTestCase(TestCase):

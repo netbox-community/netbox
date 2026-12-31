@@ -8,7 +8,7 @@ from django_tables2.data import TableQuerysetData
 from django_tables2.export import TableExport as TableExport_
 from django_tables2.rows import BoundRow
 
-from utilities.constants import CSV_DELIMITERS
+from utilities.constants import CSV_DELIMITERS, UTF8_BOM
 
 __all__ = (
     'TableExport',
@@ -32,7 +32,7 @@ class TableExport(TableExport_):
     def export(self):
         if self.format == self.CSV and self.delimiter is not None:
             delimiter = CSV_DELIMITERS[self.delimiter]
-            return self.dataset.export(self.format, delimiter=delimiter)
+            return UTF8_BOM + self.dataset.export(self.format, delimiter=delimiter)
         return super().export()
 
 
@@ -77,6 +77,7 @@ def stream_table_csv_response(table, exclude_columns=None, filename=None, delimi
             yield from table.data
 
     def row_generator():
+        yield UTF8_BOM
         yield writer.writerow([
             force_str(column.header, strings_only=True) for column in columns
         ])
