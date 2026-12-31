@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from core.forms.mixins import SyncedDataMixin
 from netbox.choices import CSVDelimiterChoices, ImportFormatChoices, ImportMethodChoices
 from netbox.forms.mixins import ChangelogMessageMixin
-from utilities.constants import CSV_DELIMITERS
+from utilities.constants import CSV_DELIMITERS, UTF8_BOM
 from utilities.forms.mixins import BackgroundJobMixin
 from utilities.forms.utils import parse_csv
 
@@ -60,6 +60,10 @@ class BulkImportForm(ChangelogMessageMixin, BackgroundJobMixin, SyncedDataMixin,
             data = self.cleaned_data['data_file'].data_as_string
         else:
             data = self.cleaned_data['data']
+
+        # Strip any leading byte order mark, which would otherwise be read as part of the first CSV header
+        if data:
+            data = data.removeprefix(UTF8_BOM)
 
         # Determine the data format
         if self.cleaned_data['format'] == ImportFormatChoices.AUTO:

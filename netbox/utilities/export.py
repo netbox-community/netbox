@@ -8,7 +8,7 @@ from django_tables2.data import TableQuerysetData
 from django_tables2.export import TableExport as TableExport_
 from django_tables2.rows import BoundRow
 
-from utilities.constants import CSV_DELIMITERS
+from utilities.constants import CSV_DELIMITERS, UTF8_BOM
 
 __all__ = (
     'TableExport',
@@ -16,9 +16,6 @@ __all__ = (
 )
 
 EXPORT_CHUNK_SIZE = 1000
-
-# Prepended to CSV exports so that Microsoft Excel detects them as UTF-8
-UTF8_BOM = '\ufeff'
 
 
 class TableExport(TableExport_):

@@ -96,6 +96,9 @@ CSV_DELIMITERS = {
     'tab': '\t',
 }
 
+# Byte order mark prepended to CSV exports so that Microsoft Excel detects them as UTF-8
+UTF8_BOM = '\ufeff'
+
 
 #
 # HTML allowed tags & attributes
