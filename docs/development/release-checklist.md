@@ -137,13 +137,13 @@ Done in 1.00s.
 
 ### Update & Compile Translations
 
-Updated language translations should be pulled from [Transifex](https://app.transifex.com/netbox-community/netbox/dashboard/) and re-compiled for each new release. First, retrieve any updated translation files using the Transifex CLI client:
+Updated language translations should be pulled from [Transifex](https://app.transifex.com/netbox-community/netbox/dashboard/) and re-compiled for each new release. First, [translate any new strings](./translations.md#translate-new-strings) which have not yet been translated. Then, retrieve the updated translation files using the Transifex CLI client:
 
 ```no-highlight
 tx pull --force
 ```
 
-Then, compile these portable (`.po`) files for use in the application:
+Finally, compile these portable (`.po`) files for use in the application:
 
 ```no-highlight
 ./manage.py compilemessages

@@ -62,6 +62,7 @@ jobs:
               - 'netbox/**/migrations/**'
               - 'netbox/**/templates/**'
               - 'netbox/**/tests/**'
+              - 'scripts/transifex_translations.py'
               - 'requirements*.txt'
               - 'pyproject.toml'
               - 'netbox/release.yaml'
