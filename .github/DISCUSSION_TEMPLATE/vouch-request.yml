@@ -5,14 +5,22 @@ body:
         > [!IMPORTANT]
         > This form is for **first-time contributors**, who must be vouched for before submitting pull requests. Please read through our [contributing guide](https://github.com/netbox-community/netbox/blob/main/CONTRIBUTING.md) before proceeding.
         >
+        > **We accept vouch requests only from NetBox users.** To combat the recent rise in AI-generated spam, vouch requests from people without hands-on NetBox experience will be declined.
+        >
         > Please keep your introduction **concise** and write it **in your own words**. Do not use AI to write it for you. Once your request has been approved, a maintainer will reply with `!vouch` and you will be able to submit pull requests.
   - type: textarea
     attributes:
       label: About you
       description: >
-        Tell us a bit about yourself. What is your background, and how do you use NetBox?
-      placeholder: >
-        I'm a network engineer at a regional ISP, and we've been using NetBox to manage our...
+        Tell us a bit about yourself. What is your background?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How do you use NetBox?
+      description: >
+        Describe your hands-on experience with NetBox: where you use it, for how long you've used it, and what you
+        manage with it.
     validations:
       required: true
   - type: textarea
@@ -21,8 +29,6 @@ body:
       description: >
         What motivates you to contribute to NetBox? Please include the issue you'd like to work on (e.g. #1234) and why.
         Requests without a specific issue will be declined.
-      placeholder: >
-        I'd like to work on #1234, which affects our deployment because...
     validations:
       required: true
   - type: checkboxes
