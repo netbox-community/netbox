@@ -17,6 +17,9 @@ __all__ = (
 
 EXPORT_CHUNK_SIZE = 1000
 
+# Prepended to CSV exports so that Microsoft Excel detects them as UTF-8
+UTF8_BOM = '\ufeff'
+
 
 class TableExport(TableExport_):
     """
@@ -32,7 +35,7 @@ class TableExport(TableExport_):
     def export(self):
         if self.format == self.CSV and self.delimiter is not None:
             delimiter = CSV_DELIMITERS[self.delimiter]
-            return self.dataset.export(self.format, delimiter=delimiter)
+            return UTF8_BOM + self.dataset.export(self.format, delimiter=delimiter)
         return super().export()
 
 
@@ -77,6 +80,7 @@ def stream_table_csv_response(table, exclude_columns=None, filename=None, delimi
             yield from table.data
 
     def row_generator():
+        yield UTF8_BOM
         yield writer.writerow([
             force_str(column.header, strings_only=True) for column in columns
         ])
