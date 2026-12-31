@@ -23,13 +23,7 @@ from virtualization.models import VirtualMachine
 
 class ReindexTestCase(TestCase):
     def test_reindex_all_registered_indexers(self):
-        class DummyObjects:
-            @staticmethod
-            def iterator():
-                return iter(())
-
         class DummyModel:
-            objects = DummyObjects()
             _meta = SimpleNamespace(app_label='extras', model_name='dummy')
 
         indexer = SimpleNamespace(model=DummyModel)
@@ -40,13 +34,13 @@ class ReindexTestCase(TestCase):
             patch('extras.management.commands.reindex.search_backend') as search_backend,
         ):
             search_backend.clear.return_value = 0
-            search_backend.cache.return_value = 0
+            search_backend.reindex.return_value = 0
             search_backend.size = 0
 
             call_command('reindex', stdout=out)
 
         search_backend.clear.assert_called_once_with(object_types=None)
-        search_backend.cache.assert_called_once()
+        search_backend.reindex.assert_called_once_with(DummyModel)
         self.assertIn('Completed.', out.getvalue())
 
     def test_reindex_lazy_skips_models_with_existing_cache(self):
@@ -75,19 +69,11 @@ class ReindexTestCase(TestCase):
 
         search_backend.clear.assert_not_called()
         search_backend.count.assert_called_once_with(object_types=[content_type])
-        search_backend.cache.assert_not_called()
+        search_backend.reindex.assert_not_called()
         self.assertIn('Skipping', out.getvalue())
 
     def test_reindex_specific_model_caches_objects_and_reports_total_count(self):
-        iterator = iter([object()])
-
-        class DummyObjects:
-            @staticmethod
-            def iterator():
-                return iterator
-
         class DummyModel:
-            objects = DummyObjects()
             _meta = SimpleNamespace(app_label='extras', model_name='dummy')
 
         content_type = object()
@@ -100,28 +86,21 @@ class ReindexTestCase(TestCase):
             patch.object(ContentType.objects, 'get_for_model', return_value=content_type),
         ):
             search_backend.clear.return_value = 2
-            search_backend.cache.return_value = 1
+            search_backend.reindex.return_value = 1
             search_backend.size = 1
 
             call_command('reindex', 'extras.dummy', stdout=out)
 
         search_backend.clear.assert_called_once_with(object_types=[content_type])
-        search_backend.cache.assert_called_once_with(iterator, remove_existing=False)
+        search_backend.reindex.assert_called_once_with(DummyModel)
         self.assertIn('1 entries cached.', out.getvalue())
         self.assertIn('Total entries: 1', out.getvalue())
 
     def test_reindex_app_label_uses_matching_indexers(self):
-        class DummyObjects:
-            @staticmethod
-            def iterator():
-                return iter(())
-
         class DummyModel:
-            objects = DummyObjects()
             _meta = SimpleNamespace(app_label='extras', model_name='dummy')
 
         class OtherModel:
-            objects = DummyObjects()
             _meta = SimpleNamespace(app_label='dcim', model_name='device')
 
         content_type = object()
@@ -137,13 +116,13 @@ class ReindexTestCase(TestCase):
             patch.object(ContentType.objects, 'get_for_model', return_value=content_type),
         ):
             search_backend.clear.return_value = 0
-            search_backend.cache.return_value = 0
+            search_backend.reindex.return_value = 0
             search_backend.size = 0
 
             call_command('reindex', 'extras', stdout=StringIO())
 
         search_backend.clear.assert_called_once_with(object_types=[content_type])
-        search_backend.cache.assert_called_once()
+        search_backend.reindex.assert_called_once_with(DummyModel)
 
     def test_reindex_unknown_registered_model(self):
         with (

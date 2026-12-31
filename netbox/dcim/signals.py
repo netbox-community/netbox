@@ -28,7 +28,6 @@ from .models import (
     VirtualChassis,
 )
 from .models.cables import trace_paths
-from .search import DeviceIndex
 from .utils import compile_path_node, create_cablepaths, rebuild_cable_paths, rebuild_paths
 
 # The scope-relevant fields stashed before each model's save by cache_presave_scope_fields(),
@@ -231,7 +230,9 @@ def handle_rack_site_change(instance, created, raw=False, using=None, update_fie
 #
 
 @receiver(post_save, sender=VirtualChassis)
-def update_virtualchassis_member_search_cache(instance, created, raw=False, update_fields=None, **kwargs):
+def update_virtualchassis_member_search_cache(
+    instance, created, raw=False, using=None, update_fields=None, **kwargs
+):
     """
     Refresh the search cache for member Devices when a VirtualChassis is renamed. DeviceIndex caches
     virtual_chassis as its string value, so a rename would otherwise leave stale CachedValue entries.
@@ -241,11 +242,9 @@ def update_virtualchassis_member_search_cache(instance, created, raw=False, upda
     # The VC name is the only VC attribute cached on member Devices; skip saves that can't change it.
     if update_fields is not None and 'name' not in update_fields:
         return
-    search_backend.cache(
-        Device.objects.filter(virtual_chassis=instance).select_related('virtual_chassis'),
-        indexer=DeviceIndex,
-        remove_existing=True
-    )
+    # Index as if each member had been saved, so that the update is applied only once the rename has committed
+    for device in Device.objects.using(using).filter(virtual_chassis=instance).select_related('virtual_chassis'):
+        search_backend.caching_handler(sender=Device, instance=device, created=False, using=using)
 
 
 #

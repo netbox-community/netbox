@@ -249,9 +249,19 @@ def drain_and_apply(using, log=None):
     atomically to a durable staging key (see _claim) and applied there, so a
     crash before the work completes leaves the batch recoverable.
     """
-    staging = _claim(using)
-    if staging is not None:
-        _apply_staging(using, staging, log or logger)
+    # Release the throttle before trying the lock, so that whoever holds it can schedule another drain
+    _connection().delete(_lock_key(using))
+
+    db = using or DEFAULT_DB_ALIAS
+    with advisory_lock(_apply_lock_key(db), wait=False, using=db) as acquired:
+        # Leave the batch pending while another is being applied, rather than stranding it in staging
+        if not acquired:
+            return
+        if (staging := _claim(using)) is not None:
+            _apply_staging(using, staging, log or logger)
+
+    # A drain may have been turned away since _apply_staging() last checked
+    _schedule_if_pending(using)
 
 
 def _claim(using):
@@ -358,8 +368,15 @@ def _apply_staging(using, staging, log):
         conn.delete(staging)
         conn.delete(_attempts_key(batch_id))
 
-    # Updates that arrived while this batch was being applied land in a fresh
-    # pending hash; schedule one more drain if none is already scheduled.
+    # Updates that arrived while this batch was being applied land in a fresh pending hash
+    _schedule_if_pending(using)
+
+
+def _schedule_if_pending(using):
+    """
+    Schedule a drain for any pending updates, unless one is already scheduled.
+    """
+    conn = _connection()
     if conn.exists(_pending_key(using)) and conn.set(_lock_key(using), '1', nx=True, ex=LOCK_TTL):
         _schedule(using)
 

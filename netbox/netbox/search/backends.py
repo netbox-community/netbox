@@ -4,11 +4,12 @@ from collections import defaultdict
 import netaddr
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db import DatabaseError, ProgrammingError, transaction
+from django.db import DatabaseError, ProgrammingError, router, transaction
 from django.db.models import FETCH_PEERS, F, Q, Window
 from django.db.models.functions import window
 from django.utils.module_loading import import_string
 from django.utils.translation import gettext_lazy as _
+from django_pg_utils import advisory_lock
 from netaddr.core import AddrFormatError
 
 from core.models import ObjectType
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 class SearchBackend:
     """
     Base class for search backends. Subclasses must extend the `cache()`, `remove()`, and `clear()`
-    methods below.
+    methods below, and may override `reindex()`.
     """
     _object_types = None
 
@@ -62,9 +63,11 @@ class SearchBackend:
 
     # caching_handler() and removal_handler() are the default, synchronous signal receivers; they are
     # connected to post_save/post_delete from netbox.search.signals (wired from CoreConfig.ready()).
-    # They are internal plumbing for signal dispatch, not a documented extension point: the public
-    # backend contract is cache()/remove()/clear(). A backend that needs to do something other than
-    # index inline (e.g. defer the work) overrides these in its subclass; see CachedValueSearchBackend.
+    # NetBox also calls caching_handler() directly to index objects changed without a post_save signal,
+    # such as virtual chassis members and synced data files. Both are internal plumbing, not a documented
+    # extension point: the public backend contract is cache()/remove()/clear(). A backend that needs to
+    # do something other than index inline (e.g. defer the work) overrides these in its subclass; see
+    # CachedValueSearchBackend.
     def caching_handler(self, sender, instance, created, **kwargs):
         """
         Receiver for the post_save signal, responsible for caching object creation/changes.
@@ -106,6 +109,12 @@ class SearchBackend:
         """
         raise NotImplementedError
 
+    def reindex(self, model):
+        """
+        Cache all instances of the given model, returning the number of entries created.
+        """
+        return self.cache(model.objects.iterator(), remove_existing=False)
+
     @property
     def size(self):
         """
@@ -116,6 +125,8 @@ class SearchBackend:
 
 
 class CachedValueSearchBackend(SearchBackend):
+    # Number of objects to read and write per transaction when updating the cache in bulk
+    WRITE_BATCH_SIZE = 1000
 
     # These override the base's synchronous receivers to defer indexing past the response. They are
     # the seam where this backend captures the `using` alias Django passes to post_save/post_delete:
@@ -251,7 +262,7 @@ class CachedValueSearchBackend(SearchBackend):
         for instance in instances:
 
             # First item
-            if not counter:
+            if custom_fields is None:
 
                 # Determine the indexer
                 if indexer is None:
@@ -395,13 +406,18 @@ class CachedValueSearchBackend(SearchBackend):
             # DEFAULT_DB_ALIAS while _remove_by_id() defers to the router (see cache()'s own comment
             # on this) -- the savepoint would then belong to a different connection than the one the
             # DELETE actually runs on, on any deployment where CachedValue is routed elsewhere.
-            db = using or CachedValue.objects.db
+            db = using or router.db_for_write(CachedValue)
             try:
+                # The shared lock keeps this from interleaving with a batch written by reindex().
+                #
                 # A tolerated DatabaseError still needs a savepoint to roll back to: without one,
                 # Postgres leaves the connection's enclosing transaction aborted (refusing every
                 # further statement in it until a rollback) even though the Python exception was
                 # caught, breaking every later iteration of this loop -- not just this one.
-                with transaction.atomic(using=db):
+                with (
+                    advisory_lock(self._write_lock_key(db, object_type_id), shared=True, using=db),
+                    transaction.atomic(using=db),
+                ):
                     self._remove_by_id(object_type_id, pks, using=db)
             except DatabaseError as e:
                 if not self._is_missing_cache_table(e):
@@ -425,49 +441,86 @@ class CachedValueSearchBackend(SearchBackend):
             # CachedValue on different aliases (in which case no single atomic() spans both anyway;
             # see the outer/inner split below).
             read_db = using or model._default_manager.db
-            write_db = using or CachedValue.objects.db
+            write_db = using or router.db_for_write(CachedValue)
 
-            try:
-                # The outer atomic() makes the delete+insert pair below a single write. It does
-                # *not* give the read a consistent snapshot with that write -- PostgreSQL's default
-                # (and NetBox's) READ COMMITTED isolation takes a fresh snapshot per statement
-                # regardless of transaction boundaries, so a concurrent update can still land
-                # between the read and the write either way. That race is pre-existing and benign:
-                # the concurrent save schedules its own deferred update, so the object is reindexed
-                # again regardless of which value this pass happened to write.
-                #
-                # Nested inside it, the read gets its own savepoint so a tolerated failure there
-                # (see _is_stale_index_target(), which tolerates a wider set of SQLSTATES than a
-                # write to CachedValue does) rolls back only the read, without ever reaching -- or
-                # needing to roll back -- the write.
-                with transaction.atomic(using=write_db):
-                    try:
-                        with transaction.atomic(using=read_db):
-                            # Reading on `read_db` is required: a branch object's PK may be absent
-                            # (or refer to a different object) on the default connection.
-                            instances = list(model.objects.using(read_db).filter(pk__in=pks))
-                    except DatabaseError as e:
-                        if not self._is_stale_index_target(e):
-                            raise
-                        log.warning(
-                            f"Skipping search cache update for object type {object_type_id}: the "
-                            f"indexed model no longer matches its table, e.g. a branch-diverged "
-                            f"column ({e})"
-                        )
-                        continue
+            # Batching bounds both the memory used and the time for which the lock is held
+            for start in range(0, len(pks), self.WRITE_BATCH_SIZE):
+                batch_pks = pks[start:start + self.WRITE_BATCH_SIZE]
 
-                    # Clear any stale entries for these objects, then re-insert. Wrapping both in
-                    # one transaction avoids leaving an object with no cache rows if execution fails
-                    # between the delete and the insert.
-                    self._remove_by_id(object_type_id, pks, using=write_db)
-                    self.cache(instances, remove_existing=False, using=write_db)
-            except DatabaseError as e:
-                if not self._is_missing_cache_table(e):
-                    raise
-                log.warning(
-                    f"Skipping search cache update for object type {object_type_id}: "
-                    f"CachedValue's own table or schema no longer exists ({e})"
-                )
+                try:
+                    # The outer atomic() makes the delete+insert pair below a single write. It does
+                    # *not* give the read a consistent snapshot with that write -- PostgreSQL's default
+                    # (and NetBox's) READ COMMITTED isolation takes a fresh snapshot per statement
+                    # regardless of transaction boundaries, so a concurrent update can still land
+                    # between the read and the write either way. That race is pre-existing and benign:
+                    # the concurrent save schedules its own deferred update, so the object is reindexed
+                    # again regardless of which value this pass happened to write. The shared lock keeps
+                    # this from interleaving with a batch written by reindex().
+                    #
+                    # Nested inside it, the read gets its own savepoint so a tolerated failure there
+                    # (see _is_stale_index_target(), which tolerates a wider set of SQLSTATES than a
+                    # write to CachedValue does) rolls back only the read, without ever reaching -- or
+                    # needing to roll back -- the write.
+                    with (
+                        advisory_lock(self._write_lock_key(write_db, object_type_id), shared=True, using=write_db),
+                        transaction.atomic(using=write_db),
+                    ):
+                        try:
+                            with transaction.atomic(using=read_db):
+                                # Reading on `read_db` is required: a branch object's PK may be absent
+                                # (or refer to a different object) on the default connection.
+                                instances = list(model.objects.using(read_db).filter(pk__in=batch_pks))
+                        except DatabaseError as e:
+                            if not self._is_stale_index_target(e):
+                                raise
+                            log.warning(
+                                f"Skipping search cache update for object type {object_type_id}: the "
+                                f"indexed model no longer matches its table, e.g. a branch-diverged "
+                                f"column ({e})"
+                            )
+                            # Every later batch of this object type would fail the same way
+                            break
+
+                        # Clear any stale entries for these objects, then re-insert. Wrapping both in
+                        # one transaction avoids leaving an object with no cache rows if execution fails
+                        # between the delete and the insert.
+                        self._remove_by_id(object_type_id, batch_pks, using=write_db)
+                        self.cache(instances, remove_existing=False, using=write_db)
+                except DatabaseError as e:
+                    if not self._is_missing_cache_table(e):
+                        raise
+                    log.warning(
+                        f"Skipping search cache update for object type {object_type_id}: "
+                        f"CachedValue's own table or schema no longer exists ({e})"
+                    )
+                    break
+
+    @staticmethod
+    def _write_lock_key(db, object_type_id):
+        # Held exclusively by reindex(), and shared by deferred updates
+        return f'netbox.search.write:{db}:{object_type_id}'
+
+    def reindex(self, model):
+        indexer = get_indexer(model)
+        object_type = ObjectType.objects.get_for_model(indexer.model)
+        db = router.db_for_write(CachedValue)
+        lock_key = self._write_lock_key(db, object_type.pk)
+        # Read from the primary, as a lagging replica could reintroduce old values
+        queryset = model.objects.using(router.db_for_write(model)).order_by('pk')
+        instances = queryset[:self.WRITE_BATCH_SIZE]
+        counter = 0
+
+        while True:
+            # Read and write each batch under an exclusive lock, so that a deferred update to any of its
+            # objects is applied either before the batch is read or after it has been committed.
+            with advisory_lock(lock_key, using=db), transaction.atomic(using=db):
+                if not (batch := list(instances)):
+                    return counter
+                pks = [instance.pk for instance in batch]
+                self._remove_by_id(object_type.pk, pks, using=db)
+                counter += self.cache(batch, indexer=indexer, remove_existing=False, using=db)
+
+            instances = queryset.filter(pk__gt=pks[-1])[:self.WRITE_BATCH_SIZE]
 
     def clear(self, object_types=None):
         qs = CachedValue.objects.all()
