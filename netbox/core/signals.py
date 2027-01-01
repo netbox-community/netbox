@@ -272,7 +272,11 @@ def handle_deleted_object(sender, instance, using=None, **kwargs):
                 obj.snapshot()  # Ensure the change record includes the "before" state
                 if type(relation) is ManyToManyRel:
                     getattr(obj, related_field_name).remove(instance)
-                elif type(relation) is ManyToOneRel and relation.null and relation.on_delete not in (CASCADE, RESTRICT):
+                elif (
+                    type(relation) is ManyToOneRel
+                    and relation.field.null  # relation.null is always True
+                    and relation.on_delete not in (CASCADE, RESTRICT)
+                ):
                     setattr(obj, related_field_name, None)
                     # Prevent recreation of concurrently deleted objects without aborting the deletion transaction
                     try:
