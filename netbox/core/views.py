@@ -58,6 +58,7 @@ from utilities.forms import ConfirmationForm
 from utilities.htmx import htmx_partial
 from utilities.json import ConfigJSONEncoder
 from utilities.query import count_related
+from utilities.request import copy_safe_request
 from utilities.rqworker import get_all_workers
 from utilities.views import (
     ContentTypePermissionRequiredMixin,
@@ -133,7 +134,11 @@ class DataSourceSyncView(GetReturnURLMixin, BaseObjectView):
     def post(self, request, pk):
         datasource = get_object_or_404(self.queryset, pk=pk)
         # Enqueue the sync job
-        job = SyncDataSourceJob.enqueue(instance=datasource, user=request.user)
+        job = SyncDataSourceJob.enqueue(
+            instance=datasource,
+            user=request.user,
+            request=copy_safe_request(request, include_files=False),
+        )
         messages.success(
             request,
             _("Queued job #{id} to sync {datasource}").format(id=job.pk, datasource=datasource)

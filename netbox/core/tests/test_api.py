@@ -159,6 +159,33 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
         self.assertHttpStatus(response, status.HTTP_200_OK)
         self.assertEqual(list(data_source.tags.values_list('slug', flat=True)), [])
 
+    def _assert_sync_ignores_body(self, data, content_type):
+        self.add_permissions('core.sync_datasource')
+        data_source = DataSource.objects.first()
+        url = reverse('core-api:datasource-sync', kwargs={'pk': data_source.pk})
+
+        with patch('core.api.views.SyncDataSourceJob') as sync_job:
+            response = self.client.post(url, data=data, content_type=content_type, **self.header)
+
+        self.assertHttpStatus(response, status.HTTP_200_OK)
+        self.assertEqual(sync_job.enqueue.call_args.kwargs['request'].user, self.user)
+
+    @tag('regression')  # Ref: #24038
+    def test_sync_ignores_request_body(self):
+        """Copying DRF's request for the job parses its body, which this action never reads."""
+        self._assert_sync_ignores_body('{not json', 'application/json')
+
+    @tag('regression')  # Ref: #24038
+    def test_sync_ignores_malformed_multipart_body(self):
+        """A multipart body Django rejects must not stop the sync. It tolerates truncation, not a missing boundary."""
+        self._assert_sync_ignores_body(b'--x\r\n', 'multipart/form-data')
+
+    @tag('regression')  # Ref: #24038
+    @override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10)
+    def test_sync_ignores_oversized_form_body(self):
+        """A form body over DATA_UPLOAD_MAX_MEMORY_SIZE must not stop the sync."""
+        self._assert_sync_ignores_body('a=' + 'x' * 100, 'application/x-www-form-urlencoded')
+
     @override_settings(EXEMPT_VIEW_PERMISSIONS=[])
     def test_sync(self):
         """
@@ -198,6 +225,8 @@ class DataSourceTestCase(APIViewTestCases.APIViewTestCase):
             response = self.client.post(url, **self.header)
         self.assertHttpStatus(response, status.HTTP_200_OK)
         sync_job.enqueue.assert_called_once()
+        # The job applies request processors to the request that started it (#24038)
+        self.assertEqual(sync_job.enqueue.call_args.kwargs['request'].user, self.user)
         self.assertEqual(sorted(response.data), self.brief_fields)
 
         # With view permission, the full representation is returned

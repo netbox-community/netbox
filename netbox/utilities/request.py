@@ -3,6 +3,7 @@ from contextlib import ExitStack, contextmanager
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.http import QueryDict
 from django.utils.datastructures import MultiValueDict
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext_lazy as _
@@ -44,7 +45,7 @@ class NetBoxFakeRequest:
 # Utility functions
 #
 
-def copy_safe_request(request, include_files=True):
+def copy_safe_request(request, include_files=True, include_post=True):
     """
     Copy selected attributes from a request object into a new fake request object. This is needed in places where
     thread safe pickling of the useful request data is needed.
@@ -52,6 +53,7 @@ def copy_safe_request(request, include_files=True):
     Args:
         request: The original request object
         include_files: Whether to include request.FILES.
+        include_post: Whether to include request.POST. Reading it makes Django parse the request body.
     """
     meta = {}
     for k, v in request.META.items():
@@ -64,7 +66,7 @@ def copy_safe_request(request, include_files=True):
     data = {
         'META': meta,
         'COOKIES': request.COOKIES,
-        'POST': request.POST,
+        'POST': request.POST if include_post else QueryDict(),
         'GET': request.GET,
         'user': request.user,
         'method': request.method,
