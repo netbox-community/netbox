@@ -5,6 +5,9 @@ This documentation provides example configurations for both [nginx](https://www.
 !!! info
     For the sake of brevity, only Ubuntu 24.04 instructions are provided here. These tasks are not unique to NetBox and should carry over to other distributions with minimal changes. Please consult your distribution's documentation for assistance if needed.
 
+!!! note "Python package installation"
+    Before copying any of the deployment examples below, follow [Adapt the Deployment Examples](./3b-python-package.md#adapt-the-deployment-examples). Adjust the paths and service environment if you use a non-default instance root or virtual environment.
+
 ## Obtain an SSL Certificate
 
 To enable HTTPS access to NetBox, you'll need a valid SSL certificate. You can purchase one from a trusted commercial provider, obtain one for free from [Let's Encrypt](https://letsencrypt.org/getting-started/), or generate your own (although self-signed certificates are generally untrusted). Both the public certificate and private key files need to be installed on your NetBox server in a location that is readable by the `netbox` user.
@@ -105,7 +108,7 @@ With NetBox up and running, you may want to extend its capabilities by installin
 * [**NetBox DNS**](https://github.com/sys4/netbox-plugin-dns) — Manage DNS zones, records, and related data as an authoritative source of truth.
 * [**NetBox BGP**](https://github.com/netbox-community/netbox-bgp) — Document and manage BGP sessions, communities, and routing policies.
 
-Installing a plugin generally involves adding its Python package to `/opt/netbox/local_requirements.txt`, enabling it in the `PLUGINS` list in `configuration.py`, and running NetBox's upgrade script:
+For Python package installations, follow the package-specific instructions in the [plugin installation guide](../plugins/installation.md). For release archive or Git installations, installing a plugin generally involves adding its Python package to `/opt/netbox/local_requirements.txt`, enabling it in the `PLUGINS` list in `configuration.py`, and running NetBox's upgrade script:
 
 ```no-highlight
 $ sudo sh -c "echo '<package>' >> /opt/netbox/local_requirements.txt"

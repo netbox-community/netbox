@@ -106,12 +106,21 @@ A request is considered successful if the response has a 2XX status code; otherw
 
 ## Troubleshooting
 
-To assist with verifying that the content of outgoing webhooks is rendered correctly, NetBox provides a simple HTTP listener that can be run locally to receive and display webhook requests. First, modify the target URL of the desired webhook to `http://localhost:9000/`. This will instruct NetBox to send the request to the local server on TCP port 9000. Then, start the webhook receiver service from the NetBox root directory:
+To assist with verifying that the content of outgoing webhooks is rendered correctly, NetBox provides a simple HTTP listener that can be run locally to receive and display webhook requests. First, modify the target URL of the desired webhook to `http://localhost:9000/`. This will instruct NetBox to send the request to the local server on TCP port 9000. Then, activate the NetBox virtual environment and start the webhook receiver. For an archive or Git installation, run the command from the installation root:
 
-```no-highlight
-$ python netbox/manage.py webhook_receiver
-Listening on port http://localhost:9000. Stop with CONTROL-C.
-```
+=== "Python package (experimental)"
+
+    ```no-highlight
+    $ netbox webhook_receiver
+    Listening on port http://localhost:9000. Stop with CONTROL-C.
+    ```
+
+=== "Release archive or Git"
+
+    ```no-highlight
+    $ python netbox/manage.py webhook_receiver
+    Listening on port http://localhost:9000. Stop with CONTROL-C.
+    ```
 
 You can test the receiver itself by sending any HTTP request to it. For example:
 

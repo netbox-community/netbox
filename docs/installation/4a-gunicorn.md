@@ -5,6 +5,9 @@
 
 NetBox runs as a [WSGI application](https://en.wikipedia.org/wiki/Web_Server_Gateway_Interface) behind an HTTP server. This documentation shows how to install and configure [gunicorn](http://gunicorn.org/) (which is automatically installed with NetBox) for this role, however other WSGI servers are available and should work similarly well.
 
+!!! note "Python package installation"
+    Before copying any of the deployment examples below, follow [Adapt the Deployment Examples](./3b-python-package.md#adapt-the-deployment-examples). Adjust the paths and service environment if you use a non-default instance root or virtual environment.
+
 ## Configuration
 
 NetBox ships with a default configuration file for gunicorn. To use it, copy `/opt/netbox/contrib/gunicorn.py` to `/opt/netbox/gunicorn.py`. (We make a copy of this file rather than pointing to it directly to ensure that any local changes to it do not get overwritten during a future NetBox upgrade.)

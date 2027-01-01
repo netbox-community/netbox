@@ -561,11 +561,19 @@ Optionally `schedule_at` can be passed in the form data with a datetime string t
 
 ### Via the CLI
 
-Scripts can be run on the CLI by invoking the management command:
+Scripts can be run on the CLI after activating the NetBox virtual environment. For an archive or Git installation, run the management command from the installation root:
 
-```
-python3 manage.py runscript [--commit] [--loglevel {debug,info,warning,error,critical}] [--data "<data>"] <module>.<script>
-```
+=== "Python package (experimental)"
+
+    ```
+    netbox runscript [--commit] [--loglevel {debug,info,warning,error,critical}] [--data "<data>"] <module>.<script>
+    ```
+
+=== "Release archive or Git"
+
+    ```
+    python3 netbox/manage.py runscript [--commit] [--loglevel {debug,info,warning,error,critical}] [--data "<data>"] <module>.<script>
+    ```
 
 The required ``<module>.<script>`` argument is the script to run where ``<module>`` is the name of the python file in the ``scripts`` directory without the ``.py`` extension and ``<script>`` is the name of the script class in the ``<module>`` to run.
 
